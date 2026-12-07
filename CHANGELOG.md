@@ -8,12 +8,16 @@ Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryG
 
 ### Changed
 
+- Synced with upstream Telegram Desktop 7.5.1 (including 7.4 through 7.5.1): adds the News feed for channel and recommended posts, Dictation (speak a voice message and send it as text), staking Grams and on-chain gift offers/sales in the Money section, HTML bot profile pages and process-isolated HTML widgets in bots, stories drafting and posting, adding music to stories, cancelling story uploads from the stories list, bot preview stories, sharing app sound in one-to-one screen shares, a volume slider in the call audio menu, and updated Qt 6.12 dependencies.
+- Preserved LuxuryGram features and overrides across the 7.5.1 merge, including the saved music cover row on profiles, anti-recall deletion history and storage protection, timer/view-once media saving, ghost-mode scheduling and silent sending controls (`Send with sound` bypasses ghost silent mode), send/reaction/call/sticker/GIF confirmations, the `Hide All Chats` folder option, mutual contact indicators in contact lists, and signed v1 update verification alongside upstream v2 update packages.
 - Rebuilt the local message, filter, and Watcher storage (`./tdata/ayudata.db`) directly on SQLite 3.53.4 with persistent prepared statements, lock-free read-only WAL connections, trigram FTS5 deleted-message search, pre-maintained per-chat counters, LZ4 packing for longer messages and entities, and non-blocking right-click edit persistence. In a 100k-message (5k-per-chat) benchmark, paginated deleted-history reads dropped from 23.8 ms to 0.09 ms (~268x faster), forum topic reads from 23.9 ms to 0.28 ms (84x faster), Watcher refresh batches from 29.9 ms to 0.36 ms (83x faster), and substring searches from 27.4 ms to 2.85 ms (English) and 29.3 ms to 7.88 ms (Cyrillic) without blocking concurrent UI reads while background writes run.
 - Chat Analysis recommends a concrete next step, including waiting or not replying when appropriate. It shows verified quotes or attachment types as evidence and offers three drafts with distinct intentions. Reasoning effort defaults to `high`; `default` leaves it up to the API.
 - Chat Analysis shows the current stage and elapsed time. The result has a copy button for each draft and lets you change the tone or length without replacing the original goal, advice or evidence. Cancelling or getting an incomplete or invalid response leaves the previous drafts intact.
 
 ### Fixed
 
+- Included upstream Telegram Desktop 7.4 through 7.5.1 crash and bug fixes, including Windows launch and Windows 7 compatibility fixes, improved text rendering on Windows, and Replies and forum topic icons in the macOS window title.
+- Update version-marker writing checks complete writes, flush, and close errors across v1 and v2 update packages without relying on the fixed-size stack version buffer.
 - Chat Analysis distinguishes the sender of a photo, video, GIF or sticker from a known forwarding source. It does not attribute anonymous group posts to you, mistake link previews for uploads, or infer what's in an attachment.
 - You can cancel while loading history or waiting for the model. Changing the chat, topic, account or settings discards stale results and errors without blocking a new analysis.
 

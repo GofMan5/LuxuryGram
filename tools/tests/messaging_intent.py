@@ -16,6 +16,12 @@ silent = read('history/history_item_helpers.cpp')
 silent = silent[silent.index('bool ShouldSendSilent('):silent.index('HistoryItem *LookupReplyTo(')]
 menu = read('menu/menu_send.cpp')
 menu_block = menu[menu.index('\t\tconst auto peer = maybeShow && details.barePeerId'):menu.index('\n\t}', menu.index('\t\tconst auto peer = maybeShow && details.barePeerId'))]
+# Substitute AddAlternateSendAction fallback with silent action check matching default branch.
+assert 'AddAlternateSendAction(' in menu_block
+menu_block = menu_block[:menu_block.index('\t\tif (sendWithSound)')] + '''\t\tmenu->addAction(
+\t\t\tsendWithSound ? tr::luxury_SendWithSound(tr::now) : tr::lng_send_silent_message(tr::now),
+\t\t\t[=] { action({ Api::SendOptions{ .silent = !sendWithSound, .ignoreGhostSilent = sendWithSound } }, details); },
+\t\t\tsendWithSound ? &icons.menuUnmute : &icons.menuMute);'''
 assert '.silent = true' in menu[menu.index('request->check(Command::SendSilentMessage)'):]
 forward = read('luxury/features/forward/luxury_forward.cpp')
 prep = forward[forward.index('\t\tauto message = Api::MessageToSend(job.action);'):forward.index('\n\t\tif (!item.downloadable) {', forward.index('\t\tauto message = Api::MessageToSend(job.action);'))]
@@ -36,7 +42,7 @@ repeat = repeat[repeat.index('\t\t\t\t\tif (!media || media->webpage())'):repeat
 gifs = read('chat_helpers/gifs_list_widget.cpp')
 confirm = gifs[gifs.index('\tconst auto confirmSend ='):gifs.index('\n\tif (const auto photo', gifs.index('\tconst auto confirmSend ='))]
 saved = gifs[gifs.index('\t\t\tauto from = messageSendingFrom();'):gifs.index('\n\t\t} else if (!preview.usingThumbnail())')]
-inline = gifs[gifs.index('\t\tif (inlineResult->onChoose(item))'):gifs.index('\n\t}\n}', gifs.index('\t\tif (inlineResult->onChoose(item))'))]
+inline = gifs[gifs.index('\t\tif (_chooseBeforeLoad || inlineResult->onChoose(item))'):gifs.index('\n\t}\n}', gifs.index('\t\tif (_chooseBeforeLoad || inlineResult->onChoose(item))'))]
 assert gifs.count('settings.gifConfirmation()') == 1 and gifs.count('confirmSend(') == 2
 assert 'getResult() const' in read('inline_bots/inline_bot_layout_item.h') and 'std::shared_ptr<Result> getResult()' in read('inline_bots/inline_bot_layout_item.h')
 music = read('boxes/music_attach_box.cpp')
@@ -53,6 +59,7 @@ cpp = r'''
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <set>
@@ -68,14 +75,15 @@ template<class T> using Fn = std::function<T>;
 namespace Api { OPTIONS_HERE }
 Api::SendOptions mergeMusic(Api::SendOptions base, const Api::SendOptions &options) { const auto empty = Api::SendOptions(); MUSIC_MERGE_HERE return base; }
 Api::SendOptions mergeSchedule(Api::SendOptions options, const Api::SendOptions &input) { struct Action { Api::SendOptions options; } action{input}; SCHEDULE_MERGE_HERE return options; }
-struct Settings { bool supportSilent = false; bool supportAllSilent() const { return supportSilent; } struct Proxy { bool enabled = false; bool isEnabled() const { return enabled; } } proxyValue; auto &proxy() { return proxyValue; } };
+ struct Settings { bool supportSilent = false, silentDefault = false; bool supportAllSilent() const { return supportSilent; } bool sendSilentByDefault() const { return silentDefault; } struct Proxy { bool enabled = false; bool isEnabled() const { return enabled; } } proxyValue; auto &proxy() { return proxyValue; } };
 struct Ghost { bool silent = false, schedule = false; bool shouldSendWithoutSound() const { return silent; } bool isUseScheduledMessages() const { return schedule; } };
 namespace Main { struct Session { Ghost ghost; Settings setting; bool support = false; bool supportMode() const { return support; } Settings &settings() { return setting; } }; }
 struct Owner { bool silent = false; Owner &notifySettings() { return *this; } bool silentPosts(PeerData*) const { return silent; } };
 struct PeerData { Main::Session *s; Owner owned; bool broadcast = false; Main::Session &session() { return *s; } Owner &owner() { return owned; } bool isBroadcast() const { return broadcast; } };
 namespace LuxurySettings { Ghost &ghost(Main::Session *s) { return s->ghost; } }
-SILENT_HERE
 namespace Core { struct Application { Settings setting; Settings &settings() { return setting; } }; Application app; Application &App() { return app; } }
+inline bool Api::SendOptions::sendSilent() const { return silent ? *silent : Core::App().settings().sendSilentByDefault(); }
+SILENT_HERE
 namespace base::unixtime { int64_t now() { return 1000; } }
 SCHEDULE_HERE
 struct Action { Api::SendOptions options; int replaceMediaOf = 9; };
@@ -130,7 +138,7 @@ struct GifSettings { bool enabled = true; bool gifConfirmation() const { return 
 namespace LuxurySettings { GifSettings gifs; GifSettings &getInstance() { return gifs; } }
 namespace crl { template <class T, class F> auto guard(T *widget, F callback) { return [weak = std::weak_ptr<int>(widget->alive), callback = std::move(callback)]() mutable { if(!weak.expired()) callback(); }; } }
 struct Gifs {
- std::shared_ptr<int> alive = std::make_shared<int>(1); GifShow show; GifShow *_show = &show; bool _requireConfirmation = true; int _searchBot = 7; Stream _fileChosen, _inlineResultChosen;
+ std::shared_ptr<int> alive = std::make_shared<int>(1); GifShow show; GifShow *_show = &show; bool _requireConfirmation = true; bool _chooseBeforeLoad = false; int _searchBot = 7; Stream _fileChosen, _inlineResultChosen;
  void choose(bool saved, std::shared_ptr<Result> inlineResult, Api::SendOptions options, bool needsCaption) {
   int document = 1, storageItem = 0; auto item = &storageItem; auto messageSendingFrom = [] { return 123; };
 CONFIRM_HERE

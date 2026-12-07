@@ -197,14 +197,14 @@ jobs:
 
       - name: Libraries.
         run: |
-          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent qt6
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
 
-      # Keep the wallet_engine binding and the tlottie/wallet-engine sources:
+      # Keep the wallet_engine binding and the Rust crate sources:
       # cmake/external/wallet_engine compiles the binding, and a cached tree
       # without the sources cannot rebuild the tdesktop_rust stage.
       - name: Free up some disk space.
         shell: bash
-        run: find $LibrariesPath '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*' -o '(' '(' -path '*/tlottie/*' -o -path '*/wallet-engine/*' ')' ! -path '*/target/*' ')' ')' -type f ')' -o '(' -empty ! -path '*/tlottie/*' ! -path '*/wallet-engine/*' ')' ')' -delete
+        run: bash "$TBUILD/$REPO_NAME/Telegram/build/prune_libraries.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
 
   windows:
     name: Windows x64
@@ -356,7 +356,6 @@ jobs:
 
           call configure.bat ^
           %TDESKTOP_BUILD_GENERATOR% ^
-          qt6 ^
           %TDESKTOP_BUILD_API% ^
           -D CMAKE_CONFIGURATION_TYPES=Release ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
@@ -370,7 +369,7 @@ jobs:
         run: |
           $out = Join-Path $env:TBUILD "$env:REPO_NAME\out\Release"
           Push-Location $out
-          & (Join-Path $out 'Packer.exe') -path LuxuryGram.exe -path Updater.exe -version $env:UPDATE_VERSION -target win64
+          & (Join-Path $out 'Packer.exe') -path LuxuryGram.exe -path Updater.exe -path modules\x64\TelegramWidgetHelper.exe -version $env:UPDATE_VERSION -target win64
           if ($LASTEXITCODE -ne 0) { throw "Packer failed with $LASTEXITCODE." }
           Pop-Location
           $package = Join-Path $out "tx64upd$env:UPDATE_VERSION"
@@ -384,14 +383,15 @@ jobs:
           $out = Join-Path $env:TBUILD "$env:REPO_NAME\out\Release"
           $stage = Join-Path $env:GITHUB_WORKSPACE 'package\LuxuryGram'
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          # Ship exactly the application and its updater. Packer.exe also lands
-          # in this directory and carries the signing key compiled into it.
-          foreach ($name in 'LuxuryGram.exe', 'Updater.exe') {
-            $file = Join-Path $out $name
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'modules\x64') | Out-Null
+          # Ship exactly the application, its updater, and the widget helper.
+          # Packer.exe also lands in this directory and carries the signing key.
+          foreach ($rel in 'LuxuryGram.exe', 'Updater.exe', 'modules\x64\TelegramWidgetHelper.exe') {
+            $file = Join-Path $out $rel
             if (-not (Test-Path -LiteralPath $file)) {
-              throw "$name is missing in $out."
+              throw "$rel is missing in $out."
             }
-            Copy-Item -LiteralPath $file -Destination $stage
+            Copy-Item -LiteralPath $file -Destination (Join-Path $stage $rel)
           }
           Get-ChildItem -LiteralPath $stage | Select-Object Name, Length
           Compress-Archive -Path $stage -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "LuxuryGram-$env:VERSION-win-x64-portable.zip")
@@ -523,7 +523,7 @@ jobs:
           -w /usr/src/tdesktop/out/Release \
           --entrypoint /usr/src/tdesktop/out/Release/Packer \
           $IMAGE_TAG \
-          -path LuxuryGram -path Updater -version $UPDATE_VERSION
+          -path LuxuryGram -path Updater -path TelegramHelpers/TelegramWidgetHelper -version $UPDATE_VERSION
           test -f "out/Release/tlinuxupd$UPDATE_VERSION"
           mv "out/Release/tlinuxupd$UPDATE_VERSION" .
           ls -l "tlinuxupd$UPDATE_VERSION"
@@ -534,8 +534,13 @@ jobs:
             echo "out/Release/LuxuryGram is missing." >&2
             exit 1
           fi
-          mkdir -p package/LuxuryGram
+          if [ ! -f out/Release/TelegramHelpers/TelegramWidgetHelper ]; then
+            echo "out/Release/TelegramHelpers/TelegramWidgetHelper is missing." >&2
+            exit 1
+          fi
+          mkdir -p package/LuxuryGram/TelegramHelpers
           cp out/Release/LuxuryGram out/Release/Updater package/LuxuryGram/
+          cp out/Release/TelegramHelpers/TelegramWidgetHelper package/LuxuryGram/TelegramHelpers/
           tar -C package -cJf "LuxuryGram-$VERSION-linux-x64.tar.xz" LuxuryGram
           ls -l "LuxuryGram-$VERSION-linux-x64.tar.xz"
 

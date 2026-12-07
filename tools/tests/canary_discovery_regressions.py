@@ -44,15 +44,17 @@ def compact(text):
 
 
 def source_contracts(checker):
+    verify_fn = compact(function(checker, "[[nodiscard]] std::optional<Updates::VerifiedUpdate> VerifyUpdateV2("))
+    verify = verify_fn.index("autoverified=Updates::VerifyUpdate(")
+    reject = verify_fn.index("if(!verified){", verify)
+    lane = verify_fn.index("if(BuildIsCanary&&verified->envelope.channel!=BuildUpdateChannel){")
+    assert verify < reject < lane, "Authenticate and reject foreign canary lane before returning verified package"
+    assert "content,BuildUpdateChannel," in verify_fn[verify:reject]
+    assert "returnstd::nullopt;" in verify_fn[reject:lane]
+    assert "returnstd::nullopt;" in verify_fn[lane:verify_fn.index("if(verified->adoptManifest)", lane)]
     unpack = compact(function(checker, "[[nodiscard]] bool UnpackUpdateV2("))
-    verify = unpack.index("constautoverified=Updates::VerifyUpdate(")
-    reject = unpack.index("if(!verified){", verify)
-    lane = unpack.index("if(BuildIsCanary&&verified->envelope.channel!=BuildUpdateChannel){")
-    decompress = unpack.index("Updates::DecompressUpdatePayload(")
-    assert verify < reject < lane < decompress, "Authenticate and reject foreign canary lane before decompression"
-    assert "content,BuildUpdateChannel," in unpack[verify:reject]
-    assert "returnfalse;" in unpack[reject:lane]
-    assert "returnfalse;" in unpack[lane:unpack.index("if(verified->adoptManifest)", lane)]
+    assert unpack.index("VerifyUpdateV2(") < unpack.index("Updates::DecompressUpdatePayload("), \
+        "VerifyUpdateV2 must precede decompression"
 
     start = compact(function(checker, "void Updater::start(bool forceWait)"))
     # A plain 'if': 'if constexpr' discards the only MtpChecker construction
@@ -70,7 +72,7 @@ def source_contracts(checker):
     assert "for(constauto&[index,account]:App().domain().accounts())" in lookup
     assert "account->maybeSession()" in lookup
     assert "session->data().channelLoaded(ChannelId(BareId(CanaryPrivateChannelId)))" in lookup
-    assert "if(channel&&channel->amIn()){returnbase::make_weak(session);}" in lookup
+    assert "if(channel&&channel->amParticipant()){returnbase::make_weak(session);}" in lookup
     assert "return{};}returnbase::make_weak(App().activeAccount().maybeSession());" in lookup
 
     canary = compact(function(checker, "void MtpChecker::startCanary()"))
@@ -78,7 +80,7 @@ def source_contracts(checker):
     assert "ifconstexpr(BuildUpdateChannel==Updates::Channel::CanaryPublic)" in public
     assert "MTP::ResolveChannel(" in public and "MTP::ResolveChannel(" not in private
     assert "session->data().channelLoaded(ChannelId(BareId(CanaryPrivateChannelId)))" in private
-    membership = private.index("if(!channel||!channel->amIn()){")
+    membership = private.index("if(!channel||!channel->amParticipant()){")
     request = private.index("requestCanaryMetadata(channel->inputChannel(),")
     assert membership < request and "return;" in private[membership:request]
 

@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/weak_qptr.h"
 #include "ui/effects/ripple_animation.h"
+
 #include "styles/style_widgets.h"
 
 namespace Ui {

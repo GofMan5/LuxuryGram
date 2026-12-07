@@ -32,7 +32,7 @@ struct SendOptions {
 	QByteArray stakeSeedHash;
 	int64 stakeNanoTon = 0;
 	int starsApproved = 0;
-	bool silent = false;
+	std::optional<bool> silent;
 	bool ignoreGhostSilent = false;
 	bool handleSupportSwitch = false;
 	bool invertCaption = false;
@@ -44,6 +44,8 @@ struct SendOptions {
 	// Local-only send-job ownership; not serialized or sent over the wire.
 	std::shared_ptr<Fn<bool(FullMsgId)>> localIdAllocated;
 	std::shared_ptr<Fn<void(FullMsgId, bool)>> localSendFinished;
+
+	[[nodiscard]] bool sendSilent() const;
 
 	friend inline bool operator==(
 		const SendOptions &,

@@ -113,6 +113,7 @@ struct GiftUpdate {
 	Data::SavedStarGiftId id;
 	QString slug;
 	Action action = {};
+	bool listingChanged = false;
 };
 struct GiftsUpdate {
 	not_null<PeerData*> peer;
@@ -379,11 +380,15 @@ public:
 	struct ItemVisibilityQuery {
 		not_null<HistoryItem*> item;
 		not_null<bool*> isVisible;
+		const ViewElement *view = nullptr;
 	};
-	[[nodiscard]] bool queryItemVisibility(not_null<HistoryItem*> item) const;
+	[[nodiscard]] bool queryItemVisibility(
+		not_null<HistoryItem*> item,
+		const ViewElement *view = nullptr) const;
 	[[nodiscard]] bool queryDocumentVisibility(not_null<DocumentData*> document) const;
 	[[nodiscard]] rpl::producer<ItemVisibilityQuery> itemVisibilityQueries() const;
 	void itemVisibilitiesUpdated();
+	[[nodiscard]] rpl::producer<> itemVisibilitiesUpdates() const;
 
 	struct IdChange {
 		FullMsgId newId;
@@ -410,6 +415,7 @@ public:
 	void requestViewRepaint(not_null<const ViewElement*> view, QRect r = QRect());
 	[[nodiscard]] rpl::producer<RequestViewRepaint> viewRepaintRequest() const;
 	void requestItemResize(not_null<const HistoryItem*> item);
+	void requestVoiceMessagesResize();
 	[[nodiscard]] rpl::producer<not_null<const HistoryItem*>> itemResizeRequest() const;
 	void requestViewResize(not_null<ViewElement*> view);
 	[[nodiscard]] rpl::producer<not_null<ViewElement*>> viewResizeRequest() const;
@@ -1222,6 +1228,7 @@ private:
 	rpl::event_stream<not_null<UserData*>> _userIsBotChanges;
 	rpl::event_stream<not_null<PeerData*>> _botCommandsChanges;
 	rpl::event_stream<ItemVisibilityQuery> _itemVisibilityQueries;
+	rpl::event_stream<> _itemVisibilitiesUpdates;
 	rpl::event_stream<IdChange> _itemIdChanges;
 	rpl::event_stream<not_null<const HistoryItem*>> _itemLayoutChanges;
 	rpl::event_stream<not_null<const ViewElement*>> _viewLayoutChanges;

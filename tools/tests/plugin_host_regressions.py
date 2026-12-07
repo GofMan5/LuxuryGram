@@ -1026,7 +1026,7 @@ def check_resource(files):
 
 def check_sites(files):
     send = body(files[APIWRAP], 'bool ApiWrap::sendMessage(\n\t\tMessageToSend &&message,')
-    cancel = send.index('if (!Luxury::Plugins::BeforeSend(message)) {\n\t\treturn false;\n\t}')
+    cancel = send.index('if (!Luxury::Plugins::BeforeSend(message)) {\n\t\tif (finished) {\n\t\t\tfinished(false);\n\t\t}\n\t\treturn false;\n\t}')
     assert cancel < send.index('prependPseudoReply(message)'), 'beforeSend must run before anything reads the text'
     # false means only "a plugin cancelled": the composers keep the text then.
     assert send.count('return false;') == 1 and send.rstrip('}').rstrip().endswith('return true;'), \
@@ -1174,9 +1174,9 @@ MUTANTS = (
     (check_commit, MANAGER, 'void Manager::remove(', 'QString PermissionTitle(Permission p) { return {}; }\nvoid Manager::remove('),
     (check_manager_api, MANAGER, 'void Manager::checkUpdates(', 'void Manager::checkForUpdates('),
     (check_resource, QRC, 'alias="luxury/plugins/api.tl"', 'alias="plugins/api.tl"'),
-    (check_sites, APIWRAP, '\tif (!Luxury::Plugins::BeforeSend(message)) {\n\t\treturn false;\n\t}\n', ''),
-    (check_sites, APIWRAP, '\tif (!Luxury::Plugins::BeforeSend(message)) {\n\t\treturn false;', '\tif (!Luxury::Plugins::BeforeSend(message)) {\n\t\treturn true;'),
-    (check_sites, APIWRAP, '\tfinishForwarding(action);\n\treturn true;', '\tfinishForwarding(action);\n\treturn false;'),
+    (check_sites, APIWRAP, '\tif (!Luxury::Plugins::BeforeSend(message)) {\n\t\tif (finished) {\n\t\t\tfinished(false);\n\t\t}\n\t\treturn false;\n\t}\n', ''),
+    (check_sites, APIWRAP, '\tif (!Luxury::Plugins::BeforeSend(message)) {\n\t\tif (finished) {\n\t\t\tfinished(false);\n\t\t}\n\t\treturn false;', '\tif (!Luxury::Plugins::BeforeSend(message)) {\n\t\tif (finished) {\n\t\t\tfinished(false);\n\t\t}\n\t\treturn true;'),
+    (check_sites, APIWRAP, '\tfinishForwarding(action, !commandOnly);\n\treturn true;', '\tfinishForwarding(action, !commandOnly);\n\treturn false;'),
     (check_sites, UPDATES, '\tif (!seq || seq == _updatesSeq + 1) {\n\t\tLuxury::Plugins::UpdatesReceived(_session, updates);\n\t}\n', ''),
     (check_sites, UPDATES, '\tLuxury::Plugins::UpdatesReceived(_session, result);\n', ''),
     (check_sites, UPDATES, '\tLuxury::Plugins::UpdatesReceived(_session, difference);\n', ''),

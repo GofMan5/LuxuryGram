@@ -32,10 +32,12 @@ assert release.index('Recheck before changing') < release.index('Publish update 
 assert 'gh release edit "$TAG" --draft' not in release and '--clobber' not in release
 assert 'group: luxury-release-${{ inputs.tag }}' in release
 assert release.index('python3 Telegram/build/check_release_mutability.py "$TAG"\n') < release.index('gh release edit "$TAG"')
-# 7.3 compiles the generated wallet_engine.cpp binding from the library cache;
+# 7.3+ compiles the generated wallet_engine.cpp binding from the library cache;
 # a prune that drops it fails configure on every warm Windows build.
-prune = next(l for l in canary.splitlines() if 'run: find $LibrariesPath' in l).strip()
+prune = next(l for l in canary.splitlines() if 'prune_libraries.sh' in l).strip()
 assert "-path '*/src/wallet_engine/*'" in prune
+prune_script = (ROOT / 'Telegram/build/prune_libraries.sh').read_text('utf-8')
+assert '-path "./$binding/src/wallet_engine/wallet_engine.cpp"' in prune_script
 win = (ROOT / '.github/workflows/win.yml').read_text('utf-8')
 for workflow in (win, release):
     assert prune in [l.strip() for l in workflow.splitlines()]

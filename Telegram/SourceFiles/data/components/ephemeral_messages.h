@@ -62,7 +62,9 @@ public:
 		FullReplyTo replyTo,
 		const QString &caption) const;
 	[[nodiscard]] bool isEphemeralBotReply(FullMsgId replyToId) const;
-	[[nodiscard]] bool trySend(const Api::MessageToSend &message);
+	[[nodiscard]] bool trySend(
+		const Api::MessageToSend &message,
+		Fn<void(bool)> finished = nullptr);
 	void send(
 		not_null<History*> history,
 		not_null<UserData*> bot,
@@ -72,7 +74,7 @@ public:
 		FullReplyTo realReply = {},
 		Data::WebPageDraft webPage = {},
 		bool invertCaption = false,
-		Fn<void(bool)> done = nullptr);
+		Fn<void(bool)> finished = nullptr);
 	bool sendMedia(
 		not_null<HistoryItem*> item,
 		const MTPInputMedia &media,
@@ -138,7 +140,7 @@ private:
 		bool invertMedia = false,
 		std::optional<MTPInputRichMessage> richMessage = {},
 		Fn<std::optional<MTPInputRichMessage>()> rebuildRich = nullptr,
-		Fn<void(bool)> done = nullptr);
+		Fn<void(bool)> finished = nullptr);
 	[[nodiscard]] bool replyTargetMissing(
 		const MTPDephemeralMessage &data) const;
 	[[nodiscard]] bool mentionsMe(
