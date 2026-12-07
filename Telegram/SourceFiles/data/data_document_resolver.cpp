@@ -98,7 +98,8 @@ void ConfirmDontWarnBox(
 void LaunchWithWarning(
 		// not_null<Window::Controller*> controller,
 		const QString &name,
-		HistoryItem *item) {
+		HistoryItem *item,
+		Fn<void()> launched) {
 	const auto type = Core::DetectLaunchType(name);
 	const auto nameType = type.nameType;
 	const auto extension = type.extension;
@@ -116,10 +117,16 @@ void LaunchWithWarning(
 		//
 		// Let's force it for all platforms for files without extension.
 		crl::on_main([=] {
+			if (launched) {
+				launched();
+			}
 			Platform::File::UnsafeShowOpenWith(name);
 		});
 		return;
 	} else if (!warn) {
+		if (launched) {
+			launched();
+		}
 		File::Launch(name);
 		return;
 	}
@@ -133,6 +140,9 @@ void LaunchWithWarning(
 				settings.setNoWarningExtensions(std::move(copy));
 			}
 			app.saveSettingsDelayed();
+		}
+		if (launched) {
+			launched();
 		}
 		File::Launch(name);
 	};
@@ -251,7 +261,8 @@ void ResolveDocument(
 		HistoryItem *item,
 		MsgId topicRootId,
 		PeerId monoforumPeerId,
-		bool showDrawButton) {
+		bool showDrawButton,
+		Fn<void()> opened) {
 	if (document->isNull()) {
 		return;
 	}
@@ -341,7 +352,9 @@ void ResolveDocument(
 				context = QVariant::fromValue(clickHandlerContext);
 			}
 			if (!Core::App().iv().showMarkdown(path, context)) {
-				LaunchWithWarning(path, item);
+				LaunchWithWarning(path, item, std::move(opened));
+			} else if (opened) {
+				opened();
 			}
 		} else if (document->status == FileReady
 			|| document->status == FileDownloadFailed) {

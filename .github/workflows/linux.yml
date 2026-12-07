@@ -10,14 +10,16 @@ on:
   push:
     # '**' only, never tags: path filters do not apply to tag pushes, so a
     # release tag would start a duplicate matrix on a commit CI already built.
-    # The '!-' entries keep upstream's canary and private-ci branches on
-    # canary.yml and private-ci.yml.
+    # The '!-' entries keep upstream's canary, private-ci, and gate branches
+    # on their own workflows.
     branches:
       - '**'
       - '!public-canary'
       - '!private-canary'
       - '!private-ci/**'
       - '!private-ci-*'
+      - '!win7-gate-*'
+      - '!mac-gate-*'
     paths-ignore:
       - 'docs/**'
       - '**.md'

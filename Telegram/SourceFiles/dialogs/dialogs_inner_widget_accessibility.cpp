@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "luxury/features/filters/filters_controller.h"
 #include "ui/text/format_values.h"
+#include "ui/unread_badge.h"
 
 namespace Dialogs {
 namespace {
@@ -57,6 +58,20 @@ namespace {
 		&& !FiltersController::filtered(const_cast<HistoryItem*>(item.get()));
 }
 
+[[nodiscard]] QString ChatWarningString(not_null<PeerData*> peer) {
+	const auto type = Ui::WarningBadgeType(peer, peer->isSpamMarked());
+	if (!type) {
+		return QString();
+	}
+	switch (*type) {
+	case Ui::TextBadgeType::Spam: return tr::lng_sr_chat_spam(tr::now);
+	case Ui::TextBadgeType::Scam: return tr::lng_sr_chat_scam(tr::now);
+	case Ui::TextBadgeType::Fake: return tr::lng_sr_chat_fake(tr::now);
+	case Ui::TextBadgeType::Direct: break;
+	}
+	return QString();
+}
+
 [[nodiscard]] QStringList MessageTailParts(
 		not_null<const HistoryItem*> item,
 		not_null<History*> history,
@@ -76,7 +91,7 @@ namespace {
 		} else if (item->hasFailed()) {
 			status = tr::lng_sr_chat_failed(tr::now);
 			statusBeforeMessage = true;
-		} else if (item->unread(history)) {
+		} else if (history->chatListPreviewMessageUnread(item)) {
 			status = tr::lng_sr_message_not_seen(tr::now);
 			statusBeforeMessage = true;
 		} else {
@@ -205,10 +220,9 @@ QString RowAccessibilityName(
 
 	parts << peer->name();
 
-	if (peer->isScam()) {
-		parts << tr::lng_sr_chat_scam(tr::now);
-	} else if (peer->isFake()) {
-		parts << tr::lng_sr_chat_fake(tr::now);
+	const auto warning = ChatWarningString(peer);
+	if (!warning.isEmpty()) {
+		parts << warning;
 	}
 
 	if (const auto user = peer->asUser()) {
@@ -259,7 +273,7 @@ QString RowAccessibilityName(
 		parts << tr::lng_sr_chat_mention(tr::now);
 	}
 
-	if (const auto item = history->chatListMessage()) {
+	if (const auto item = history->chatListPreviewMessage()) {
 		parts += MessageTailParts(item, history, peer);
 	}
 
@@ -356,12 +370,7 @@ QString SubItemValue(
 	case SubItem::Name:
 		return peer->name();
 	case SubItem::Warning:
-		if (peer->isScam()) {
-			return tr::lng_sr_chat_scam(tr::now);
-		} else if (peer->isFake()) {
-			return tr::lng_sr_chat_fake(tr::now);
-		}
-		return {};
+		return ChatWarningString(peer);
 	case SubItem::Premium:
 		if (const auto user = peer->asUser()) {
 			if (user->isPremium()) {
@@ -422,7 +431,7 @@ QString SubItemValue(
 		return {};
 	}
 	case SubItem::Sender: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || !AccessibleMessage(chatItem) || chatItem->out()) {
 			return {};
 		}
@@ -434,7 +443,7 @@ QString SubItemValue(
 		return {};
 	}
 	case SubItem::Message: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || !AccessibleMessage(chatItem)) {
 			return {};
 		}
@@ -450,7 +459,7 @@ QString SubItemValue(
 		return messageText;
 	}
 	case SubItem::Delivery: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || !AccessibleMessage(chatItem)) {
 			return {};
 		}
@@ -459,7 +468,7 @@ QString SubItemValue(
 				return tr::lng_sr_chat_sending(tr::now);
 			} else if (chatItem->hasFailed()) {
 				return tr::lng_sr_chat_failed(tr::now);
-			} else if (chatItem->unread(history)) {
+			} else if (history->chatListPreviewMessageUnread(chatItem)) {
 				return tr::lng_sr_message_not_seen(tr::now);
 			} else {
 				return tr::lng_sr_message_seen(tr::now);
@@ -468,7 +477,7 @@ QString SubItemValue(
 		return tr::lng_sr_chat_received(tr::now);
 	}
 	case SubItem::Reactions: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || !AccessibleMessage(chatItem)) {
 			return {};
 		}
@@ -494,7 +503,7 @@ QString SubItemValue(
 		return reactionParts.join(u", "_q);
 	}
 	case SubItem::Time: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || !AccessibleMessage(chatItem)) {
 			return {};
 		}
@@ -554,7 +563,7 @@ QString SubItemValue(
 	case SubItem::Closed:
 		return {};
 	case SubItem::Forward: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || !AccessibleMessage(chatItem)) {
 			return {};
 		}

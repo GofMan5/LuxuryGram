@@ -14,7 +14,7 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 checker = (root / 'Telegram/SourceFiles/core/update_checker.cpp').read_text('utf-8')
 unpack = (root / 'Telegram/SourceFiles/core/update_unpack.cpp').read_text('utf-8')
-legacy = checker[checker.index('bool UnpackUpdate('):checker.index('template <typename Callback>', checker.index('bool UnpackUpdate('))]
+legacy = checker[checker.index('[[nodiscard]] std::optional<Updates::LegacyUpdate> VerifyUpdateV1('):checker.index('template <typename Callback>', checker.index('bool UnpackUpdate('))]
 assert legacy.index('Updates::VerifyLegacyUpdate(') < legacy.index('base::Platform::DeleteDirectory(tempDirPath)') < legacy.index('Updates::ExtractUpdateFiles(')
 assert unpack.index('RSA_verify(') < unpack.index('auto uncompressed = DecompressUpdatePayload(verified')
 assert 'else if (BuildIsCanary)' in legacy and 'canary builds accept only v2 updates.' in legacy
@@ -22,12 +22,24 @@ assert 'ExtractUpdateFiles(stream' not in legacy
 assert '<LzmaLib.h>' in unpack and '#ifndef TDESKTOP_DISABLE_AUTOUPDATE' in unpack
 assert 'tupdates/temp/LuxuryGram.app/Contents/Frameworks/Updater' in checker
 assert 'tupdates/temp/Telegram.app/Contents/Frameworks/Updater' not in checker
-ready = checker[checker.index('bool checkReadyUpdate()'):]
+ready = checker[checker.index('[[nodiscard]] bool PromoteReadyUpdater()'):]
 alpha = ready[ready.index('if (versionNum == 0x7FFFFFFF)'):ready.index('} else if (versionNum == kVersionFileCanaryMarker)')]
 assert '|| BuildIsCanary' in alpha and '|| !cAlphaVersion()' in alpha and 'alphaVersion <= cAlphaVersion()' in alpha
-adapter = legacy[legacy.index('auto legacyError = QString();'):legacy.index('\n\tQString tempDirPath')]
-adapter += legacy[legacy.index('\n\tif (!Updates::ExtractUpdateFiles('):legacy.index('\n\tif (!WriteUpdateReadyFile')]
-writer = checker[checker.index('[[nodiscard]] bool WriteUpdateVersionFile('):checker.index('[[nodiscard]] bool WriteUpdateReadyFile(')]
+verify = legacy[legacy.index('auto legacyError = QString();'):legacy.index('\n\treturn legacy;')]
+unpack_v1 = legacy[legacy.index('UnpackUpdateV1('):]
+unpack_vars = unpack_v1[unpack_v1.index('\n\tconst auto version = legacy->version;'):unpack_v1.index('\n\n\tconst auto tempDirPath')]
+unpack_write = unpack_v1[unpack_v1.index('\n\ttempDir.mkdir(tempDir.absolutePath());'):unpack_v1.index('\n\tif (!WriteUpdateReadyFile')]
+adapter = f'''\tconst auto &content = compressed;
+\tconst auto legacy = [&]() -> std::optional<Updates::LegacyUpdate> {{
+{verify}
+\t\treturn legacy;
+\t}}();
+\tif (!legacy) {{
+\t\treturn false;
+\t}}
+{unpack_vars}
+{unpack_write}'''
+writer = checker[checker.index('bool WriteUpdateVersionFile('):checker.index('\n\nclass Updater')]
 header = unpack[unpack.index('auto stream = QDataStream(uncompressed);'):unpack.index('\n\tauto files = QSet<QString>();')]
 linux = (root / 'Telegram/SourceFiles/_other/updater_linux.cpp').read_text('utf-8')
 remap = linux[linux.index('} else if ((equal(tofname, exePath + "LuxuryGram")'):linux.index('\n\t\t\t\t\tif (fname == readyFilePath)', linux.index('} else if ((equal(tofname, exePath + "LuxuryGram")'))]
@@ -88,6 +100,7 @@ struct QDir {
  explicit QDir(QString p = {}) : path(std::move(p)) {}
  QString absolutePath() const { return path; }
  bool mkdir(const QString&) { return true; }
+ bool mkpath(const QString&) { return true; }
 };
 struct QFile {
  QString path;
@@ -108,6 +121,11 @@ struct QFile {
 void SetError(QString *error, const char*) { if (error) *error = QString(u"error"); }
 struct Display { std::wstring toStdWString() const { return L"1.0.21"; } };
 Display FormatVersionDisplay(quint32) { return {}; }
+[[nodiscard]] bool WriteUpdateVersionFile(
+		const QString &directory,
+		quint32 version,
+		quint64 canaryVersion,
+		quint64 alphaVersion = 0);
 WRITER_HERE
 int extractCalls = 0;
 quint64 observedVersion = 0, observedAlpha = 0;
@@ -172,7 +190,7 @@ int main() {
  assert(!Updates::ExtractUpdateFiles(payload(0x7FFFFFFF, nextAlpha), Updates::MakeUpdateVersion(0x7FFFFFFF, 0), path, &error));
  assert(!Updates::ExtractUpdateFiles(payload(0x7FFFFFFF, nextAlpha), 0, path, &error, nextAlpha + 1));
  assert(!Updates::ExtractUpdateFiles(stable, Updates::MakeUpdateVersion(newVersion, 0), path, &error, nextAlpha));
- reset(); assert(WriteUpdateVersionFile(dir, path, newVersion, Updates::MakeUpdateVersion(newVersion, 7)));
+ reset(); assert(WriteUpdateVersionFile(path, newVersion, Updates::MakeUpdateVersion(newVersion, 7)));
  bytes = files[u"temp/tdata/version"]; assert(bytes.size() == 12 && nativeWord(bytes, 0, 4) == kVersionFileCanaryMarker && nativeWord(bytes, 4, 8) == Updates::MakeUpdateVersion(newVersion, 7));
  for (int fail = 1; fail != 4; ++fail) { reset(); failWriteAt = fail; assert(!run(envelope(stable), dir, path)); }
  reset(); failFlush = true; assert(!run(envelope(stable), dir, path));

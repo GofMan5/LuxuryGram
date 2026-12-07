@@ -419,14 +419,14 @@ def build(root, read, extra=()):
 
 def verify(out, todo, api_text):
     declared = dict(re.findall(r'^([a-zA-Z0-9_.]+)#([0-9a-f]+) ', api_text, re.M))
-    assert out['methods'] == 859 and out['constructors'] == 1719 and out['types'] == 658, \
+    assert out['methods'] == 899 and out['constructors'] == 1779 and out['types'] == 681, \
         (out['methods'], out['constructors'], out['types'])
     for name in ('messages.sendMessage', 'inputPeerUser', 'updateNewMessage', 'message', 'invokeWithLayer'):
         assert out['ids'][name] == int(declared[name], 16), name
     assert out['ids']['messages.sendMessage'] == 0xfef48f62
     assert out['ids']['mtproto:resPQ'] == 0x05162463 and out['mtproto'] > 50, out['mtproto']
     wrong = [n for n, v in declared.items() if out['crc'][n] != int(v, 16)]
-    assert not wrong and len(declared) == 2579, (wrong[:5], len(declared))
+    assert not wrong and len(declared) == 2679, (wrong[:5], len(declared))
     # Id-less lines get the same CRC: the real ids, recomputed.
     assert out['crc']['boolTrue = Bool;'] == 0x997275b5
     assert out['crc']['messages.deleteMessages flags:# revoke:flags.0?true id:Vector<int> '
@@ -488,7 +488,7 @@ def check(root, read=source):
         run([str(exe), *(str(root / n) for n in ('api.tl', 'mtproto.tl', 'lines.json', 'cases.json')),
              str(target)], root)
         fuzz = verify(json.loads(target.read_text(encoding='utf-8')), todo, api_text)
-    print(f'Plugin TL codec PASS: api.tl 859 methods/1719 constructors/2579 CRC ids (vector builtin too), '
+    print(f'Plugin TL codec PASS: api.tl 899 methods/1779 constructors/2679 CRC ids (vector builtin too), '
           f'{len(todo)} golden/round-trip/error cases, fuzz {fuzz["decoded"] + fuzz["failed"]} buffers, '
           f'{"UBSan" if len(builds) > 1 else "no UBSan"}; NOT a live MTProto exchange')
 

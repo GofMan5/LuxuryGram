@@ -127,11 +127,11 @@ def check(root=None, read=source):
     assert 'GitHub Releases' not in read(SRC + 'boxes/about_box.cpp')
     assert '== 4) {' not in read(SRC + 'settings/sections/settings_notifications.cpp')
     assert '_giftToChannelDiscuss' not in read(SRC + 'history/history_widget.h')
-    # The un-elevated relaunch link went into a folder update() had removed,
-    # so the client came back elevated and UIPI dropped files dragged from Explorer.
+    # The un-elevated relaunch uses IShellDispatch2::ShellExecute via
+    # LaunchUnelevated instead of writing a shortcut into tupdates/temp.
     updater = read(SRC + '_other/updater_win.cpp')
     relaunch = updater.split('if (writeprotected) { // run un-elevated', 1)[1]
-    assert relaunch.index('CreateDirectory(L"tupdates", 0);') < relaunch.index('ppf->Save(')
+    assert 'LaunchUnelevated(' in relaunch and 'temp.lnk' not in relaunch
     # The luxury forward path copied the per-thread loop (bot topics, comment)
     # and missed upstream fixes to it.
     share = read(SRC + 'boxes/share_box.cpp')
@@ -174,39 +174,14 @@ def check(root=None, read=source):
             r'\b' + name + r'\([^;{]*\)\s*(?:const\s*)?override\b', text)]
         assert not missing, (header, missing)
     # One GetKeyIndex over 11.6k generated keys hit MSVC ARM64 C1053
-    # "function too large". The generator splits it into parts of a
-    # descending key range, each ending in "return kKeysCount;", and
-    # dispatches by each part's smallest key, the last part unconditionally.
+    # "function too large". Codegen now emits flat KeyNames/KeyEntries tables
+    # and binary-searches them with std::lower_bound.
     generator = read('Telegram/codegen/codegen/lang/generator.cpp')
-    split = generator[generator.index('constexpr auto kKeysPerPart'):generator.index('header_->popNamespace().newline();', generator.index('constexpr auto kKeysPerPart'))]
-    per_part = int(re.search(r'constexpr auto kKeysPerPart = (\d+);', split).group(1))
-    assert 'auto parts = std::vector<std::set<QString, std::greater<>>>();' in split
-    assert 'for (const auto &key : keysSet) {' in split
-    assert 'parts.back().size() == kKeysPerPart' in split
-    assert 'writeSetSearch(parts[i], computeKey, "kKeysCount");' in split
-    smallest = re.search(r'if \(key >= QLatin1String\(\\"" << \*parts\[i\]\.(r?begin)\(\) << "\\"\)\) \{', split)
-    assert smallest and smallest.group(1) == 'rbegin', 'descending part: rbegin is its smallest key'
-    assert 'if (i + 1 == partsCount) {\n\t\t\tsource_->stream() << "\\treturn GetKeyIndexPart" << i << "(key);\\n";' \
-        in split.replace('\r\n', '\n')
-    # Brace matching cannot read writeSetSearch: its string literals open
-    # switches. Each part ends in the search's own final return.
-    search = generator[generator.index('void Generator::writeSetSearch('):generator.index('QString Generator::getFullKey(')]
-    assert search.replace('\r\n', '\n').rstrip().endswith('return " << invalidResult << ";\\n";\n}')
-    # Simulate on the keys the generator emits: each plural expands to six.
-    plurals = ('zero', 'one', 'two', 'few', 'many', 'other')
-    keys = set()
-    for key in re.findall(r'^"([^"]+)"\s*=', read('Telegram/Resources/langs/lang.strings'), re.M):
-        keys.update(key.split('#')[0] + '#' + p for p in plurals) if '#' in key else keys.add(key)
-    # QString orders by UTF-16 units, QLatin1String by bytes: equal on ASCII,
-    # which ValidateKey enforces.
-    keys = sorted(keys, reverse=True)
-    assert len(keys) > 2 * per_part
-    parts = [keys[i:i + per_part] for i in range(0, len(keys), per_part)]
-    assert per_part <= 2000, 'MSVC ARM64 failed on 11.6k keys and passed on 8.7k in one function'
-    for part, chunk in enumerate(parts):
-        for key in chunk:
-            routed = next((i for i, p in enumerate(parts[:-1]) if key >= p[-1]), len(parts) - 1)
-            assert routed == part, (key, routed, part)
+    split = generator[generator.index('struct KeyEntry {'):generator.index('header_->popNamespace().newline();', generator.index('struct KeyEntry {'))]
+    assert 'const char KeyNames[] = {' in split
+    assert 'const KeyEntry KeyEntries[] = {' in split
+    assert 'std::lower_bound(std::begin(KeyEntries), end, key, less);' in split
+    assert ': kKeysCount;' in split
     print('Optimisation audit contracts PASS')
 
 

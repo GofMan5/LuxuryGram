@@ -186,7 +186,7 @@ def check_resolve(files):
         'threads must be resolved per role under the multi-thread option'
     single = body(multi, 'if (threads == 1) {')
     assert 'context->thread_type = FF_THREAD_SLICE;' in single, 'one thread must use slice threading'
-    assert make.index('= FindDecoder(context);') < option < make.index('avcodec_open2('), \
+    assert make.index('= FindDecoder(context, descriptor.hwAllowed);') < option < make.index('avcodec_open2('), \
         'threads must be resolved after the decoder is known and before it opens'
 
 
@@ -227,12 +227,12 @@ MUTANTS = (
     (check_roles, GENERATOR, '\t\t.threads = 1,\n', ''),
     (check_roles, GENERATOR, '#include "ffmpeg/ffmpeg_utility.h"\n', '#include "ffmpeg/ffmpeg_utility.h"\n#include "core/core_threads.h"\n'),
     (check_roles, STREAMING, '.threads = Core::Threads::Get().streamingVideoDecode,', '.threads = 1,'),
-    (check_roles, STREAMING, '\t\t\t.stream = info,\n\t\t\t.threads = 1,\n', '\t\t\t.stream = info,\n'),
+    (check_roles, STREAMING, '\t\t\t.parameters = info->codecpar,\n\t\t\t.timeBase = info->time_base,\n\t\t\t.threads = 1,\n', '\t\t\t.parameters = info->codecpar,\n\t\t\t.timeBase = info->time_base,\n'),
     (check_roles, STREAMING, '#include "core/core_threads.h"\n', ''),
     (check_roles, FRAMES, '\t\t\t.threads = Core::Threads::Get().transcodeDecode,\n', ''),
     (check_roles, WAVEFORM, '\t\t.threads = 1,\n', ''),
-    (check_roles, ENCODE, '{ .stream = stream, .threads = 1 }', '{ .stream = stream }'),
-    (check_roles, ENCODE, '{ .stream = inStream, .threads = 1 }', '{ .stream = inStream }'),
+    (check_roles, ENCODE, '\t_decoder = MakeCodecPointer({\n\t\t.parameters = stream->codecpar,\n\t\t.timeBase = stream->time_base,\n\t\t.threads = 1,\n\t});', '\t_decoder = MakeCodecPointer({\n\t\t.parameters = stream->codecpar,\n\t\t.timeBase = stream->time_base,\n\t});'),
+    (check_roles, ENCODE, '\t_decoder = MakeCodecPointer({\n\t\t.parameters = inStream->codecpar,\n\t\t.timeBase = inStream->time_base,\n\t\t.threads = 1,\n\t});', '\t_decoder = MakeCodecPointer({\n\t\t.parameters = inStream->codecpar,\n\t\t.timeBase = inStream->time_base,\n\t});'),
     (check_roles, ENCODE, '\t\t\t.threads = Core::Threads::Get().transcodeDecode,\n', ''),
     (check_descriptor, HEADER, '\tint threads = 0; // 0 = auto (capped for libvpx)\n', ''),
     (check_resolve, UTILITY, 'if (const auto user = OptionFFmpegThreadCount.value(); user > 0) {\n\t\treturn user;\n\t} else if (requested > 0) {\n\t\treturn requested;\n\t}',

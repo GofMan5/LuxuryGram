@@ -24,8 +24,8 @@ struct Field{Text getTextWithTags(){return{};}Cursor textCursor(){return{};}};
 struct Widget{int width(){return 274;}};
 struct Button:Widget{QString name;int hides=0;std::function<void()>callback;void hide(){++hides;}void setAccessibleName(const QString&s){name=s;}void setClickedCallback(std::function<void()>f){callback=f;}};
 namespace HistoryView::Controls{
-struct AiTooltipManager{QString text;template<class A,class C>AiTooltipManager(A*,Button*,QString value,QString,C):text(value){}void hideAndRemember(){}};
-struct ComposeControls{Button storage;Button*_sendAsFile=&storage;Field field;Field*_field=&field;std::unique_ptr<Widget>_wrap=std::make_unique<Widget>();std::unique_ptr<AiTooltipManager>_sendAsFileTooltipManager;int sends=0;std::function<void()>restoreTextCallback(QString){return[]{};}void fireSendTextAsFile(QString,std::function<void()>){++sends;}void initSendAsFileButton();};
+struct AiTooltipManager{QString text;AiTooltipManager(void*,Button*,QString value,QString):text(value){}void hideAndRemember(){}};
+struct ComposeControls{Button storage;Button*_sendAsFile=&storage;Widget _parentStorage;Widget*_parent=&_parentStorage;Field field;Field*_field=&field;std::unique_ptr<Widget>_wrap=std::make_unique<Widget>();std::unique_ptr<AiTooltipManager>_sendAsFileTooltipManager;int sends=0;std::function<void()>restoreTextCallback(QString){return[]{};}void fireSendTextAsFile(QString,std::function<void()>){++sends;}void initSendAsFileButton();};
 ''' + modern + r'''
 }
 struct HistoryWidget:Widget{Button storage;Button*_sendAsFile=&storage;Field field;Field*_field=&field;std::unique_ptr<HistoryView::Controls::AiTooltipManager>_sendAsFileTooltipManager;int sends=0;void sendTextAsFile(QString,Text,int,int){++sends;}void initSendAsFileButton();};

@@ -8,11 +8,15 @@ Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryG
 
 ### Changed
 
+- Synced with upstream Telegram Desktop 7.5.1 (including 7.4 through 7.5.1): adds the News feed for channel and recommended posts, Dictation (speak a voice message and send it as text), staking Grams and on-chain gift offers/sales in the Money section, HTML bot profile pages and process-isolated HTML widgets in bots, stories drafting and posting, adding music to stories, cancelling story uploads from the stories list, bot preview stories, sharing app sound in one-to-one screen shares, a volume slider in the call audio menu, and updated Qt 6.12 dependencies.
+- Preserved LuxuryGram features and overrides across the 7.5.1 merge, including the saved music cover row on profiles, anti-recall deletion history and storage protection, timer/view-once media saving, ghost-mode scheduling and silent sending controls (`Send with sound` bypasses ghost silent mode), send/reaction/call/sticker/GIF confirmations, the `Hide All Chats` folder option, mutual contact indicators in contact lists, and signed v1 update verification alongside upstream v2 update packages.
 - Chat Analysis recommends a concrete next step, including waiting or not replying when appropriate. It shows verified quotes or attachment types as evidence and offers three drafts with distinct intentions. Reasoning effort defaults to `high`; `default` leaves it up to the API.
 - Chat Analysis shows the current stage and elapsed time. The result has a copy button for each draft and lets you change the tone or length without replacing the original goal, advice or evidence. Cancelling or getting an incomplete or invalid response leaves the previous drafts intact.
 
 ### Fixed
 
+- Included upstream Telegram Desktop 7.4 through 7.5.1 crash and bug fixes, including Windows launch and Windows 7 compatibility fixes, improved text rendering on Windows, and Replies and forum topic icons in the macOS window title.
+- Update version-marker writing checks complete writes, flush, and close errors across v1 and v2 update packages without relying on the fixed-size stack version buffer.
 - Chat Analysis distinguishes the sender of a photo, video, GIF or sticker from a known forwarding source. It does not attribute anonymous group posts to you, mistake link previews for uploads, or infer what's in an attachment.
 - You can cancel while loading history or waiting for the model. Changing the chat, topic, account or settings discards stale results and errors without blocking a new analysis.
 

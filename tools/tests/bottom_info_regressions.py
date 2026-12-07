@@ -53,13 +53,13 @@ struct Painter{std::vector<Draw> calls;};
 namespace base{template<class E>struct flags{unsigned value=0;flags()=default;flags(E e):value(unsigned(e)){}explicit operator bool()const{return value!=0;}friend flags operator|(flags a,flags b){a.value|=b.value;return a;}friend flags operator&(flags a,flags b){a.value&=b.value;return a;}flags &operator|=(flags b){value|=b.value;return *this;}};double SafeRound(double v){return std::round(v);}}
 template<class E>requires std::is_enum_v<E> base::flags<E> operator|(E a,E b){return base::flags<E>(a)|base::flags<E>(b);}
 #define Assert(x) assert(x)
-namespace style{template<typename T>
+namespace style{struct icon{std::string name;int width()const{return 14;}void paint(Painter &p,QPoint pos,int)const{p.calls.push_back({name,pos.x(),pos.y(),0});}void paint(Painter &p,int x,int y,int outer)const{paint(p,{x,y},outer);}};template<typename T>
 ''' + scale + r'''}
 template<class T>void accumulate_min(T &a,const T &b){if(a>b)a=b;}
 namespace Ui{class ReactionFlyAnimation{};struct ReactionFlyAnimationArgs{};class AnimatedIcon{};struct ChatPaintContext;
 namespace Text{struct String{std::string name;int w=0;bool isEmpty()const{return w==0;}int maxWidth()const{return w;}void clear(){w=0;}void setText(int,QString s,int){w=std::stoi(s);}void drawLeft(Painter &p,int x,int y,int width,int)const{p.calls.push_back({name,x,y,width});}};}int NameTextOptions(){return 0;}}
 namespace Data{struct Reactions{};}
-struct Icon{std::string name;void paint(Painter &p,QPoint pos,int)const{p.calls.push_back({name,pos.x(),pos.y(),0});}void paint(Painter &p,int x,int y,int outer)const{paint(p,{x,y},outer);}};
+using Icon=style::icon;
 struct Font{int height=17;};
 namespace st{Font font;Font *msgDateFont=&font;int msgDateTextStyle=0;int reactionInfoSize=20,reactionInfoBetween=4,reactionInfoSkip=8;
 ''' + ''.join(f'int {name}={value};\n' for name, value in values.items()) + f'QPoint historySendStatePosition({tick[1]},{tick[2]});\n' + r'''}
@@ -89,7 +89,7 @@ int main(){using B=HistoryView::BottomInfo;using F=B::Data::Flag;Data::Reactions
 for(int scale:{100,125,150,200}){
 ''' + ''.join(f'st::{name}=style::ConvertScale(base_{name},scale);\n' for name in values) + r'''
 st::font.height=style::ConvertScale(17,scale);
-for(int bits=0;bits<64;++bits)for(int dateBase:{20,80,300})for(int viewsBase:{10,60,150})for(bool replies:{false,true})for(bool inverted:{false,true}){B::Data d;d.views=style::ConvertScale(viewsBase,scale);d.replies=replies?std::optional<int>(style::ConvertScale(60,scale)):std::nullopt;d.forwardsCount=7;if(bits&1)d.flags|=F::OutLayout;if(bits&2)d.flags|=F::Sending;if(bits&4)d.flags|=F::Pinned;if(bits&8)d.flags|=F::Silent;if(bits&16)d.flags|=F::Ephemeral;LuxuryFeatures::MessageShot::taking=bits&32;B b(&owner,std::move(d));b._authorEditedDate={"date",style::ConvertScale(dateBase,scale)};b._views.name="views_text";b._replies.name="replies_text";b.layoutViewsText();b.layoutRepliesText();b.initDimensions();b.resizeGetHeight(b.maxWidth());assert(b.firstLineWidth()==b.width());Painter painter;const QPoint origin(19,23);b.paint(painter,origin,b.width()+38,false,inverted,context);const auto &date=call(painter,"date");int dateSlot=b._authorEditedDate.maxWidth();if(!LuxuryFeatures::MessageShot::taking&&(b._data.flags&(F::OutLayout|F::Sending)))dateSlot+=st::historySendStateSpace;QRect legacyDateHit(b.width()-dateSlot,0,dateSlot,st::font.height);
+for(int bits=0;bits<64;++bits)for(int dateBase:{20,80,300})for(int viewsBase:{10,60,150})for(bool replies:{false,true})for(bool inverted:{false,true}){B::Data d;d.views=style::ConvertScale(viewsBase,scale);d.replies=replies?std::optional<int>(style::ConvertScale(60,scale)):std::nullopt;d.forwardsCount=7;if(bits&1)d.flags|=F::OutLayout;if(bits&2)d.flags|=F::Sending;if(bits&4)d.flags|=F::Pinned;if(bits&8)d.flags|=F::Silent;if(bits&16)d.flags|=F::Ephemeral;LuxuryFeatures::MessageShot::taking=bits&32;B b(&owner,std::move(d));b._authorEditedDate={"date",style::ConvertScale(dateBase,scale)};b._views.name="views_text";b._replies.name="replies_text";b.layoutViewsText();b.layoutRepliesText();b.initDimensions();b.resizeGetHeight(b.maxWidth());assert(b.firstLineWidth()==b.width());Painter painter;const QPoint origin(19,23);b.paint(painter,origin,b.width()+38,false,inverted,false,context);const auto &date=call(painter,"date");int dateSlot=b._authorEditedDate.maxWidth();if(!LuxuryFeatures::MessageShot::taking&&(b._data.flags&(F::OutLayout|F::Sending)))dateSlot+=st::historySendStateSpace;QRect legacyDateHit(b.width()-dateSlot,0,dateSlot,st::font.height);
 std::optional<QRect> viewsRect;if(!b._views.isEmpty()){const auto &icon=call(painter,"views");const auto &label=call(painter,"views_text");assert(label.x==icon.x+st::historyViewsWidth);viewsRect.emplace(icon.x-origin.x(),0,label.x+label.w-icon.x,st::font.height);assert(label.x+label.w<=date.x);}
 for(int y:{-1,0,st::font.height-1,st::font.height})for(int x=-1;x<=b.width();++x){const QPoint point(x,y);auto state=b.textState(&message,point);bool expected=viewsRect&&viewsRect->contains(point);assert(state.customTooltip==expected);assert((state.cursor==HistoryView::CursorState::Date)==legacyDateHit.contains(point));if(expected)assert(state.customTooltipText=="views:"+std::to_string(*b._data.views)+"\nforwards:7");else assert(state.customTooltipText.empty());}++frames;}
 }
@@ -105,7 +105,7 @@ def gif_info_check(root):
     draw = function(message, 'void Message::drawInfo(')
     hit = function(message, 'TextState Message::bottomInfoTextState(')
     # Exact owning geometry slices, not copied formulas; palette calls are mechanical spies.
-    draw_geometry = draw[draw.index('int32 infoRight'):draw.index('\n\tif (type == InfoDisplayType::Image)', draw.index('const auto dateY'))]
+    draw_geometry = draw[draw.index('int32 infoRight'):draw.index('\n\tif (image) {', draw.index('const auto dateY'))]
     hit_geometry = hit[hit.index('auto infoRight = right;'):hit.index('\n\treturn _bottomInfo.textState(')]
     gif_draw = function(gif, 'void Gif::draw(')
     gif_hit = function(gif, 'TextState Gif::textState(')
@@ -134,9 +134,9 @@ namespace style{template<typename T>
 ''' + scale + r'''}
 namespace st{
 ''' + f'int msgDateImgDelta={delta};\nQPoint msgDateDelta({",".join(point("msgDateDelta"))});\nQPoint msgDateImgPadding({",".join(point("msgDateImgPadding"))});\nQMargins msgPadding{{{",".join(padding)}}};\n' + r'''}
-enum class InfoDisplayType{Default,Image,Background};struct Painter{void setPen(int){}};struct ChatStyle{int msgDateImgFg()const{return 0;}int msgServiceFg()const{return 0;}};struct MessageStyle{int msgDateFg=0;};struct PaintContext{};
+enum class InfoDisplayType{Default,Image,ImageLeftToRight,Background};struct Painter{void setPen(int){}};struct ChatStyle{int msgDateImgFg()const{return 0;}int msgServiceFg()const{return 0;}};struct MessageStyle{int msgDateFg=0;};struct PaintContext{};
 struct InfoSize{QSize size;QSize currentSize()const{return size;}};
-QPoint drawGeometry(int right,int bottom,InfoDisplayType type,QSize dimensions){InfoSize _bottomInfo{dimensions};ChatStyle chat;MessageStyle message;auto st=&chat;auto stm=&message;Painter p;
+QPoint drawGeometry(int right,int bottom,InfoDisplayType type,QSize dimensions){const bool leftToRight=(type==InfoDisplayType::ImageLeftToRight);const bool image=leftToRight||(type==InfoDisplayType::Image);InfoSize _bottomInfo{dimensions};ChatStyle chat;MessageStyle message;auto st=&chat;auto stm=&message;Painter p;
 ''' + draw_geometry + r'''
 return {dateX,dateY};}
 QPoint hitGeometry(int right,int bottom,InfoDisplayType type,QSize dimensions){InfoSize _bottomInfo{dimensions};

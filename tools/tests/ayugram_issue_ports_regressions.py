@@ -307,13 +307,13 @@ def ghost_send_paths():
     for path, signature, before, guard, surface in (
             (APIWRAP, 'void ApiWrap::sendInlineResult(', 'sendAction(action)',
                 None, 'an inline bot result'),
-            (APIWRAP, 'void ApiWrap::forwardMessages(',
+            (APIWRAP, 'FullMsgId ApiWrap::forwardMessages(',
                 'const auto genClientSideMessage', 'isEphemeral()',
                 'a forward'),
             (SHARE, 'ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(',
                 'const auto commonSendFlags', 'isEphemeral()',
                 'a forward from the share box'),
-            (APIWRAP, 'void ApiWrap::sendSharedContact(', 'sendAction(action)',
+            (APIWRAP, 'void ApiWrap::sendSharedContact(', 'sendAction(scheduledAction)',
                 'wouldSendMedia(', 'a shared contact'),
             (SENDING, 'void SendSimpleMedia(', 'FillSendMediaOptionFlags(',
                 None, 'a location or venue'),
@@ -679,6 +679,7 @@ struct DocumentData {
     Session owner;
     bool isNull() const { return false; }
     bool forbidsFileSave() const { return false; }
+    bool isVideoMessage() const { return false; }
     bool saveToCache() const { return cache; }
     bool saveFromData() { return false; }
     bool loading() const { return false; }
@@ -1498,7 +1499,18 @@ struct HistoryItem {
 };
 template <typename T>
 using not_null = T;
+struct QLocale {
+    char decimalPoint() const { return '.'; }
+};
+namespace tr {
+struct Now {};
+constexpr Now now{};
+inline QString lng_size_bytes(Now) { return "B"; }
+inline QString lng_size_kilobytes(Now) { return "KB"; }
+inline QString lng_size_megabytes(Now) { return "MB"; }
+} // namespace tr
 namespace Ui {
+TENTHS
 FORMAT
 } // namespace Ui
 BYTES
@@ -1537,9 +1549,12 @@ def media_size_details(root):
     bytes_body = helpers[bytes_start:helpers.index('\n}\n', bytes_start) + 3]
     size_start = helpers.index('QString getMediaSize(not_null<HistoryItem*> message) {')
     size_body = helpers[size_start:helpers.index('\n}\n', size_start) + 3]
+    tenths_start = formats.index('[[nodiscard]] QString FormatTenths(qint64 tenths) {')
+    tenths_body = formats[tenths_start:formats.index('\n}\n', tenths_start) + 3]
     format_start = formats.index('QString FormatSizeText(qint64 size) {')
     format_body = formats[format_start:formats.index('\n}\n', format_start) + 3]
     cpp(root, 'media_size', MEDIA_SIZE
+        .replace('TENTHS', tenths_body)
         .replace('FORMAT', format_body)
         .replace('BYTES', bytes_body.replace('not_null<HistoryItem*>', 'const HistoryItem *'))
         .replace('SIZE', size_body.replace('not_null<HistoryItem*>', 'const HistoryItem *')))

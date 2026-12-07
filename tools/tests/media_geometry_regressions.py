@@ -48,7 +48,7 @@ struct AbstractLayoutItem{int _width=0,_height=0,_maxw=10000,_minh=42,_position=
 ''' + function(default, 'int AbstractLayoutItem::resizeGetHeight(int width)') + r'''
 using BaseLayout=AbstractLayoutItem;
 struct Mosaic{bool empty()const{return true;}QRect findRect(int)const{return {};}void setFullWidth(int){}};
-struct ListSection{Type _type=Type::MusicFile;bool _canReorder=false;int _minGridSize=0,_itemsLeft=0,_itemsTop=0,_itemsInRow=1,_itemWidth=0,_itemHeight=0;Mosaic _mosaic;std::vector<BaseLayout*>_items;void resizeToWidth(int);bool isOneColumn()const;int oneColumnRightPadding()const;QRect findItemRect(not_null<const BaseLayout*>)const;void refreshHeight(){}};
+struct ListSection{Type _type=Type::MusicFile;bool _canReorder=false;int _minGridSize=0,_maxGridColumns=0,_itemsLeft=0,_itemsTop=0,_itemsInRow=1,_itemWidth=0,_itemHeight=0;Mosaic _mosaic;std::vector<BaseLayout*>_items;void resizeToWidth(int);bool isOneColumn()const;int oneColumnRightPadding()const;QRect findItemRect(not_null<const BaseLayout*>)const;void refreshHeight(){}};
 ''' + methods + r'''
 int main(){int checks=0;
 ''' + f'const auto baseSkip={values["infoMediaSkip"]},baseLeft={values["infoMediaLeft"]},baseGrid={values["infoMediaMinGridSize"]},baseHeader={header_x},baseMax={max_width},baseSongRight={song_right},baseIcon={icon_width};\n' + r'''

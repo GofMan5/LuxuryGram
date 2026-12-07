@@ -115,7 +115,7 @@ def source_contracts(sync, rich):
     assert "sending.options.suggest = {};" in rich_send and "f_suggested_post" not in rich_send
     # These native callbacks cannot be linked without the app; bind their routing explicitly.
     for text, marker, terminal in (
-            (wrap, "void ApiWrap::forwardMessages(", "(*action.options.localSendFinished)(FullMsgId(), false);"),
+            (wrap, "FullMsgId ApiWrap::forwardMessages(", "(*action.options.localSendFinished)(FullMsgId(), false);"),
             (wrap, "bool ApiWrap::sendMessage(", "(*action.options.localSendFinished)(newId, false);"),
             (sending, "void SendExistingMedia(", "(*action.options.localSendFinished)(newId, false);"),
             (sending, "bool SendDice(", "(*action.options.localSendFinished)(newId, false);"),
@@ -133,7 +133,7 @@ def source_contracts(sync, rich):
     assert "for (const auto &part : parts) (*finished)(part.msgId, true);" in paid
     assert "(*finished)(itemId, false);" in paid
     ephemeral = function(read("data/components/ephemeral_messages.cpp"), "bool EphemeralMessages::trySend(")
-    assert "(*finished)(FullMsgId(), false);" in ephemeral and ephemeral.count("dropped();") >= 3
+    assert "(*localFinished)(FullMsgId(), false);" in ephemeral and ephemeral.count("dropped()") >= 3
     loader = function(read("storage/localimageloader.cpp"), "void FileLoadTask::finish(")
     assert "(*finished)(FullMsgId(), false);" in loader and loader.count("failed();") == 2
     return "rich data-clear watcher + File collect/remap + rich send drops suggestion + native terminal/preallocation routing + five allocation veto hooks"

@@ -15,7 +15,7 @@ SOURCE = ROOT / 'Telegram/SourceFiles/history/view/history_view_schedule_box.cpp
 def check():
     source = SOURCE.read_text(encoding='utf-8')
     start = source.index('void FillSendUntilOnlineMenu(')
-    end = source.index('\nconstexpr auto kNotifyRestFrame', start)
+    end = source.index('\nvoid ShowNotifyTooltip(', start)
     owner = source[start:end]
     if 'button->setClickedCallback(' not in owner:
         raise AssertionError(
