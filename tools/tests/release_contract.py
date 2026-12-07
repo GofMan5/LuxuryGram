@@ -42,10 +42,12 @@ win = (ROOT / '.github/workflows/win.yml').read_text('utf-8')
 for workflow in (win, release):
     assert prune in [l.strip() for l in workflow.splitlines()]
 assert '-libs-v2-' not in win and '-release-libs-v2-' not in release
-# The MSBuild legs ran out of compiler heap with a cl.exe per core; only
-# they get the cap, Ninja and the Ninja-built release take no MSBuild flags.
-assert '[ -z "$GENERATOR" ] && MSBUILD_ARGS="-- /p:CL_MPCount=2"' in win
-assert 'cmake --build ..\\out --config Debug --parallel %TDESKTOP_BUILD_NATIVE%' in win
+# The MSBuild legs ran out of compiler heap when --parallel launched multiple
+# projects with cl.exe workers; keep MSBuild sequential (2 64-bit workers),
+# while Ninja keeps --parallel and no MSBuild flags.
+assert 'MSBUILD_ARGS="-- /p:CL_MPCount=2 /p:PreferredToolArchitecture=x64"' in win
+assert 'BUILD_PARALLEL="--parallel"' in win
+assert 'cmake --build ..\\out --config Debug %TDESKTOP_BUILD_PARALLEL% %TDESKTOP_BUILD_NATIVE%' in win
 assert win.count('cmake --build') == 1
 assert 'TDESKTOP_BUILD_GENERATOR=-G "Ninja Multi-Config"' in release
 # Both Windows legs build on D:; C: is too small for a cold prepare.

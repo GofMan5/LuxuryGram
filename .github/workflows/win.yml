@@ -239,10 +239,16 @@ jobs:
           echo "TDESKTOP_BUILD_GENERATOR=$GENERATOR" >> $GITHUB_ENV
 
           # MSBuild's /MP runs a cl.exe per core inside Telegram.vcxproj and
-          # since 7.3.3 the Debug compiles ran the runner out of memory
-          # (C1060 on tray.cpp, apiwrap.cpp, qrc_luxury). Ninja was fine.
+          # --parallel adds concurrent projects on top, exhausting runner
+          # memory (C1060 on qrc_luxury, qrc_emoji_2, window_peer_menu). Cap
+          # MSBuild to one project at a time with two 64-bit cl.exe workers.
           MSBUILD_ARGS=""
-          [ -z "$GENERATOR" ] && MSBUILD_ARGS="-- /p:CL_MPCount=2"
+          BUILD_PARALLEL="--parallel"
+          if [ -z "$GENERATOR" ]; then
+            MSBUILD_ARGS="-- /p:CL_MPCount=2 /p:PreferredToolArchitecture=x64"
+            BUILD_PARALLEL=""
+          fi
+          echo "TDESKTOP_BUILD_PARALLEL=$BUILD_PARALLEL" >> $GITHUB_ENV
           echo "TDESKTOP_BUILD_NATIVE=$MSBUILD_ARGS" >> $GITHUB_ENV
 
           [ -n "$GENERATOR" ] && ARCH=""
@@ -289,7 +295,7 @@ jobs:
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
           %TDESKTOP_BUILD_DEFINE%
 
-          cmake --build ..\out --config Debug --parallel %TDESKTOP_BUILD_NATIVE%
+          cmake --build ..\out --config Debug %TDESKTOP_BUILD_PARALLEL% %TDESKTOP_BUILD_NATIVE%
 
       - name: Move artifact.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
