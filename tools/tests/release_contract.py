@@ -42,10 +42,11 @@ win = (ROOT / '.github/workflows/win.yml').read_text('utf-8')
 for workflow in (win, release):
     assert prune in [l.strip() for l in workflow.splitlines()]
 assert '-libs-v2-' not in win and '-release-libs-v2-' not in release
-# The MSBuild legs ran out of compiler heap when --parallel launched multiple
-# projects with cl.exe workers; keep MSBuild sequential (2 64-bit workers),
+# The MSBuild legs exhausted compiler heap under batched /MP workers; use
+# MultiToolTask with 2 short-lived cl.exe workers (native host on arm64),
 # while Ninja keeps --parallel and no MSBuild flags.
-assert 'MSBUILD_ARGS="-- /p:CL_MPCount=2 /p:PreferredToolArchitecture=x64"' in win
+assert 'MSBUILD_ARGS="-- /m:2 /nr:false /p:UseMultiToolTask=true /p:EnforceProcessCountAcrossBuilds=true /p:MultiProcessorCompilation=false /p:CL_MPCount=2"' in win
+assert '[ "${{ matrix.arch }}" != "arm64" ] && MSBUILD_ARGS="$MSBUILD_ARGS /p:PreferredToolArchitecture=x64"' in win
 assert 'BUILD_PARALLEL="--parallel"' in win
 assert 'cmake --build ..\\out --config Debug %TDESKTOP_BUILD_PARALLEL% %TDESKTOP_BUILD_NATIVE%' in win
 assert win.count('cmake --build') == 1

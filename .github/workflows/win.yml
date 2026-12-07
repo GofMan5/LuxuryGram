@@ -238,14 +238,16 @@ jobs:
           fi
           echo "TDESKTOP_BUILD_GENERATOR=$GENERATOR" >> $GITHUB_ENV
 
-          # MSBuild's /MP runs a cl.exe per core inside Telegram.vcxproj and
-          # --parallel adds concurrent projects on top, exhausting runner
-          # memory (C1060 on qrc_luxury, qrc_emoji_2, window_peer_menu). Cap
-          # MSBuild to one project at a time with two 64-bit cl.exe workers.
+          # MSBuild batches all translation units into long-lived /MP worker
+          # processes whose retained heap causes C1060 on heavy files.
+          # MultiToolTask compiles each unit in a short-lived cl.exe capped at
+          # 2 workers (matching Ninja's memory lifecycle); keep native host tools
+          # on arm64 while preferring 64-bit host tools on x64/x86.
           MSBUILD_ARGS=""
           BUILD_PARALLEL="--parallel"
           if [ -z "$GENERATOR" ]; then
-            MSBUILD_ARGS="-- /p:CL_MPCount=2 /p:PreferredToolArchitecture=x64"
+            MSBUILD_ARGS="-- /m:2 /nr:false /p:UseMultiToolTask=true /p:EnforceProcessCountAcrossBuilds=true /p:MultiProcessorCompilation=false /p:CL_MPCount=2"
+            [ "${{ matrix.arch }}" != "arm64" ] && MSBUILD_ARGS="$MSBUILD_ARGS /p:PreferredToolArchitecture=x64"
             BUILD_PARALLEL=""
           fi
           echo "TDESKTOP_BUILD_PARALLEL=$BUILD_PARALLEL" >> $GITHUB_ENV
