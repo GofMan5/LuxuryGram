@@ -3564,11 +3564,11 @@ void History::unknownMessageDeleted(MsgId messageId) {
 }
 
 void History::rememberDeletedMessage(MsgId messageId) {
-	_deletedMessages[messageId] = base::unixtime::now();
+	_rememberedDeletedMessages[messageId] = base::unixtime::now();
 }
 
 bool History::isMessageDeleted(MsgId messageId) const {
-	return _deletedMessages.contains(messageId);
+	return _rememberedDeletedMessages.contains(messageId);
 }
 
 bool History::isServerSideUnread(not_null<const HistoryItem*> item) const {

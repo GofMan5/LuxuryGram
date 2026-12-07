@@ -22,6 +22,8 @@ namespace {
 constexpr auto kWsRefusedCode = -1001;
 constexpr auto kWsProtocolCode = -1002;
 constexpr auto kWsTimeoutCode = -1003;
+constexpr auto kFilesSendBufferSize = 2 * 1024 * 1024;
+constexpr auto kFilesReceiveBufferSize = 2 * 1024 * 1024;
 
 [[nodiscard]] std::span<const uint8_t> AsUnsigned(const QByteArray &bytes) {
 	return {

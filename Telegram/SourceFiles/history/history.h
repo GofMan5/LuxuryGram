@@ -747,7 +747,7 @@ private:
 		Data::DraftKey,
 		std::unique_ptr<Data::ComposeStash>> _composeStashes;
 
-	base::flat_map<MsgId, TimeId> _deletedMessages;
+	base::flat_map<MsgId, TimeId> _rememberedDeletedMessages;
 
 	QString _topPromotedMessage;
 	QString _topPromotedType;
