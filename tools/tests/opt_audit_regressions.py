@@ -23,8 +23,9 @@ def check(root=None, read=source):
 
     # The watcher polls and prunes both tables per peer: full scans without these.
     database = read(SRC + 'luxury/data/luxury_database.cpp')
-    assert 'make_index("idx_online_event_userId_dialogId_fakeId",' in database
-    assert 'make_index("idx_watch_event_userId_dialogId_fakeId",' in database
+    assert 'idx_online_event_userId_dialogId_fakeId' in database and 'ON OnlineEvent(userId, dialogId, fakeId DESC)' in database
+    assert 'idx_watch_event_userId_dialogId_fakeId' in database and 'ON WatchEvent(userId, dialogId, fakeId DESC)' in database
+    assert 'idx_watch_event_userId_dialogId_at_fakeId' in database and 'ON WatchEvent(userId, dialogId, at DESC, fakeId DESC)' in database
 
     # Deleting a filter dropped it and its exclusions in two transactions.
     assert 'deleteFilter(' not in read(SRC + 'luxury/data/luxury_database.h')
@@ -95,7 +96,8 @@ def check(root=None, read=source):
     assert 'horizon = std::max(horizon, MessageTimestamp(list->back()));' not in watcher
     assert 'oldest = std::min(oldest, MessageTimestamp(message));' in watcher
     newest = function(database, 'std::vector<DeletedMessage> getDeletedMessagesForDialog(')
-    assert 'order_by(column<DeletedMessage>(&DeletedMessage::fakeId)).desc()' in newest
+    assert 'ReadStmt::DeletedByDialog' in newest
+    assert 'ORDER BY fakeId DESC LIMIT ?3' in database.split('case ReadStmt::DeletedByDialog:', 1)[1].split('case ', 1)[0]
 
     # Dead code the P3 sweep removed; these came back by copy-paste before.
     lux = SRC + 'luxury/'

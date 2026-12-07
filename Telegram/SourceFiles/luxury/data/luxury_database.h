@@ -6,16 +6,12 @@
 // Copyright @Radolyn, 2026
 #pragma once
 
+#include "base/basic_types.h"
+
+#include <optional>
+#include <vector>
+
 #include "luxury/data/entities.h"
-
-#include <functional>
-
-class SchemaVersion
-{
-public:
-	int id = 0;
-	int version = 0;
-};
 
 namespace LuxuryDatabase {
 
@@ -32,13 +28,10 @@ void async(FnMut<void()> &&work);
 // while the globals it writes through are being destroyed.
 void shutdown();
 
-// ponytail: hasRevisions, hasFilters and hasPerDialogFilters run on the main
-// thread. Each gates a menu row or a settings block that is built in one
-// synchronous pass, so there is nothing to await into -- and each is a single
-// indexed `SELECT ... LIMIT 1`, with the connection held open and every
-// long-running operation moved off the main thread, so the query is all they
-// cost. If one ever shows up in a profile, the way out is a placeholder row that
-// fills in later, the way Ui::WhoReactedContextAction does.
+// Records an edited-message revision off the main thread while making it visible
+// to synchronous hasRevisions() probes immediately via an in-memory pending set
+// plus WAL read-only connections.
+void enqueueEditedMessage(EditedMessage message);
 
 void addEditedMessage(const EditedMessage &message);
 std::vector<EditedMessage> getEditedMessages(ID userId, ID dialogId, ID messageId, ID minId, ID maxId, int totalLimit);
@@ -97,4 +90,4 @@ bool deleteAllExclusions();
 bool hasFilters();
 bool hasPerDialogFilters();
 
-}
+} // namespace LuxuryDatabase

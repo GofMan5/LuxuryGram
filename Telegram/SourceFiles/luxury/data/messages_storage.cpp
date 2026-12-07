@@ -119,11 +119,9 @@ void addEditedMessage(
 		return;
 	}
 
-	// Left synchronous on purpose: hasRevisions() is a synchronous main-thread
-	// probe (see the note in luxury_database.h), so posting this would let a
-	// right-click land before the revision it should be offering. One row, no
-	// fsync under WAL.
-	LuxuryDatabase::addEditedMessage(message);
+	// Queue the write off the main thread while tracking the pending key in
+	// memory so an immediate right-click hasRevisions() sees it without
+	// blocking on disk or WAL checkpoints.
 	if (WatchGate()) {
 		auto event = WatchEvent();
 		event.userId = message.userId;
@@ -136,9 +134,12 @@ void addEditedMessage(
 		event.at = message.entityCreateDate;
 		event.title = message.text;
 		event.extra = afterText.toStdString();
+		LuxuryDatabase::enqueueEditedMessage(std::move(message));
 		LuxuryDatabase::async([event = std::move(event)]() mutable {
 			LuxuryDatabase::addWatchEvent(std::move(event));
 		});
+	} else {
+		LuxuryDatabase::enqueueEditedMessage(std::move(message));
 	}
 }
 

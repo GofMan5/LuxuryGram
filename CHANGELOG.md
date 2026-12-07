@@ -8,6 +8,7 @@ Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryG
 
 ### Changed
 
+- Rebuilt the local message, filter, and Watcher storage (`./tdata/ayudata.db`) directly on SQLite 3.53.4 with persistent prepared statements, lock-free read-only WAL connections, trigram FTS5 deleted-message search, pre-maintained per-chat counters, LZ4 packing for longer messages and entities, and non-blocking right-click edit persistence. In a 100k-message (5k-per-chat) benchmark, paginated deleted-history reads dropped from 23.8 ms to 0.09 ms (~268x faster), forum topic reads from 23.9 ms to 0.28 ms (84x faster), Watcher refresh batches from 29.9 ms to 0.36 ms (83x faster), and substring searches from 27.4 ms to 2.85 ms (English) and 29.3 ms to 7.88 ms (Cyrillic) without blocking concurrent UI reads while background writes run.
 - Chat Analysis recommends a concrete next step, including waiting or not replying when appropriate. It shows verified quotes or attachment types as evidence and offers three drafts with distinct intentions. Reasoning effort defaults to `high`; `default` leaves it up to the API.
 - Chat Analysis shows the current stage and elapsed time. The result has a copy button for each draft and lets you change the tone or length without replacing the original goal, advice or evidence. Cancelling or getting an incomplete or invalid response leaves the previous drafts intact.
 

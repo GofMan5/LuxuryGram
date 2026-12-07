@@ -56,8 +56,8 @@ assert 'if (weak && !over && !isDisabled())' in button
 
 # Same-second watch records must stay in newest-insertion order.
 query = database.split('std::vector<WatchEvent> getWatchEvents(', 1)[1].split('\nvoid ', 1)[0]
-assert 'multi_order_by(' in query
-assert 'order_by(column<WatchEvent>(&WatchEvent::fakeId)).desc()' in query
+assert 'ReadStmt::WatchEvents' in query
+assert 'ORDER BY at DESC, fakeId DESC' in database.split('case ReadStmt::WatchEvents:', 1)[1].split('case ', 1)[0]
 with sqlite3.connect(':memory:') as db:
     db.execute('CREATE TABLE WatchEvent(fakeId INTEGER PRIMARY KEY, at INTEGER)')
     db.executemany('INSERT INTO WatchEvent VALUES (?, ?)', [(1, 10), (2, 10), (3, 11)])
@@ -84,7 +84,8 @@ assert 'noteServerLastseen' not in storage
 clear = storage.split('void clearHistory(', 1)[1]
 assert 'LastOffline.erase' in clear and 'resetTrackedPresence()' in clear
 online = database.split('std::vector<OnlineEvent> getOnlineEvents(', 1)[1].split('\nvoid ', 1)[0]
-assert 'order_by(column<OnlineEvent>(&OnlineEvent::fakeId)).desc()' in online
+assert 'ReadStmt::OnlineEvents' in online
+assert 'ORDER BY fakeId DESC' in database.split('case ReadStmt::OnlineEvents:', 1)[1].split('case ', 1)[0]
 assert 'LuxuryDatabase::async([=]' in box and 'crl::on_main(' in box and 'if (!weak)' in box
 assert 'SameRecordIds(_events, events)' in box
 assert 'user->trackedOnlineStart() == session.start' in box

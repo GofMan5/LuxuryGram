@@ -28,6 +28,9 @@ add_subdirectory(lib_icu)
 # LuxuryGram plugins
 add_subdirectory(lib_quickjs)
 
+# LuxuryGram database
+add_subdirectory(lib_sqlite)
+
 get_filename_component(src_loc SourceFiles REALPATH)
 get_filename_component(res_loc Resources REALPATH)
 
@@ -118,10 +121,12 @@ PRIVATE
     desktop-app::external_openal
     desktop-app::external_wallet_engine
     desktop-app::external_xxhash
+    desktop-app::external_lz4
 
     # LuxuryGram filters
     luxurygram::lib_icu
     luxurygram::lib_quickjs
+    luxurygram::lib_sqlite
 )
 
 set(luxurygram_files
@@ -233,9 +238,7 @@ set(luxurygram_files
         luxury/libs/json.hpp
         luxury/libs/json_ext.hpp
         luxury/libs/json_fwd.hpp
-        luxury/libs/sqlite/sqlite3.c
         luxury/libs/sqlite/sqlite3.h
-        luxury/libs/sqlite/sqlite_orm.h
         luxury/plugins/core/plugin_manifest.cpp
         luxury/plugins/core/plugin_manifest.h
         luxury/plugins/core/plugin_permissions.cpp
