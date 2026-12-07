@@ -47,7 +47,7 @@ namespace {
 			| Qt::MetaModifier);
 }
 
-class CheckAction final : public Ui::Menu::Action {
+class CheckAction final : public Ui::Menu::ItemBase {
 public:
 	CheckAction(
 		not_null<Ui::Menu::Menu*> parent,
@@ -56,6 +56,13 @@ public:
 		bool checked);
 
 	void setChecked(bool checked);
+
+	QAccessible::Role accessibilityRole() override;
+	QString accessibilityName() override;
+	Ui::AccessibilityState accessibilityState() const override;
+	QStringList accessibilityActionNames() override;
+	void accessibilityDoAction(const QString &name) override;
+	void handleKeyPress(not_null<QKeyEvent*> e) override;
 
 private:
 	int contentHeight() const override;
@@ -72,18 +79,14 @@ CheckAction::CheckAction(
 	const style::Menu &st,
 	const QString &text,
 	bool checked)
-: Ui::Menu::Action(
-	parent,
-	st,
-	new QAction(text, parent.get()),
-	nullptr,
-	nullptr)
+: ItemBase(parent, st)
 , _st(st)
 , _check(st::photoEditorMenuCheck, checked, [=] { update(); })
 , _text(base::make_unique_q<Ui::FlatLabel>(
 	this,
 	rpl::single(text),
 	st::photoEditorMenuCheckLabel)) {
+	setText(text);
 	ItemBase::enableMouseSelecting();
 	setPreventClose(true);
 	_text->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -104,6 +107,44 @@ void CheckAction::setChecked(bool checked) {
 	crl::on_main(this, [=] {
 		accessibilityStateChanged({ .checked = true });
 	});
+}
+
+QAccessible::Role CheckAction::accessibilityRole() {
+	return QAccessible::MenuItem;
+}
+
+QString CheckAction::accessibilityName() {
+	return text();
+}
+
+Ui::AccessibilityState CheckAction::accessibilityState() const {
+	auto result = ItemBase::accessibilityState();
+	result.checkable = true;
+	result.checked = _check.checked();
+	return result;
+}
+
+QStringList CheckAction::accessibilityActionNames() {
+	return { QAccessibleActionInterface::toggleAction() };
+}
+
+void CheckAction::accessibilityDoAction(const QString &name) {
+	ItemBase::accessibilityDoAction(
+		(name == QAccessibleActionInterface::toggleAction())
+			? QAccessibleActionInterface::pressAction()
+			: name);
+}
+
+void CheckAction::handleKeyPress(not_null<QKeyEvent*> e) {
+	if (!isSelected()) {
+		return;
+	}
+	const auto key = e->key();
+	if (key == Qt::Key_Enter
+		|| key == Qt::Key_Return
+		|| key == Qt::Key_Space) {
+		setClicked(Ui::Menu::TriggeredSource::Keyboard);
+	}
 }
 
 int CheckAction::contentHeight() const {

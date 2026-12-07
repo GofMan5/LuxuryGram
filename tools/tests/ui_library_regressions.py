@@ -143,7 +143,8 @@ void paint(Cache *cache,Image image,int ratio,int size){'''+block+r'''}
 int main(){Cache c;Image i;for(int n=0;n!=100;n++)paint(&c,i,1,80);assert(Image::scales==1);paint(&c,i,2,80);assert(Image::scales==2);paint(&c,i,2,100);assert(Image::scales==3);i.key=2;paint(&c,i,2,100);assert(Image::scales==4);std::cout<<"Logo cache extracted PASS: 100 unchanged paints -> 1 scale; source/DPR/logical-size invalidation\n";}
 ''')
     row=source('Telegram/SourceFiles/settings/detailed_settings_button.cpp')
-    assert '_style.button.style.font->height' in function(row, 'int DetailedSettingsButton::titleHeight()')
+    assert '_style.button.height' in function(row, 'int DetailedSettingsButton::titleHeight()') and '_title.countHeight(_titleWidth)' in function(row, 'int DetailedSettingsButton::titleHeight()')
+    assert '_style.description.style.font->height' in function(row, 'int DetailedSettingsButton::firstDescriptionLineBottom()')
     assert 'accessibilityDescriptionChanged();' in row
     assert 'return _description.toString();' in row
     assert 'if (_layoutScheduled)' in row and '_layoutScheduled = false;' in row
@@ -199,19 +200,22 @@ namespace style{bool rtl=false;bool RightToLeft(){return rtl;}
 '''+direction+r'''}
 struct Font{int height=17;};struct TextStyle{Font*font;int lineHeight=0;};struct Margins{int l=60,t=10,r=22,b=8;int left()const{return l;}int top()const{return t;}int right()const{return r;}};
 struct Size{int w=34,h=20;int width()const{return w;}int height()const{return h;}};struct Toggle{Size size;Size getSize()const{return size;}};
-struct DetailedSettingsButton{struct{struct{TextStyle style;Margins padding;int toggleSkip=22,iconLeft=17;}button;struct{TextStyle style;}description;int descriptionTopSkip=4,iconPadding=6,iconForegroundPadding=3;} _style;
-Toggle toggle;Toggle*_toggle=&toggle;int _descriptionTop=0,outer=300;int width()const{return outer;}QRect myrtlrect(QRect r)const{return style::rtlrect(r,outer);}
+struct DetailedSettingsButton{struct{struct{TextStyle style;Margins padding;int height=17,toggleSkip=22,iconLeft=17;}button;struct{TextStyle style;}description;int descriptionTopSkip=4,iconPadding=6,iconForegroundPadding=3;} _style;
+struct Title{int height=17;int countHeight(int)const{return height;}} _title;
+Toggle toggle;Toggle*_toggle=&toggle;int _descriptionTop=0,_titleWidth=200,outer=300;int width()const{return outer;}QRect myrtlrect(QRect r)const{return style::rtlrect(r,outer);}
 int titleTop()const;int titleHeight()const;int descriptionTopValue()const;int firstDescriptionLineBottom()const;int textAvailableWidth(int)const;QRect toggleRect()const;QRect iconAreaRect()const;QRect iconRect()const;QRect iconForegroundRect(QRect)const;int iconSize()const;};
 '''+methods+r'''
 int main(){
 for(int scale:{1,2,3})for(int outer:{240,300,420})for(int lines:{1,3}){
-Font font{17*scale};DetailedSettingsButton b;b.outer=outer*scale;b._style.button.style.font=b._style.description.style.font=&font;b._style.button.padding={60*scale,10*scale,22*scale,8*scale};b._style.button.toggleSkip=22*scale;b._style.button.iconLeft=17*scale;b._style.descriptionTopSkip=4*scale;b._style.iconPadding=6*scale;b._style.iconForegroundPadding=3*scale;b.toggle.size={34*scale,20*scale};
+Font font{17*scale};DetailedSettingsButton b;b.outer=outer*scale;b._style.button.style.font=b._style.description.style.font=&font;b._style.button.height=17*scale;b._title.height=17*scale;b._style.button.padding={60*scale,10*scale,22*scale,8*scale};b._style.button.toggleSkip=22*scale;b._style.button.iconLeft=17*scale;b._style.descriptionTopSkip=4*scale;b._style.iconPadding=6*scale;b._style.iconForegroundPadding=3*scale;b.toggle.size={34*scale,20*scale};
 assert(b.descriptionTopValue()==31*scale&&b.titleHeight()==17*scale);b._descriptionTop=b.descriptionTopValue();
 const auto t=b.toggleRect();const auto textEnd=b._style.button.padding.left()+b.textAvailableWidth(b.outer);assert(textEnd<=t.x()-22*scale&&t.y()>=0);
 style::rtl=false;const auto icon=b.iconRect();assert(icon.x()+icon.width()<=b._style.button.padding.left());assert(icon.y()+icon.height()<=b._descriptionTop+lines*font.height+10*scale);
 style::rtl=true;const auto mirrored=b.iconRect();assert(mirrored.x()==b.outer-icon.x()-icon.width()&&mirrored.width()==icon.width());const auto back=style::rtlrect(mirrored,b.outer);assert(back.x()==icon.x());
 const auto foreground=b.iconForegroundRect(mirrored);assert(foreground.x()>=mirrored.x()&&foreground.x()+foreground.width()<=mirrored.x()+mirrored.width());
-b._style.button.style.lineHeight=22*scale;assert(b.titleHeight()==22*scale);
+b._style.button.height=22*scale;assert(b.titleHeight()==22*scale);
+b._toggle=nullptr;b._title.height=25*scale;assert(b.titleHeight()==25*scale);
+b._style.description.style.lineHeight=24*scale;assert(b.firstDescriptionLineBottom()==b._descriptionTop+24*scale);
 }
 DetailedSettingsButton narrow;assert(narrow.textAvailableWidth(1)==1);
 std::cout<<"Detailed row extracted geometry PASS: 1x/2x/3x metrics, 240/300/420 widths, multiline envelope, RTL involution, icon/text/toggle separation, line-height override (not native layout)\n";

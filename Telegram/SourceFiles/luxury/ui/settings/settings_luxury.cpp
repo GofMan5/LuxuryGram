@@ -106,12 +106,11 @@ public:
 		bool active,
 		Fn<void()> callback)
 	: ItemBase(parent, st)
-	, _dummyAction(Ui::CreateChild<QAction>(parent.get()))
 	, _user(user)
 	, _active(active)
 	, _st(st)
 	, _height(st::defaultWhoRead.photoSkip * 2 + st::defaultWhoRead.photoSize) {
-		_dummyAction->setText(user->name());
+		setText(user->name());
 		setAcceptBoth(true);
 		fitToMenuWidth();
 
@@ -131,7 +130,6 @@ public:
 		enableMouseSelecting();
 	}
 
-	not_null<QAction*> action() const override { return _dummyAction; }
 	bool isEnabled() const override { return true; }
 	QAccessible::Role accessibilityRole() override;
 	QString accessibilityName() override;
@@ -173,7 +171,6 @@ private:
 			width());
 	}
 
-	const not_null<QAction*> _dummyAction;
 	UserData *_user = nullptr;
 	mutable Ui::PeerUserpicView _userpicView;
 	const bool _active = false;
@@ -192,11 +189,10 @@ public:
 		bool active,
 		Fn<void()> callback)
 	: ItemBase(parent, st)
-	, _dummyAction(Ui::CreateChild<QAction>(parent.get()))
 	, _active(active)
 	, _st(st)
 	, _height(st::defaultWhoRead.photoSkip * 2 + st::defaultWhoRead.photoSize) {
-		_dummyAction->setText(text);
+		setText(text);
 		setAcceptBoth(true);
 		fitToMenuWidth();
 
@@ -216,7 +212,6 @@ public:
 		enableMouseSelecting();
 	}
 
-	not_null<QAction*> action() const override { return _dummyAction; }
 	bool isEnabled() const override { return true; }
 	QAccessible::Role accessibilityRole() override;
 	QString accessibilityName() override;
@@ -269,7 +264,6 @@ private:
 			width());
 	}
 
-	const not_null<QAction*> _dummyAction;
 	const bool _active = false;
 	const style::Menu &_st;
 	Ui::Text::String _text;
@@ -282,7 +276,7 @@ QAccessible::Role AccountAction::accessibilityRole() {
 }
 
 QString AccountAction::accessibilityName() {
-	return _dummyAction->text();
+	return text();
 }
 
 void AccountAction::handleKeyPress(not_null<QKeyEvent*> e) {
@@ -303,7 +297,7 @@ QAccessible::Role GlobalAction::accessibilityRole() {
 }
 
 QString GlobalAction::accessibilityName() {
-	return _dummyAction->text();
+	return text();
 }
 
 void GlobalAction::handleKeyPress(not_null<QKeyEvent*> e) {

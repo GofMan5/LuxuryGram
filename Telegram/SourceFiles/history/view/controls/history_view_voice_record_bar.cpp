@@ -632,7 +632,6 @@ public:
 	Ui::AccessibilityState accessibilityState() const override {
 		return { .checkable = true, .checked = _active, .pressed = isDown() };
 	}
-	void clearState() override;
 	void setTooltipCovered(rpl::producer<bool> covered) {
 		_tooltipCovered = std::move(covered);
 	}
@@ -792,10 +791,6 @@ void TTLButton::reset() {
 		QWidget::update();
 		Ui::RpWidget::hide();
 	}
-}
-
-void TTLButton::clearState() {
-	reset();
 }
 
 QImage TTLButton::prepareRippleMask() const {

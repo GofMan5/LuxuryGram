@@ -25,7 +25,8 @@ def check(root):
     methods = [function(text, name) for name in (
         'TabsStrip::TabsStrip(', 'void TabsStrip::setTabs(', 'void TabsStrip::setActiveTab(',
         'void TabsStrip::setSelected(', 'void TabsStrip::setActive(', 'void TabsStrip::scrollToTab(',
-        'QRect TabsStrip::highlightRect(', 'QPoint TabsStrip::contentOrigin(', 'int TabsStrip::resizeGetHeight(')]
+        'QRect TabsStrip::highlightRect(', 'QPoint TabsStrip::contentOrigin(', 'int TabsStrip::resizeGetHeight(',
+        'void TabsStrip::layoutEqualButtons(')]
     optional = ('void TabsStrip::setFocused(', 'void TabsStrip::activateTab(', 'void TabsStrip::notifyActiveChanged(',
                 'void TabsStrip::keyPressEvent(', 'void TabsStrip::focusInEvent(', 'void TabsStrip::focusOutEvent(',
                 'void TabsStrip::mouseReleaseEvent(', 'void TabsStrip::stopPressedRipple(')
@@ -69,7 +70,7 @@ using quintptr=uintptr_t;using float64=double;
 namespace Qt{enum MouseButton{LeftButton,RightButton};enum ScrollPhase{NoScrollPhase};enum Orientation{Horizontal,Vertical};enum FocusPolicy{NoFocus,StrongFocus};enum FocusReason{MouseFocusReason,TabFocusReason,BacktabFocusReason,OtherFocusReason};enum{Key_Left=1,Key_Right,Key_Home,Key_End,Key_Return,Key_Enter,Key_Space,Key_Tab};enum{NoModifier=0,ShiftModifier=1,ControlModifier=2,AltModifier=4,MetaModifier=8};using KeyboardModifiers=int;}
 struct QPoint{int a=0,b=0;QPoint(int x=0,int y=0):a(x),b(y){}int x()const{return a;}int y()const{return b;}friend QPoint operator+(QPoint p,QPoint q){return {p.a+q.a,p.b+q.b};}};
 struct QMargins{int a=0,b=0,c=0,d=0;QMargins(int l=0,int t=0,int r=0,int b=0):a(l),b(t),c(r),d(b){}int left()const{return a;}int top()const{return b;}int right()const{return c;}int bottom()const{return d;}};QMargins Margins(int n){return {n,n,n,n};}
-struct QRect{int a=0,b=0,c=0,d=0;QRect(int x=0,int y=0,int w=0,int h=0):a(x),b(y),c(w),d(h){}int x()const{return a;}int y()const{return b;}int width()const{return c;}int height()const{return d;}bool isEmpty()const{return c<=0||d<=0;}QRect translated(QPoint p)const{return {a+p.x(),b+p.y(),c,d};}QRect intersected(QRect q)const{int x=std::max(a,q.a),y=std::max(b,q.b);return {x,y,std::max(0,std::min(a+c,q.a+q.c)-x),std::max(0,std::min(b+d,q.b+q.d)-y)};}friend QRect operator-(QRect r,QMargins m){return {r.a+m.a,r.b+m.b,r.c-m.a-m.c,r.d-m.b-m.d};}};struct QRectF{QRect toRect()const{return {};}};struct QImage{};struct QCursor{static QPoint pos(){return {};}};
+struct QRect{int a=0,b=0,c=0,d=0;QRect(int x=0,int y=0,int w=0,int h=0):a(x),b(y),c(w),d(h){}bool operator==(const QRect&)const=default;int x()const{return a;}int y()const{return b;}int width()const{return c;}int height()const{return d;}bool isEmpty()const{return c<=0||d<=0;}QRect translated(QPoint p)const{return {a+p.x(),b+p.y(),c,d};}QRect intersected(QRect q)const{int x=std::max(a,q.a),y=std::max(b,q.b);return {x,y,std::max(0,std::min(a+c,q.a+q.c)-x),std::max(0,std::min(b+d,q.b+q.d)-y)};}friend QRect operator-(QRect r,QMargins m){return {r.a+m.a,r.b+m.b,r.c-m.a-m.c,r.d-m.b-m.d};}};struct QRectF{QRect toRect()const{return {};}};struct QImage{};struct QCursor{static QPoint pos(){return {};}};
 struct QEvent{virtual ~QEvent()=default;};struct QFocusEvent:QEvent{Qt::FocusReason value;explicit QFocusEvent(Qt::FocusReason r):value(r){}auto reason()const{return value;}};
 struct QKeyEvent:QEvent{int value,mods=0;bool repeat=false,accepted=false;QKeyEvent(int k,int m=0,bool r=false):value(k),mods(m),repeat(r){}int key()const{return value;}int modifiers()const{return mods;}bool isAutoRepeat()const{return repeat;}void accept(){accepted=true;}};struct QWheelEvent{};struct QMouseEvent{Qt::MouseButton value=Qt::LeftButton;Qt::MouseButton button()const{return value;}};struct QContextMenuEvent{};struct QPaintEvent{};
 struct QAccessibleEvent;
@@ -90,6 +91,7 @@ QAccessible::Role Ui::RpWidget::accessibilityRole(){return QAccessible::NoRole;}
 struct QAccessibleEvent{Ui::RpWidget *owner;QAccessibleEvent(Ui::RpWidget *p,QAccessible::Event):owner(p){}};void QAccessible::updateAccessibility(QAccessibleEvent *e){if(e->owner->onReorder)e->owner->onReorder();}
 namespace base{struct Weak{std::weak_ptr<bool> alive;explicit operator bool()const{auto p=alive.lock();return p&&*p;}};template<class T>Weak make_weak(T *p){return {p->alive};}}
 namespace ranges{using std::ranges::find;}
+namespace rect::m::sum{inline int h(const QMargins&m){return m.left()+m.right();}}
 constexpr int kMarkupTextOptions=0;
 namespace Info::Profile{struct StripTab{QString id;TextWithEntities text;};
 #define private public

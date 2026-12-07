@@ -157,14 +157,14 @@ int main() {
   assert(ShouldSendSilent(&peer, o) == (explicitSilent || (ghost && !ignore) || broadcast || support));
  }
  session = {}; session.ghost.silent = true; peer.broadcast = false; peer.owned.silent = false;
- int label = 0; auto audible = menuOptions(&peer, true, true, label); assert(label == 1 && !audible.silent && audible.ignoreGhostSilent && !ShouldSendSilent(&peer, audible));
- peer.broadcast = true; peer.owned.silent = true; auto restricted = menuOptions(&peer, true, true, label); assert(label == 2 && restricted.silent && !restricted.ignoreGhostSilent);
+ int label = 0; auto audible = menuOptions(&peer, true, true, label); assert(label == 1 && audible.silent == false && !audible.sendSilent() && audible.ignoreGhostSilent && !ShouldSendSilent(&peer, audible));
+ peer.broadcast = true; peer.owned.silent = true; auto restricted = menuOptions(&peer, true, true, label); assert(label == 2 && restricted.silent == true && !restricted.ignoreGhostSilent);
  peer.broadcast = false; peer.owned.silent = false; session.support = true; session.setting.supportSilent = true; menuOptions(&peer, true, true, label); assert(label == 2);
  session.support = false; menuOptions(&peer, false, false, label); assert(label == 2);
  auto baseSilent = Api::SendOptions{ .silent = true }; auto mergedMusic = mergeMusic(baseSilent, audible); auto mergedSchedule = mergeSchedule(baseSilent, audible);
- assert(!mergedMusic.silent && mergedMusic.ignoreGhostSilent && !mergedSchedule.silent && mergedSchedule.ignoreGhostSilent);
- auto explicitSilence = Api::SendOptions{ .silent = true }; assert(mergeMusic(audible, explicitSilence).silent && !mergeMusic(audible, explicitSilence).ignoreGhostSilent);
- assert(mergeSchedule(audible, explicitSilence).silent && !mergeSchedule(audible, explicitSilence).ignoreGhostSilent);
+ assert(mergedMusic.silent == false && mergedMusic.ignoreGhostSilent && mergedSchedule.silent == false && mergedSchedule.ignoreGhostSilent);
+ auto explicitSilence = Api::SendOptions{ .silent = true }; assert(mergeMusic(audible, explicitSilence).silent == true && !mergeMusic(audible, explicitSilence).ignoreGhostSilent);
+ assert(mergeSchedule(audible, explicitSilence).silent == true && !mergeSchedule(audible, explicitSilence).ignoreGhostSilent);
  session.ghost.schedule = true;
  for(bool proxy : {false, true}) for(auto date : {0ll, 9000ll, 0x7ffffffeLL}) for(bool media : {false, true}) {
   Core::app.setting.proxyValue.enabled = proxy;
@@ -182,7 +182,7 @@ int main() {
   LuxurySettings::gifs.enabled = enabled; Gifs gifs; gifs._requireConfirmation = picker; auto result = std::make_shared<Result>(); auto weak = std::weak_ptr<Result>(result); Api::SendOptions o; o.scheduled = 9000; o.silent = true;
   gifs.choose(saved, result, o, caption); result.reset(); auto &stream = saved ? gifs._fileChosen : gifs._inlineResultChosen;
   if(enabled && !caption && picker) { assert(stream.sent.empty() && gifs.show.pending.size() == 1); gifs._searchBot = 99; gifs.show.pending.back()(); }
-  assert(stream.sent.size() == 1 && gifs.show.pending.size() == size_t(enabled && !caption && picker) && stream.sent[0].options.scheduled == 9000 && stream.sent[0].options.silent);
+  assert(stream.sent.size() == 1 && gifs.show.pending.size() == size_t(enabled && !caption && picker) && stream.sent[0].options.scheduled == 9000 && stream.sent[0].options.silent == true);
   if(!saved) assert(stream.sent[0].bot == 7 && stream.sent[0].options.hideViaBot && !weak.expired());
  }
  LuxurySettings::gifs.enabled = true; Gifs destroyed; destroyed.choose(false, std::make_shared<Result>(), {}, false); destroyed.alive.reset(); destroyed.show.pending.back()(); assert(destroyed._inlineResultChosen.sent.empty());

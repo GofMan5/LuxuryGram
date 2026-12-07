@@ -40,8 +40,11 @@ def check(root):
     filled = filled[filled.index('{'):]
     actual_base = '\n'.join(function(item, s) for s in (
         'void ItemBase::setClicked(', 'rpl::producer<CallbackData> ItemBase::clicks()',
-        'void ItemBase::setPreventClose(', 'bool ItemBase::preventClose() const'))
-    actual_action = function(action, 'void Action::handleKeyPress(')
+        'void ItemBase::setPreventClose(', 'bool ItemBase::preventClose() const',
+        'const QString &ItemBase::text() const', 'void ItemBase::setText(',
+        'void ItemBase::trigger()', 'void ItemBase::setActionTriggered(',
+        'void ItemBase::invokeHandler()'))
+    actual_action = function(action, 'void Action::handleKeyPress(') + '\n' + function(action, 'void Action::invokeHandler(')
     ctor_start = action.index('Action::Action(')
     ctor_end = ctor_start + re.search(r'^}', action[ctor_start:], re.M).end()
     action_ctor = action[ctor_start:ctor_end]
@@ -80,7 +83,9 @@ struct QKeyEvent{int k;int key()const{return k;}};struct QPaintEvent{};
 namespace QAccessible{enum Role{NoRole,Client,Button,MenuItem,PageTab,ListItem,ButtonMenu};struct State{};}
 namespace ranges{using std::ranges::find_if;}
 struct QAccessibleActionInterface{static QString pressAction(){return "press";}static QString toggleAction(){return "toggle";}static QString setFocusAction(){return "focus";}};
-struct QWidget{std::shared_ptr<bool>alive=std::make_shared<bool>(true);QString name;bool enabled=true,focused=false;int w=300,h=30;virtual~QWidget(){*alive=false;}QString accessibleName(){return name;}void setAccessibleName(QString s){name=s;}void update(){}void resize(int a,int b){w=a;h=b;}int width()const{return w;}int height()const{return h;}int y()const{return 0;}void setAttribute(int){}void setFocus(int=0){focused=true;}};
+struct QWidget{std::shared_ptr<bool>alive=std::make_shared<bool>(true);QString name;bool enabled=true,focused=false;int w=300,h=30;virtual~QWidget(){*alive=false;}QString accessibleName(){return name;}void setAccessibleName(QString s){name=s;}void update(){}void resize(int a,int b){w=a;h=b;}int width()const{return w;}int height()const{return h;}int y()const{return 0;}bool isEnabled()const{return enabled;}void setAttribute(int){}void setFocus(int=0){focused=true;}};
+template<class T>struct QPointer{T*p=nullptr;std::shared_ptr<bool>alive;QPointer()=default;explicit QPointer(T*v):p(v),alive(v?v->alive:nullptr){}explicit operator bool()const{return p&&alive&&*alive;}T*get()const{return *this?p:nullptr;}};
+template<class F>void InvokeQueued(QWidget*,F f){f();}
 namespace crl{struct Task{std::weak_ptr<bool>alive;Fn<void()>f;};std::vector<Task>tasks;template<class T,class F>void on_main(T*p,F f){tasks.push_back({p->alive,f});}void drain(){auto pending=std::exchange(tasks,{});for(auto&t:pending){auto a=t.alive.lock();if(a&&*a)t.f();}}}
 struct QAction{QString label;bool enabled=true;Fn<void()> callback;explicit QAction(QWidget*){}QAction(QString s,QWidget*):label(s){}QString text()const{return label;}bool isEnabled()const{return enabled;}void trigger(){if(enabled&&callback){auto f=callback;f();}}void changed(){}};
 template<class...T>void connect(T...){}
@@ -93,7 +98,7 @@ namespace Ui{
 ''' + function(rp_h, 'struct AccessibilityState') + r''';
 class RpWidget:public QWidget{public:rpl::lifetime life;int notifications=0;Fn<void()> onState;
 ''' + virtuals + r'''
-virtual void paintEvent(QPaintEvent*){}bool accessibilitySelectionList()const{return false;}auto&lifetime(){return life;}void accessibilityStateChanged(AccessibilityState s){assert(s.checked);++notifications;if(onState){auto f=onState;f();}}};
+virtual void paintEvent(QPaintEvent*){}bool accessibilitySelectionList()const{return false;}auto&lifetime(){return life;}void accessibilityNameChanged(){}void accessibilityStateChanged(AccessibilityState s){assert(s.checked);++notifications;if(onState){auto f=onState;f();}}};
 ''' + defaults + r'''
 struct SelectionObject{QWidget*object(){return nullptr;}};template<class T>T qobject_cast(QWidget*p){return static_cast<T>(p);}
 QStringList operator+(QStringList a,QStringList b){a.insert(a.end(),b.begin(),b.end());return a;}
@@ -106,7 +111,7 @@ class Widget:public QAccessibleWidget{public:RpWidget*p;explicit Widget(RpWidget
 class AbstractButton:public RpWidget{public:bool down=false,disabled=false,acceptBoth=false,_pageTab=false,_listItem=false,_menuButton=false;rpl::event_stream<> nativeClicks;
 ''' + function(button_h, 'QAccessible::Role accessibilityRole() override') + r'''
 AccessibilityState accessibilityState()const override;void accessibilityDoAction(const QString&)override;
-bool isDown()const{return down;}bool isDisabled()const{return disabled;}void setDisabled(bool v){disabled=v;}void setAcceptBoth(bool v){acceptBoth=v;}void clicked(int,int){nativeClicks.fire({});}auto clicks()const{return nativeClicks.events();}};
+bool isDown()const{return down;}bool isDisabled()const{return disabled;}void setDisabled(bool v){disabled=v;enabled=!v;}void setAcceptBoth(bool v){acceptBoth=v;}void clicked(int,int){nativeClicks.fire({});}auto clicks()const{return nativeClicks.events();}};
 ''' + function(button, 'AccessibilityState AbstractButton::accessibilityState() const') + '\n' + function(button, 'void AbstractButton::accessibilityDoAction(') + r'''
 class RippleButton:public AbstractButton{public:};
 struct CheckView{bool value;CheckView(int,bool v,Fn<void()>):value(v){}bool checked()const{return value;}void setChecked(bool v,anim::type){value=v;}struct Size{int height()const{return 18;}};Size getSize()const{return{};}};
@@ -114,22 +119,22 @@ struct RoundCheckbox{bool value=false;RoundCheckbox(st::RoundCheck,Fn<void()> ){
 namespace Animations{struct Simple{template<class F>void start(F f,double,double,int,int){f();}};}
 struct FlatLabel:RpWidget{template<class P>FlatLabel(QWidget*,P,int){}void resizeToWidth(int){}void moveToLeft(int,int){}int heightNoMargins()const{return 20;}};
 template<class T,class P>not_null<T*> CreateChild(P*){return new T(static_cast<QWidget*>(nullptr));}
-namespace Menu{enum class TriggeredSource{Mouse,Keyboard};struct CallbackData{not_null<QAction*>action;int top;TriggeredSource source;int index;bool selected,preventClose;};class ItemBase;
-class Menu:public RpWidget{public:std::vector<not_null<QAction*>>_actions;std::vector<std::unique_ptr<ItemBase>>_actionWidgets;auto widthValue()const{return rpl::single(300);}ItemBase*findSelectedAction()const;void handleKeyPress(not_null<QKeyEvent*>);void setSelected(int,bool);};
-class ItemBase:public RippleButton{public:ItemBase(not_null<Menu*>,const style::Menu&){}bool selected=false;int _index=0;TriggeredSource _lastTriggeredSource=TriggeredSource::Mouse;bool _preventClose=false;rpl::event_stream<>_clicks;
+namespace Menu{enum class TriggeredSource{Mouse,Keyboard};class ItemBase;struct CallbackData{not_null<ItemBase*>action;int top;TriggeredSource source;int index;bool selected,preventClose;};
+class Menu:public RpWidget{public:std::vector<not_null<ItemBase*>>_actions;std::vector<std::unique_ptr<ItemBase>>_items;auto widthValue()const{return rpl::single(300);}ItemBase*findSelectedAction()const;void handleKeyPress(not_null<QKeyEvent*>);void setSelected(int,bool);};
+class ItemBase:public RippleButton{public:ItemBase(not_null<Menu*>,const style::Menu&){}bool selected=false;int _index=0;TriggeredSource _lastTriggeredSource=TriggeredSource::Mouse;bool _preventClose=false,_checkable=false,_checked=false;QString _label;std::shared_ptr<Fn<void()>>_triggered;rpl::event_stream<>_clicks;
 ''' + function(item_h, 'virtual void handleKeyPress(') + r'''
-virtual not_null<QAction*>action()const=0;virtual bool isEnabled()const=0;virtual int contentHeight()const=0;
-void setClicked(TriggeredSource source=TriggeredSource::Mouse);rpl::producer<CallbackData>clicks()const;void setPreventClose(bool);bool preventClose()const;
-bool isSelected()const{return selected;}void setSelected(bool s){selected=s;}int index()const{return _index;}void enableMouseSelecting(){}void setMinWidth(int w){_minWidthProbe=w;}int _minWidthProbe=0;void setActionTriggered(Fn<void()>f){action()->callback=std::move(f);}};
+virtual bool isEnabled()const{return QWidget::isEnabled();}virtual int contentHeight()const=0;
+void setClicked(TriggeredSource source=TriggeredSource::Mouse);rpl::producer<CallbackData>clicks();void setPreventClose(bool);bool preventClose()const;
+const QString &text()const;void setText(const QString&);void setActionTriggered(Fn<void()>);virtual void invokeHandler();void trigger();bool isCheckable()const{return _checkable;}bool isChecked()const{return _checkable&&_checked;}void setChecked(bool v){_checked=v;}void checkStateChanged(){}AccessibilityState accessibilityState()const override{return RippleButton::accessibilityState();}
+bool isSelected()const{return selected;}void setSelected(bool s){selected=s;}int index()const{return _index;}void enableMouseSelecting(){}void setMinWidth(int w){_minWidthProbe=w;}int _minWidthProbe=0;void setPointerCursor(bool){}};
 ''' + actual_base + r'''
-class Action:public ItemBase{public:not_null<QAction*>_action;const style::Menu&_st;const style::icon*_icon;const style::icon*_iconOver;const int _height;int initialHeight=0;
-Action(not_null<Menu*>,const style::Menu&,not_null<QAction*>,const style::icon*,const style::icon*);
-void fitToMenuWidth(){initialHeight=contentHeight();resize(300,initialHeight);}void processAction(){}
+class Action:public ItemBase{public:std::shared_ptr<Fn<void()>>_queuedCallback;const style::Menu&_st;const style::icon*_icon;const style::icon*_iconOver;const int _height;int initialHeight=0;
+Action(not_null<Menu*>,const style::Menu&,const QString&,Fn<void()>,const style::icon*,const style::icon*);
+void fitToMenuWidth(){initialHeight=contentHeight();resize(300,initialHeight);}void setText(const QString&t){ItemBase::setText(t);}
 ''' + function(action_h, 'QAccessible::Role accessibilityRole() override') + '\n' + function(action_h, 'QString accessibilityName() override') + r'''
-bool isEnabled()const override;not_null<QAction*>action()const override;
-void handleKeyPress(not_null<QKeyEvent*>)override;int contentHeight()const override;};
-''' + action_ctor + '\n' + function(action, 'int Action::contentHeight() const') + '\n' + function(action, 'bool Action::isEnabled() const') + '\n' + function(action, 'not_null<QAction*> Action::action() const') + '\n' + actual_action + '\n' + function(menu, 'ItemBase *Menu::findSelectedAction() const') + '\n' + function(menu, 'void Menu::handleKeyPress(') + r'''
-void Menu::setSelected(int i,bool){for(auto&w:_actionWidgets)w->selected=(w->_index==i);}
+void invokeHandler()override;void handleKeyPress(not_null<QKeyEvent*>)override;int contentHeight()const override;};
+''' + action_ctor + '\n' + function(action, 'int Action::contentHeight() const') + '\n' + actual_action + '\n' + function(menu, 'ItemBase *Menu::findSelectedAction() const') + '\n' + function(menu, 'void Menu::handleKeyPress(') + r'''
+void Menu::setSelected(int i,bool){for(auto&w:_items)w->selected=(w->_index==i);}
 }
 }
 namespace Editor{
@@ -141,11 +146,11 @@ void wire(RoundCheckAction*filled){auto filledRaw=filled;auto entries=&storage;f
 }
 int main(){
  using namespace Ui::Menu;Menu menu;style::Menu st;Editor::Owner owner;
- auto keep=std::make_unique<Editor::CheckAction>(&menu,st,"Keep original ratio",true);auto k=keep.get();owner.wire(k);assert(k->initialHeight==26&&k->height()==28&&k->_minWidthProbe==st.widthMin&&!k->acceptBoth);
- menu._actions.push_back(k->action());menu._actionWidgets.push_back(std::move(keep));
- auto filled=std::make_unique<Editor::RoundCheckAction>(&menu,st,new QAction("Filled shapes",&menu),false);auto f=filled.get();owner.wire(f);f->_index=1;f->setPreventClose(true);
- menu._actions.push_back(f->action());menu._actionWidgets.push_back(std::move(filled));
- rpl::lifetime wiring;for(auto&w:menu._actionWidgets){w->clicks()|rpl::on_next([&](CallbackData d){assert(d.preventClose);d.action->trigger();},wiring);}
+ auto keep=std::make_unique<Editor::CheckAction>(&menu,st,"Keep original ratio",true);auto k=keep.get();owner.wire(k);assert(k->height()==28&&k->_minWidthProbe==st.widthMin&&!k->acceptBoth);
+ menu._actions.push_back(k);menu._items.push_back(std::move(keep));
+ auto filled=std::make_unique<Editor::RoundCheckAction>(&menu,st,"Filled shapes",false);auto f=filled.get();owner.wire(f);f->_index=1;f->setPreventClose(true);
+ menu._actions.push_back(f);menu._items.push_back(std::move(filled));
+ rpl::lifetime wiring;for(auto&w:menu._items){w->clicks()|rpl::on_next([&](CallbackData d){assert(d.preventClose);d.action->trigger();},wiring);}
  menu.setSelected(0,false);QKeyEvent enter{Qt::Key_Enter};menu.handleKeyPress(&enter);
  assert(!owner._keepOriginalRatio&&owner._aspectRatioChanges.count==1);
  assert(k->accessibilityState().checkable&&!k->accessibilityState().checked);
@@ -163,7 +168,6 @@ int main(){
  }
  const auto count=owner._aspectRatioChanges.count;QKeyEvent irrelevant{12345};menu.handleKeyPress(&irrelevant);assert(owner._aspectRatioChanges.count==count);
  k->setDisabled(true);k->accessibilityDoAction("toggle");QKeyEvent space{Qt::Key_Space};menu.handleKeyPress(&space);assert(owner._aspectRatioChanges.count==count);k->setDisabled(false);
- k->action()->enabled=false;k->accessibilityDoAction("toggle");menu.handleKeyPress(&space);assert(owner._aspectRatioChanges.count==count);k->action()->enabled=true;
  menu.setSelected(1,false);k->handleKeyPress(&space);assert(owner._aspectRatioChanges.count==count);
  Editor::Owner::Shape shape;owner.storage.push_back(&shape);const auto fills=owner._shapesFillChanges.count;menu.handleKeyPress(&space);assert(owner._shapesFilled&&f->accessibilityState().checked&&shape.filled&&owner._shapesFillChanges.count==fills+1);crl::drain();
  f->accessibilityDoAction("toggle");assert(!owner._shapesFilled&&!shape.filled&&!f->accessibilityState().checked);crl::drain();
@@ -172,9 +176,9 @@ int main(){
  const auto old=owner._keepOriginalRatio;k->accessibilityDoAction("press");assert(owner._keepOriginalRatio!=old);crl::drain();
  menu.setSelected(0,false);QKeyEvent down{Qt::Key_Down};menu.handleKeyPress(&down);assert(f->isSelected());QKeyEvent up{Qt::Key_Up};menu.handleKeyPress(&up);assert(k->isSelected());
  k->down=true;f->down=true;assert(k->accessibilityState().pressed&&f->accessibilityState().pressed);k->down=false;f->down=false;
- auto retiring=std::make_unique<Editor::RoundCheckAction>(&menu,st,new QAction("Retiring",&menu),false);Editor::Owner retiringOwner;retiringOwner.wire(retiring.get());retiringOwner._shapesFillChanges.callback=[&]{retiring.reset();};auto a=retiring->action();a->trigger();assert(!retiring);crl::drain();
+ auto retiring=std::make_unique<Editor::RoundCheckAction>(&menu,st,"Retiring",false);Editor::Owner retiringOwner;retiringOwner.wire(retiring.get());retiringOwner._shapesFillChanges.callback=[&]{retiring.reset();};retiring->trigger();assert(!retiring);crl::drain();
  std::unique_ptr<Editor::CheckAction> ephemeral=std::make_unique<Editor::CheckAction>(&menu,st,"Disposed",false);ephemeral->setChecked(true);ephemeral.reset();crl::drain();
- std::unique_ptr<Editor::RoundCheckAction> self=std::make_unique<Editor::RoundCheckAction>(&menu,st,new QAction("Self",&menu),false);self->onState=[&]{self.reset();};self->setChecked(true);crl::drain();assert(!self);
+ std::unique_ptr<Editor::RoundCheckAction> self=std::make_unique<Editor::RoundCheckAction>(&menu,st,"Self",false);self->onState=[&]{self.reset();};self->setChecked(true);crl::drain();assert(!self);
  std::cout<<"Editor actual menus PASS: Enter/Return/Space/arrows, named checkable MenuItems, press/toggle owner parity, disabled/unselected guards, committed shape state/reentry, queued changed-only notification/deletion; realrpl with Qt/style/view/queue doubles, NOT nativeQt/UIA\n";
 }
 ''', extra=('-I'+str(ROOT/'Telegram/lib_rpl'), '-I'+str(ROOT/'Telegram/lib_base'), '-I'+str(ROOT/'Telegram/ThirdParty/GSL/include')))
