@@ -6440,8 +6440,8 @@ void HistoryWidget::sendTextWithTags(
 
 	const auto created = session().data().message(_peer, nextLocalMessageId);
 	const auto key = Data::DraftKey::Local(MsgId(), PeerId());
-	const auto sent = (fromField && created) ? &textWithTags : nullptr;
-	HistoryView::Controls::DropSentDraft(_history, key, _field, sent);
+	const auto sentText = (fromField && created) ? &textWithTags : nullptr;
+	HistoryView::Controls::DropSentDraft(_history, key, _field, sentText);
 	clearFieldText();
 	if (_preview) {
 		_preview->apply({ .removed = true });

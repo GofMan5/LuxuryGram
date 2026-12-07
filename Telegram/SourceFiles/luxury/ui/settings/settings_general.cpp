@@ -37,7 +37,7 @@ using namespace LuxuryBuilder;
 namespace {
 
 void BuildTranslator(SectionBuilder &builder, LuxurySectionBuilder &luxury) {
-	builder.addSubsectionTitle(tr::lng_translate_settings_subtitle());
+	builder.addSubsectionTitle(tr::luxury_TranslateMessages());
 	// The window this section lives in; the active one can be another
 	// account's or none at all while the app is in the background.
 	const auto controller = builder.controller();

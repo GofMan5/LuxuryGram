@@ -1180,6 +1180,10 @@ void getUserRegistrationDateInner(
 				[&](const MTPDbotInlineMessageRichMessage &data)
 				{
 					return QString();
+				},
+				[&](const MTPDbotInlineMessageWidget &data)
+				{
+					return QString();
 				});
 
 			if (text.isEmpty() || text == "failed") {

@@ -536,7 +536,7 @@ void TcpConnection::connectToServer(
 		? std::make_unique<WebSocketSocket>(
 			thread(),
 			*_webSocket,
-			protocolForFiles)
+			_webSocket->key.media)
 		: (_proxy.type == ProxyData::Type::Web)
 		? std::make_unique<WebProxySocket>(thread(), _proxy)
 		: AbstractSocket::Create(

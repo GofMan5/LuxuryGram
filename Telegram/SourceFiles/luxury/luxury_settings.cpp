@@ -2064,6 +2064,7 @@ const std::pair<const char *, const char *> kRussianSettingsStrings[] = {
 	{ "luxury_TrackOnlineEvenWhenLockedDescription", "История онлайна записывается, даже пока приложение заперто локальным паролем; выключите, чтобы приостановить запись при блокировке." },
 	{ "luxury_TrackOnlineHistory", "Следить за онлайном" },
 	{ "luxury_TranslationProvider", "Провайдер перевода" },
+	{ "luxury_TranslateMessages", "Перевод сообщений" },
 	{ "luxury_TrayElementsHeader", "Элементы трея" },
 	{ "luxury_UnknownDC", "Неизвестно" },
 	{ "luxury_DCLocationMiami", "Майами, США" },

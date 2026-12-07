@@ -9711,6 +9711,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "luxury_QuickAdminShortcuts" = "Quick Admin Shortcuts";
 "luxury_DisableGreetingSticker" = "Disable Greeting Sticker";
 "luxury_TranslationProvider" = "Translation Provider";
+"luxury_TranslateMessages" = "Translate Messages";
 "luxury_LinksHeader" = "Links";
 "luxury_LinksRepository" = "Repository";
 "luxury_LinksIssues" = "Issues";

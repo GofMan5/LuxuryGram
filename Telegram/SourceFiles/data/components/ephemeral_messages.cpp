@@ -663,7 +663,7 @@ bool EphemeralMessages::trySend(
 	if (text.text.isEmpty()) {
 		return false;
 	}
-	const auto sendTracked = [&](
+	auto sendTracked = [&](
 			not_null<UserData*> bot,
 			int32 replyId,
 			MsgId topicRootId,
