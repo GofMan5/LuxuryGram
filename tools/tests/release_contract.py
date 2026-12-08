@@ -51,6 +51,7 @@ assert 'BUILD_PARALLEL="--parallel"' in win
 assert 'cmake --build ..\\out --config Debug %TDESKTOP_BUILD_PARALLEL% %TDESKTOP_BUILD_NATIVE%' in win
 assert win.count('cmake --build') == 1
 assert 'TDESKTOP_BUILD_GENERATOR=-G "Ninja Multi-Config"' in release
+assert '-D DESKTOP_APP_SPECIAL_TARGET=linux' in release
 # Both Windows legs build on D:; C: is too small for a cold prepare.
 assert release.count('mklink /d %GITHUB_WORKSPACE%\\TBuild D:\\TBuild') == 2
 assert '%userprofile%\\TBuild' not in release
