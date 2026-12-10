@@ -361,6 +361,8 @@ luxuryFunStatActionLabel: FlatLabel(luxuryFunStatMetaLabel) {
 
 luxuryTopBarSelectClose: IconButton(topBarCloseChoose) {
 	width: 44px;
+	icon: icon {{ "info/info_close", boxTitleCloseFg }};
+	iconOver: icon {{ "info/info_close", boxTitleCloseFgOver }};
 	iconPosition: point(4px, -1px);
 	rippleAreaPosition: point(1px, 7px);
 }
