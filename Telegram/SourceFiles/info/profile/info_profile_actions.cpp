@@ -2041,7 +2041,7 @@ BlockPart DetailsFiller::makeInfo() {
 			tracker.track(Luxury::FunStat::AddProfileSection(
 				result,
 				_controller->parentController(),
-				_peer));
+				_peer).get());
 		}
 
 		if (_topic) {
