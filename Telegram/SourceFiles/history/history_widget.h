@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/field_characters_count_manager.h"
 #include "chat_helpers/rich_paste_toast.h"
 #include "data/data_report.h"
+#include "data/data_types.h"
 #include "history/view/controls/history_view_bot_menu_button.h"
 #include "history/view/controls/history_view_compose_media_edit_manager.h"
 #include "history/view/history_view_corner_buttons.h"

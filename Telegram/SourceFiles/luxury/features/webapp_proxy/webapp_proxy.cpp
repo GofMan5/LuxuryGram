@@ -61,6 +61,10 @@ public:
 		QTcpSocket *client);
 	~TunnelSession() override;
 
+	void detachOwner() {
+		_owner = nullptr;
+	}
+
 private:
 	enum class State {
 		ReadingRequest,
@@ -82,9 +86,6 @@ private:
 	void onTimeout();
 	void touchIdle();
 	void failAndClose(const char *httpError = nullptr);
-	void detachOwner() {
-		_owner = nullptr;
-	}
 	void startDirectConnect();
 	void tryNextAddress();
 	void beginTunnel();
