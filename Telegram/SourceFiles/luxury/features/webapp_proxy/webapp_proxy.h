@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/flat_set.h"
+
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QVector>
@@ -64,7 +66,7 @@ private:
 	std::unique_ptr<QTcpServer> _server;
 	std::unique_ptr<QNetworkAccessManager> _dohNam;
 	std::map<QString, DnsCacheEntry> _dnsCache;
-	int _activeSessions = 0;
+	base::flat_set<TunnelSession*> _sessions;
 	quint16 _port = 0;
 
 };

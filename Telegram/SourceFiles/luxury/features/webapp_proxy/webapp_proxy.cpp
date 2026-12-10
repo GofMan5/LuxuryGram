@@ -82,6 +82,9 @@ private:
 	void onTimeout();
 	void touchIdle();
 	void failAndClose(const char *httpError = nullptr);
+	void detachOwner() {
+		_owner = nullptr;
+	}
 	void startDirectConnect();
 	void tryNextAddress();
 	void beginTunnel();
@@ -121,7 +124,7 @@ WebAppProxy::TunnelSession::TunnelSession(
 : QObject(owner)
 , _owner(owner)
 , _client(client) {
-	++_owner->_activeSessions;
+	_owner->_sessions.emplace(this);
 	_client->setParent(this);
 	_client->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 
@@ -140,7 +143,7 @@ WebAppProxy::TunnelSession::TunnelSession(
 
 WebAppProxy::TunnelSession::~TunnelSession() {
 	if (_owner) {
-		--_owner->_activeSessions;
+		_owner->_sessions.remove(this);
 	}
 }
 
@@ -609,6 +612,10 @@ WebAppProxy::WebAppProxy() = default;
 
 WebAppProxy::~WebAppProxy() {
 	shutdown();
+	for (auto *session : _sessions) {
+		session->detachOwner();
+	}
+	_sessions.clear();
 }
 
 WebAppProxy &WebAppProxy::Instance() {
@@ -649,8 +656,9 @@ void WebAppProxy::shutdown() {
 		_server.reset();
 	}
 	_port = 0;
-	for (auto *child : findChildren<TunnelSession*>()) {
-		child->deleteLater();
+	const auto sessions = _sessions;
+	for (auto *session : sessions) {
+		session->deleteLater();
 	}
 	_dohNam.reset();
 }
@@ -661,7 +669,7 @@ void WebAppProxy::handleIncomingConnection() {
 		if (!socket) {
 			continue;
 		}
-		if (_activeSessions >= kMaxSessions) {
+		if (int(_sessions.size()) >= kMaxSessions) {
 			socket->abort();
 			socket->deleteLater();
 			continue;
