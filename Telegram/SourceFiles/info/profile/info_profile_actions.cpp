@@ -75,6 +75,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/bot_attach_web_view.h"
 #include "iv/iv_instance.h"
 #include "lang/lang_keys.h"
+#include "luxury/features/funstat/funstat_profile_widget.h"
 #include "main/main_session.h"
 #include "menu/menu_mute.h"
 #include "settings/settings_common.h"
@@ -2035,6 +2036,12 @@ BlockPart DetailsFiller::makeInfo() {
 				return false;
 			});
 			AddRegistrationOrCreationButton(controller, _peer, idInfo, fitLabelToButton);
+		}
+		if (!_topic) {
+			tracker.track(Luxury::FunStat::AddProfileSection(
+				result,
+				_controller->parentController(),
+				_peer));
 		}
 
 		if (_topic) {

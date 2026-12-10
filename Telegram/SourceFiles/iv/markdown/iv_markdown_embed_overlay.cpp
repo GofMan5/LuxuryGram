@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/algorithm.h"
 #include "core/file_utilities.h"
 #include "lang/lang_keys.h"
+#include "luxury/features/webapp_proxy/webapp_proxy.h"
 #include "ui/chat/attach/attach_bot_webview.h"
 #include "ui/style/style_core_direction.h"
 #include "ui/text/text_utilities.h"
@@ -489,6 +490,7 @@ void EmbedOverlay::resetState() {
 }
 
 Webview::WindowConfig EmbedOverlay::makeWindowConfig() const {
+	const auto proxyServer = Luxury::WebAppProxy::Instance().proxyServerUrl();
 	return {
 		.opaqueBg = st::markdownEmbedOverlay.bg->c,
 		.storageId = _storageId,
@@ -499,6 +501,8 @@ Webview::WindowConfig EmbedOverlay::makeWindowConfig() const {
 		.initialSize = UsesExternalWindow(_mode)
 			? externalInitialSize()
 			: QSize(),
+		.proxyServer = proxyServer,
+		.disableQuic = !proxyServer.isEmpty(),
 	};
 }
 

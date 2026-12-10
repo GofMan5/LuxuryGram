@@ -3326,36 +3326,14 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				mapFromGlobal(_mousePosition),
 				Element::Moused())
 		) != HistoryView::PointState::GroupPart);
-	const auto collectBetween = [=](
-			not_null<HistoryItem*> from,
-			not_null<HistoryItem*> to,
-			int max) -> HistoryItemsList {
-		auto current = from;
-		auto collected = HistoryItemsList();
-		collected.push_back(from);
-		collected.push_back(to);
-		const auto toId = to->fullId();
-		while (true) {
-			if (collected.size() > max) {
-				return {};
-			}
-			const auto view = viewByItem(current);
-			const auto nextView = nextItem(view);
-			if (!nextView) {
-				return {};
-			}
-			const auto nextItem = nextView->data();
-			if (nextItem->fullId() == toId) {
-				return collected;
-			}
-			// Messages already selected inside the range are not counted
-			// against the limit, so a selected range can be extended.
-			if (nextItem->canBeSelected()
-				&& !isSelectedAsGroup(&_selected, nextItem)) {
-				collected.push_back(nextItem);
-			}
-			current = nextItem;
+	const auto addSelectBetweenAction = [&] {
+		if (!canSelectItemsBetween()) {
+			return;
 		}
+		_menu->addAction(
+			tr::luxury_ContextSelectBetween(tr::now),
+			[=] { selectItemsBetween(); },
+			&st::menuIconSelect);
 	};
 	const auto addSelectMessageAction = [&](not_null<HistoryItem*> item) {
 		if (item->canBeSelected() && !hasSelectRestriction()) {
@@ -3382,31 +3360,47 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				if (selectedState.count <= 0) {
 					return;
 				}
-				const auto toItem = groupLeaderOrSelf(item);
+				const auto toItem = selectionGroupLeader(item);
+				const auto toIsMigrated = (toItem->history() == _migrated);
 				auto topToBottom = false;
 				auto nearestItem = (HistoryItem*)(nullptr);
 				{
-					auto minDiff = std::numeric_limits<int>::max();
-					for (const auto &item : _selected) {
-						const auto diff = item->fullId().msg.bare
-							- toItem->fullId().msg.bare;
-						if (std::abs(diff) < minDiff) {
-							nearestItem = item;
-							minDiff = std::abs(diff);
+					auto minDiff = std::numeric_limits<int64>::max();
+					auto sameHistoryFound = false;
+					for (const auto &entry : _selected) {
+						const auto candidate = selectionGroupLeader(entry);
+						const auto candidateMigrated = (candidate->history() == _migrated);
+						const auto sameHistory = (candidateMigrated == toIsMigrated);
+						if (sameHistoryFound && !sameHistory) {
+							continue;
+						}
+						const auto diff = sameHistory
+							? (candidate->fullId().msg.bare - toItem->fullId().msg.bare)
+							: (candidateMigrated ? int64(-1) : int64(1));
+						const auto absDiff = sameHistory
+							? std::abs(diff)
+							: std::numeric_limits<int64>::max() - 1;
+						if (!nearestItem
+							|| (sameHistory && !sameHistoryFound)
+							|| absDiff < minDiff) {
+							nearestItem = candidate;
+							minDiff = absDiff;
+							sameHistoryFound = sameHistoryFound || sameHistory;
 							topToBottom = (diff < 0);
 						}
 					}
 				}
-				if (!nearestItem) {
+				if (!nearestItem || nearestItem == toItem.get()) {
 					return;
 				}
-				const auto start = (topToBottom ? nearestItem : toItem);
-				const auto end = (topToBottom ? toItem : nearestItem);
+				const auto start = (topToBottom ? nearestItem : toItem.get());
+				const auto end = (topToBottom ? toItem.get() : nearestItem);
 				// The nearest endpoint is already selected in both directions.
-				const auto left = LuxuryMaxSelectedItems()
-					- selectedState.count
-					+ 1;
-				if (collectBetween(start, end, left).empty()) {
+				const auto left = LuxuryRemainingSelectionSlots(
+					LuxuryMaxSelectedItems(),
+					selectedState.count,
+					1);
+				if (collectBetweenItems(start, end, left).empty()) {
 					return;
 				}
 				const auto startId = start->fullId();
@@ -3414,8 +3408,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				const auto callback = [=] {
 					const auto from = session->data().message(startId);
 					const auto to = session->data().message(endId);
-					if (from && to) {
-						for (const auto &i : collectBetween(from, to, left)) {
+					if (from && to && !hasSelectRestriction()) {
+						const auto currentLeft = LuxuryRemainingSelectionSlots(
+							LuxuryMaxSelectedItems(),
+							int(_selected.size()),
+							1);
+						for (const auto &i : collectBetweenItems(from, to, currentLeft)) {
 							changeSelectionAsGroup(
 								&_selected,
 								i,
@@ -3607,54 +3605,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					selectedItemsForExport(),
 					this);
 			}
-			[&] { // Select messages between two selected.
-				if (selectedState.count < 2 || hasSelectRestriction()) {
-					return;
-				}
-				auto fromItem = (HistoryItem*)(nullptr);
-				auto toItem = (HistoryItem*)(nullptr);
-				for (const auto &item : _selected) {
-					const auto id = item->fullId().msg.bare;
-					if (!fromItem
-						|| id < fromItem->fullId().msg.bare) {
-						fromItem = item;
-					}
-					if (!toItem
-						|| id > toItem->fullId().msg.bare) {
-						toItem = item;
-					}
-				}
-				if (!fromItem || !toItem || fromItem == toItem) {
-					return;
-				}
-				const auto left = LuxuryMaxSelectedItems()
-					- selectedState.count
-					+ 2;
-				if (collectBetween(fromItem, toItem, left).size() <= 2) {
-					return;
-				}
-				const auto startId = fromItem->fullId();
-				const auto endId = toItem->fullId();
-				const auto callback = [=] {
-					const auto from = session->data().message(startId);
-					const auto to = session->data().message(endId);
-					if (from && to) {
-						for (const auto &i : collectBetween(from, to, left)) {
-							changeSelectionAsGroup(
-								&_selected,
-								i,
-								SelectAction::Select);
-						}
-						_accessibilitySelectionAnchor = nullptr;
-						update();
-						_widget->updateTopBarSelection();
-					}
-				};
-				_menu->addAction(
-					tr::luxury_ContextSelectBetween(tr::now),
-					callback,
-					&st::menuIconSelect);
-			}();
+			addSelectBetweenAction();
 			_menu->addAction(tr::lng_context_clear_selection(tr::now), [=] {
 				_widget->clearSelected();
 			}, &st::menuIconSelect);
@@ -3970,6 +3921,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					selectedItemsForExport(),
 					this);
 			}
+			addSelectBetweenAction();
 			_menu->addAction(tr::lng_context_clear_selection(tr::now), [=] {
 				_widget->clearSelected();
 			}, &st::menuIconSelect);
@@ -5224,7 +5176,7 @@ auto HistoryInner::prevItem(Element *view) -> Element* {
 	return nullptr;
 }
 
-auto HistoryInner::nextItem(Element *view) -> Element* {
+auto HistoryInner::nextItem(Element *view) const -> Element* {
 	if (!view) {
 		return nullptr;
 	} else if (const auto result = view->nextDisplayedInBlocks()) {
@@ -5499,6 +5451,8 @@ auto HistoryInner::getSelectionState() const
 	if (_mouseAction == MouseAction::Selecting && _dragSelFrom && _dragSelTo) {
 		applyDragSelection(&selected);
 	}
+	auto forwardItems = HistoryItemsList();
+	forwardItems.reserve(selected.size());
 	for (const auto &item : selected) {
 		++result.count;
 		if (item->isEphemeral() || item->canDelete()) {
@@ -5506,8 +5460,14 @@ auto HistoryInner::getSelectionState() const
 		}
 		if (item->allowsForward()) {
 			++result.canForwardCount;
+			forwardItems.push_back(item);
 		}
 	}
+	HistoryView::TopBarWidget::FillForwardOptionsState(
+		&session(),
+		forwardItems,
+		result);
+	result.canSelectBetween = canSelectItemsBetween();
 	result.textSelected = (hasSelectedText()
 			&& !_selectedTextSelection.empty())
 		|| _widgetSelection->has();
@@ -6346,6 +6306,125 @@ void HistoryInner::changeSelectionAsGroup(
 			removeFromSelection(toItems, other);
 		}
 	}
+}
+
+not_null<HistoryItem*> HistoryInner::selectionGroupLeader(
+		not_null<HistoryItem*> item) const {
+	if (const auto group = session().data().groups().find(item)) {
+		return group->items.front();
+	}
+	return item;
+}
+
+HistoryItemsList HistoryInner::collectBetweenItems(
+		not_null<HistoryItem*> from,
+		not_null<HistoryItem*> to,
+		int max) const {
+	from = selectionGroupLeader(from);
+	to = selectionGroupLeader(to);
+	if (from == to || max < 2) {
+		return {};
+	}
+	const auto fromView = viewByItem(from);
+	const auto toView = viewByItem(to);
+	if (!fromView || !toView) {
+		return {};
+	}
+	const auto orderKey = [&](not_null<HistoryItem*> entry) {
+		return std::pair(
+			(entry->history() == _migrated) ? 0 : 1,
+			entry->fullId().msg.bare);
+	};
+	if (orderKey(from) >= orderKey(to)) {
+		return {};
+	}
+	const auto isSelectedGroupConst = [&](not_null<HistoryItem*> entry) {
+		if (const auto group = session().data().groups().find(entry)) {
+			for (const auto &other : group->items) {
+				if (!_selected.contains(other)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return _selected.contains(entry);
+	};
+	auto current = from;
+	auto collected = HistoryItemsList();
+	collected.push_back(from);
+	collected.push_back(to);
+	const auto toId = to->fullId();
+	while (true) {
+		if (collected.size() > std::size_t(max)) {
+			return {};
+		}
+		const auto view = viewByItem(current);
+		const auto nextView = nextItem(view);
+		if (!nextView) {
+			return {};
+		}
+		const auto nextPtr = nextView->data();
+		if (selectionGroupLeader(nextPtr)->fullId() == toId) {
+			return collected;
+		}
+		// Messages already selected inside the range are not counted
+		// against the limit, so a selected range can be extended.
+		if (nextPtr->canBeSelected() && !isSelectedGroupConst(nextPtr)) {
+			collected.push_back(nextPtr);
+		}
+		current = nextPtr;
+	}
+}
+
+HistoryItemsList HistoryInner::selectionBetweenItems() const {
+	if (_selected.size() < 2) {
+		return {};
+	}
+	const auto orderKey = [&](not_null<HistoryItem*> entry) {
+		return std::pair(
+			(entry->history() == _migrated) ? 0 : 1,
+			entry->fullId().msg.bare);
+	};
+	auto fromItem = (HistoryItem*)(nullptr);
+	auto toItem = (HistoryItem*)(nullptr);
+	for (const auto &item : _selected) {
+		const auto leader = selectionGroupLeader(item);
+		if (!fromItem || orderKey(leader) < orderKey(fromItem)) {
+			fromItem = leader;
+		}
+		if (!toItem || orderKey(leader) > orderKey(toItem)) {
+			toItem = leader;
+		}
+	}
+	if (!fromItem || !toItem || fromItem == toItem) {
+		return {};
+	}
+	const auto left = LuxuryRemainingSelectionSlots(
+		LuxuryMaxSelectedItems(),
+		int(_selected.size()),
+		2);
+	return collectBetweenItems(fromItem, toItem, left);
+}
+
+bool HistoryInner::canSelectItemsBetween() const {
+	return !hasSelectRestriction() && (selectionBetweenItems().size() > 2);
+}
+
+void HistoryInner::selectItemsBetween() {
+	if (hasSelectRestriction()) {
+		return;
+	}
+	const auto list = selectionBetweenItems();
+	if (list.size() <= 2) {
+		return;
+	}
+	clearTextSelection();
+	for (const auto &i : list) {
+		changeSelectionAsGroup(&_selected, i, SelectAction::Select);
+	}
+	_accessibilitySelectionAnchor = nullptr;
+	update();
+	_widget->updateTopBarSelection();
 }
 
 void HistoryInner::setAccessibilityFocusedItem(

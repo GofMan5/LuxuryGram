@@ -374,7 +374,8 @@ private:
 	void updatePinnedVisibility();
 
 	void confirmDeleteSelected();
-	void confirmForwardSelected();
+	void confirmForwardSelected(
+		Data::ForwardOptions options = Data::ForwardOptions::PreserveInfo);
 	void clearSelected();
 	void setPinnedVisibility(bool shown);
 

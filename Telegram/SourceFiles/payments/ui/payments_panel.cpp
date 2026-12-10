@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "payments/ui/payments_panel.h"
 
 #include "lang/lang_keys.h"
+#include "luxury/features/webapp_proxy/webapp_proxy.h"
 #include "payments/ui/payments_edit_card.h"
 #include "payments/ui/payments_edit_information.h"
 #include "payments/ui/payments_field.h"
@@ -563,11 +564,14 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 	}, bottom->lifetime());
 	container->show();
 
+	const auto proxyServer = Luxury::WebAppProxy::Instance().proxyServerUrl();
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
 			.opaqueBg = params.bodyBg,
 			.storageId = _delegate->panelWebviewStorageId(),
+			.proxyServer = proxyServer,
+			.disableQuic = !proxyServer.isEmpty(),
 		});
 
 	const auto raw = &_webview->window;

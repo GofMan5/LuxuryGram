@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
 #include "lang/lang_keys.h"
+#include "luxury/features/webapp_proxy/webapp_proxy.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/chat/attach/attach_bot_downloads.h"
 #include "ui/chat/attach/attach_bot_webview_linux_shell.h"
@@ -2246,6 +2247,7 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		container->show();
 	}
 	_externalWindowCloseRequested = false;
+	const auto proxyServer = Luxury::WebAppProxy::Instance().proxyServerUrl();
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
@@ -2267,6 +2269,8 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 			.shellMessageToken = _externalShell
 				? _externalShellToken
 				: QString(),
+			.proxyServer = proxyServer,
+			.disableQuic = !proxyServer.isEmpty(),
 		});
 	const auto raw = &_webview->window;
 

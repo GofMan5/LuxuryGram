@@ -118,6 +118,17 @@ void BuildGroupsAndChannels(SectionBuilder &builder, LuxurySectionBuilder &luxur
 	builder.addSkip();
 	builder.addDividerText(tr::luxury_SettingsShowMessageShotDescription());
 	builder.addSkip();
+
+	luxury.addSettingToggle({
+		.id = u"luxury/compactSelectionToolbar"_q,
+		.title = tr::luxury_CompactSelectionToolbar(),
+		.getter = &LuxurySettings::compactSelectionToolbar,
+		.setter = &LuxurySettings::setCompactSelectionToolbar,
+	});
+
+	builder.addSkip();
+	builder.addDividerText(tr::luxury_CompactSelectionToolbarDescription());
+	builder.addSkip();
 }
 
 void BuildMarks(

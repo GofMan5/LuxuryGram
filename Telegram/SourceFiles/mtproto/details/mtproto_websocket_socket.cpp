@@ -44,7 +44,8 @@ WebSocketSocket::WebSocketSocket(
 , _handshakeTimer(thread, [=] {
 	handleError(kWsTimeoutCode, u"handshake timeout"_q);
 })
-, _pingTimer(thread, [=] { sendPingIfIdle(); }) {
+, _pingTimer(thread, [=] { sendPingIfIdle(); })
+, _pongTimer(thread, [=] { checkPongTimeout(); }) {
 	_socket.moveToThread(thread);
 	_socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
 	// Signals of an aborted attempt (the media host retry) carry an old
@@ -163,26 +164,9 @@ void WebSocketSocket::readHandshake() {
 	switch (result.status) {
 	case WsHandshake::NeedMore: return;
 	case WsHandshake::Ok: break;
-	case WsHandshake::Refused: {
-		// Some fronts reject the media "-1" host, try the plain one once.
-		const auto suffix = _endpoint.host.find("-1.");
-		if (_endpoint.key.media
-			&& suffix != std::string::npos
-			&& !_retried) {
-			_retried = true;
-			log(u"refused (%1), retry without -1"_q.arg(status));
-			_endpoint.host.erase(suffix, 2);
-			_handshakeTimer.cancel();
-			_head.clear();
-			// abort() emits synchronously: those signals must keep the old
-			// generation so the queued handlers drop them.
-			_socket.abort();
-			++_generation;
-			start();
-		} else {
-			handleError(kWsRefusedCode, u"refused (%1)"_q.arg(status));
-		}
-	} return;
+	case WsHandshake::Refused:
+		handleError(kWsRefusedCode, u"refused (%1)"_q.arg(status));
+		return;
 	case WsHandshake::BadAccept:
 		handleError(kWsProtocolCode, u"bad accept (%1)"_q.arg(status));
 		return;
@@ -192,6 +176,9 @@ void WebSocketSocket::readHandshake() {
 	}
 	_handshakeTimer.cancel();
 	_upgraded = true;
+	_lastReadAt = crl::now();
+	_awaitingPongSince = 0;
+	_pongTimer.cancel();
 	log(u"upgraded in %1ms"_q.arg(crl::now() - _startedAt));
 	const auto rest = _head.mid(qsizetype(result.consumed));
 	_head = QByteArray();
@@ -208,13 +195,19 @@ void WebSocketSocket::readHandshake() {
 }
 
 void WebSocketSocket::readFrames() {
-	_decoder.feed(AsUnsigned(_socket.readAll()));
+	const auto bytes = _socket.readAll();
+	_decoder.feed(AsUnsigned(bytes));
 	for (const auto &payload : _decoder.takePongs()) {
 		sendFrame(WsOpcode::Pong, payload);
 	}
 	if (_decoder.failed()) {
 		handleError(kWsProtocolCode, u"bad frame"_q);
 		return;
+	}
+	if (!bytes.isEmpty()) {
+		_lastReadAt = crl::now();
+		_awaitingPongSince = 0;
+		_pongTimer.cancel();
 	}
 	const auto weak = QPointer<QObject>(static_cast<QObject*>(this));
 	if (_decoder.available() > 0) {
@@ -226,6 +219,8 @@ void WebSocketSocket::readFrames() {
 	if (_decoder.closed() && !_closed && !_failed) {
 		_closed = true;
 		_pingTimer.cancel();
+		_pongTimer.cancel();
+		_awaitingPongSince = 0;
 		sendFrame(WsOpcode::Close, {});
 		log(u"closed by server"_q);
 		noteFailure(false);
@@ -242,6 +237,8 @@ void WebSocketSocket::socketDisconnected() {
 	}
 	_closed = true;
 	_pingTimer.cancel();
+	_pongTimer.cancel();
+	_awaitingPongSince = 0;
 	log(u"disconnected"_q);
 	// F4: after the first MTProto bytes this only reconnects.
 	noteFailure(false);
@@ -261,11 +258,24 @@ void WebSocketSocket::sendFrame(
 }
 
 void WebSocketSocket::sendPingIfIdle() {
-	if (_upgraded
-		&& !_closed
-		&& !_failed
-		&& WsPingDue(_lastWriteAt, crl::now())) {
+	if (!_upgraded || _closed || _failed) {
+		return;
+	}
+	const auto now = crl::now();
+	if (WsPongTimedOut(_awaitingPongSince, now)) {
+		handleError(kWsTimeoutCode, u"WS pong timeout"_q);
+		return;
+	}
+	if (_awaitingPongSince == 0 && WsIdlePingDue(_lastReadAt, _lastWriteAt, now)) {
 		sendFrame(WsOpcode::Ping, {});
+		_awaitingPongSince = now;
+		_pongTimer.callOnce(kWsPongTimeout);
+	}
+}
+
+void WebSocketSocket::checkPongTimeout() {
+	if (_upgraded && !_closed && !_failed && WsPongTimedOut(_awaitingPongSince, crl::now())) {
+		handleError(kWsTimeoutCode, u"WS pong timeout"_q);
 	}
 }
 
@@ -354,6 +364,8 @@ void WebSocketSocket::handleError(int errorCode, const QString &reason) {
 	_startTimer.cancel();
 	_handshakeTimer.cancel();
 	_pingTimer.cancel();
+	_pongTimer.cancel();
+	_awaitingPongSince = 0;
 	logError(errorCode, reason);
 	log(reason);
 	noteFailure(errorCode == kWsRefusedCode);

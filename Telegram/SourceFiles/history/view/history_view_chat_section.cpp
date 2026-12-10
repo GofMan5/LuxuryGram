@@ -523,6 +523,18 @@ ChatWidget::ChatWidget(
 	) | rpl::on_next([=] {
 		confirmForwardSelected();
 	}, _topBar->lifetime());
+	_topBar->forwardHideAuthorSelectionRequest(
+	) | rpl::on_next([=] {
+		confirmForwardSelected(Data::ForwardOptions::NoSenderNames);
+	}, _topBar->lifetime());
+	_topBar->forwardHideCaptionSelectionRequest(
+	) | rpl::on_next([=] {
+		confirmForwardSelected(Data::ForwardOptions::NoNamesAndCaptions);
+	}, _topBar->lifetime());
+	_topBar->selectBetweenSelectionRequest(
+	) | rpl::on_next([=] {
+		_inner->selectItemsBetween();
+	}, _topBar->lifetime());
 	_topBar->clearSelectionRequest(
 	) | rpl::on_next([=] {
 		clearSelected();
@@ -5501,14 +5513,25 @@ bool ChatWidget::listIsLessInOrder(
 void ChatWidget::listSelectionChanged(SelectedItems &&items) {
 	HistoryView::TopBarWidget::SelectedState state;
 	state.count = items.size();
+	auto forwardItems = HistoryItemsList();
+	forwardItems.reserve(items.size());
+	const auto owner = &session().data();
 	for (const auto &item : items) {
 		if (item.canDelete) {
 			++state.canDeleteCount;
 		}
 		if (item.canForward) {
 			++state.canForwardCount;
+			if (const auto historyItem = owner->message(item.msgId)) {
+				forwardItems.push_back(historyItem);
+			}
 		}
 	}
+	HistoryView::TopBarWidget::FillForwardOptionsState(
+		&session(),
+		forwardItems,
+		state);
+	state.canSelectBetween = _inner->canSelectItemsBetween();
 	_topBar->showSelected(state);
 	if (_chooseForReport && _chooseForReport->active) {
 		_bottom->updateReportMessagesText(state.count);
@@ -6437,8 +6460,8 @@ void ChatWidget::confirmDeleteSelected() {
 	ConfirmDeleteSelectedItems(_inner);
 }
 
-void ChatWidget::confirmForwardSelected() {
-	ConfirmForwardSelectedItems(_inner);
+void ChatWidget::confirmForwardSelected(Data::ForwardOptions options) {
+	ConfirmForwardSelectedItems(_inner, options);
 }
 
 void ChatWidget::clearSelected() {

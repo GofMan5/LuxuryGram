@@ -14,6 +14,7 @@
 #include "luxury/ui/settings/settings_luxury.h"
 #include "luxury/ui/settings/settings_chats.h"
 #include "luxury/ui/settings/settings_filters.h"
+#include "luxury/ui/settings/settings_funstat.h"
 #include "luxury/ui/settings/settings_general.h"
 #include "luxury/ui/settings/settings_other.h"
 #include "luxury/ui/settings/settings_plugins.h"
@@ -144,6 +145,11 @@ void BuildCategories(SectionBuilder &builder) {
 		.title = tr::luxury_CategoryOther(),
 		.targetSection = LuxuryOther::Id(),
 		.icon = { &st::menuIconFave },
+	});
+	builder.addSectionButton({
+		.title = tr::luxury_FunStatTitle(),
+		.targetSection = LuxuryFunStat::Id(),
+		.icon = { &st::menuIconStats },
 	});
 	const auto plugins = builder.addSectionButton({
 		.title = tr::lng_luxury_plugins_ui_title(),

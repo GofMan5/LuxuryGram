@@ -303,7 +303,7 @@ void SessionPrivate::appendTestConnection(
 WsKey SessionPrivate::wsKey() const {
 	return {
 		.dc = BareDcId(_shiftedDcId),
-		.media = isMediaClusterDcId(_shiftedDcId),
+		.media = (_currentDcType == DcType::MediaCluster),
 		.test = _instance->isTestMode(),
 	};
 }

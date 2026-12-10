@@ -58,21 +58,7 @@ namespace {
 constexpr auto kCoverSourceLimit = int64(256) * 1024 * 1024;
 constexpr auto kSavedCoverSize = 3000;
 
-[[nodiscard]] QImage ExtractEmbeddedCover(const QString &path) {
-	if (path.isEmpty()) {
-		return {};
-	}
-	auto wrap = FFmpeg::ReadFileWrap{ .file = QFile(path) };
-	if (!wrap.file.open(QIODevice::ReadOnly)
-		|| wrap.file.size() <= 0
-		|| wrap.file.size() > kCoverSourceLimit) {
-		return {};
-	}
-	auto input = FFmpeg::MakeFormatPointer(
-		&wrap,
-		&FFmpeg::ReadFileWrap::Read,
-		nullptr,
-		&FFmpeg::ReadFileWrap::Seek);
+[[nodiscard]] QImage ExtractAttachedPicture(FFmpeg::FormatPointer input) {
 	if (!input) {
 		return {};
 	}
@@ -98,24 +84,95 @@ constexpr auto kSavedCoverSize = 3000;
 	return {};
 }
 
-[[nodiscard]] QImage BestCoverImage(
-		const QString &path,
-		const QString &performer,
-		const QString &title,
-		bool allowItunes,
+[[nodiscard]] QImage ExtractEmbeddedCover(const QString &path) {
+	if (path.isEmpty()) {
+		return {};
+	}
+	auto wrap = FFmpeg::ReadFileWrap{ .file = QFile(path) };
+	if (!wrap.file.open(QIODevice::ReadOnly)
+		|| wrap.file.size() <= 0
+		|| wrap.file.size() > kCoverSourceLimit) {
+		return {};
+	}
+	return ExtractAttachedPicture(FFmpeg::MakeFormatPointer(
+		&wrap,
+		&FFmpeg::ReadFileWrap::Read,
+		nullptr,
+		&FFmpeg::ReadFileWrap::Seek));
+}
+
+[[nodiscard]] QImage ExtractEmbeddedCoverFromBytes(const QByteArray &bytes) {
+	if (bytes.isEmpty() || int64(bytes.size()) > kCoverSourceLimit) {
+		return {};
+	}
+	auto wrap = FFmpeg::ReadBytesWrap{
+		.size = int64(bytes.size()),
+		.data = reinterpret_cast<const uchar*>(bytes.constData()),
+	};
+	return ExtractAttachedPicture(FFmpeg::MakeFormatPointer(
+		&wrap,
+		&FFmpeg::ReadBytesWrap::Read,
+		nullptr,
+		&FFmpeg::ReadBytesWrap::Seek));
+}
+
+struct CoverRequest {
+	QString path;
+	QByteArray bytes;
+	QString performer;
+	QString title;
+	bool allowItunes = false;
+	QImage fallback;
+};
+
+[[nodiscard]] CoverRequest MakeCoverRequest(
+		DocumentData *document,
+		Data::DocumentMedia *mediaView,
 		QImage fallback) {
-	if (const auto embedded = ExtractEmbeddedCover(path); !embedded.isNull()) {
+	const auto song = document ? document->song() : nullptr;
+	auto path = document ? document->filepath() : QString();
+	if (path.isEmpty() && document) {
+		path = document->filepath(true);
+	}
+	auto bytes = (mediaView && !mediaView->bytes().isEmpty())
+		? mediaView->bytes()
+		: QByteArray();
+	if (bytes.isEmpty() && document) {
+		if (const auto active = document->activeMediaView()) {
+			if (!active->bytes().isEmpty()) {
+				bytes = active->bytes();
+			}
+		}
+	}
+	return {
+		.path = std::move(path),
+		.bytes = std::move(bytes),
+		.performer = song ? song->performer : QString(),
+		.title = song ? song->title : QString(),
+		.allowItunes = !document || !document->isSongWithCover(),
+		.fallback = std::move(fallback),
+	};
+}
+
+[[nodiscard]] QImage BestCoverImage(const CoverRequest &request) {
+	if (const auto embedded = ExtractEmbeddedCover(request.path);
+			!embedded.isNull()) {
 		return embedded;
 	}
-	if (allowItunes && (!performer.isEmpty() || !title.isEmpty())) {
+	if (const auto fromBytes = ExtractEmbeddedCoverFromBytes(request.bytes);
+			!fromBytes.isNull()) {
+		return fromBytes;
+	}
+	if (request.allowItunes
+		&& (!request.performer.isEmpty() || !request.title.isEmpty())) {
 		if (const auto fetched = Luxury::Ui::Itunes::FetchCover(
-				performer,
-				title,
+				request.performer,
+				request.title,
 				kSavedCoverSize); !fetched.isNull()) {
 			return fetched;
 		}
 	}
-	return fallback;
+	return request.fallback;
 }
 
 } // namespace
@@ -533,12 +590,10 @@ void ExpandedPlayerBox::saveCover() {
 		showToast(tr::luxury_PlayerSaveCoverFailed(tr::now));
 		return;
 	}
-	const auto document = _lastSongId.audio();
-	const auto song = document ? document->song() : nullptr;
-	const auto audioPath = document ? document->filepath() : QString();
-	const auto performer = song ? song->performer : QString();
-	const auto title = song ? song->title : QString();
-	const auto allowItunes = !document || !document->isSongWithCover();
+	const auto request = MakeCoverRequest(
+		_lastSongId.audio(),
+		_mediaView.get(),
+		image);
 	auto filter = u"PNG Image (*.png);;"_q
 		+ FileDialog::AllFilesFilter();
 	FileDialog::GetWritePath(
@@ -556,12 +611,7 @@ void ExpandedPlayerBox::saveCover() {
 			const auto controller = _controller;
 			closeBox();
 			crl::async([=] {
-				const auto cover = BestCoverImage(
-					audioPath,
-					performer,
-					title,
-					allowItunes,
-					image);
+				const auto cover = BestCoverImage(request);
 				if (!cover.save(savePath)) {
 					crl::on_main(controller, [=] {
 						controller->showToast(
@@ -577,23 +627,16 @@ void ExpandedPlayerBox::openCover() {
 	if (image.isNull()) {
 		return;
 	}
-	const auto document = _lastSongId.audio();
-	const auto song = document ? document->song() : nullptr;
-	const auto audioPath = document ? document->filepath() : QString();
-	const auto performer = song ? song->performer : QString();
-	const auto title = song ? song->title : QString();
-	const auto allowItunes = !document || !document->isSongWithCover();
+	const auto request = MakeCoverRequest(
+		_lastSongId.audio(),
+		_mediaView.get(),
+		image);
 	const auto folder = _controller->session().local().tempDirectory();
 	// A name per click: quick repeated clicks must not share one file.
 	const auto path = folder + u"cover_%1.png"_q.arg(crl::now());
 	const auto controller = _controller;
 	crl::async([=] {
-		const auto cover = BestCoverImage(
-			audioPath,
-			performer,
-			title,
-			allowItunes,
-			image);
+		const auto cover = BestCoverImage(request);
 		QDir().mkpath(folder);
 		if (cover.save(path)) {
 			File::Launch(path);

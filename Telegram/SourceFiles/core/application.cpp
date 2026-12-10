@@ -125,6 +125,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // LuxuryGram includes
 #include "luxury/luxury_infra.h"
 #include "luxury/luxury_settings.h"
+#include "luxury/features/webapp_proxy/webapp_proxy.h"
 #include "luxury/features/streamer_mode/streamer_mode.h"
 #include "luxury/ui/startup_splash.h"
 #include "luxury/plugins/plugin_hooks.h"
@@ -323,6 +324,7 @@ void Application::closeAdditionalWindows() {
 
 Application::~Application() {
 	LuxurySettings::saveIfScheduled();
+	Luxury::WebAppProxy::Instance().shutdown();
 
 	// Plugins get 'unload' while windows and sessions are still alive.
 	_private->plugins = nullptr;

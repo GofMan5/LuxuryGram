@@ -26,6 +26,7 @@ import tempfile
 
 from library_regressions import CXX, ROOT, function, run, source
 
+HELPERS = 'Telegram/SourceFiles/luxury/utils/telegram_helpers.cpp'
 INNER = 'Telegram/SourceFiles/history/history_inner_widget.cpp'
 LIST = 'Telegram/SourceFiles/history/view/history_view_list_widget.cpp'
 
@@ -39,6 +40,7 @@ PROGRAM = r'''
 #include <map>
 #include <ranges>
 #include <set>
+#include <utility>
 #include <vector>
 #include "gsl/pointers"
 using gsl::not_null;
@@ -46,6 +48,7 @@ namespace ranges { using std::ranges::find; }
 int Limit = 10;
 int LuxuryMaxSelectedItems() { return Limit; }
 using int64 = long long;
+SLOTS_FN
 struct MsgId {
 	long long bare = 0;
 	friend auto operator<=>(const MsgId &, const MsgId &) = default;
@@ -54,11 +57,14 @@ struct FullMsgId {
 	MsgId msg;
 	friend auto operator<=>(const FullMsgId &, const FullMsgId &) = default;
 };
+struct History {};
 struct HistoryItem {
 	long long id = 0;
 	bool selectable = true;
+	History *hist = nullptr;
 	FullMsgId fullId() const { return { { id } }; }
 	bool canBeSelected() const { return selectable; }
+	History *history() const { return hist; }
 };
 using HistoryItemsList = std::vector<not_null<HistoryItem*>>;
 struct Element {
@@ -109,10 +115,21 @@ HistoryItem *groupLeaderOrSelf(HistoryItem *item) {
 	const auto parts = AlbumOf(item->id);
 	return parts ? Message(parts->front()) : item;
 }
+struct Data {
+	Groups g;
+	HistoryItem *message(FullMsgId id) const { return Message(id.msg.bare); }
+	const Groups &groups() const { return g; }
+};
+struct Session { Data d; const Data &data() const { return d; } };
 
 struct HistoryInner {
 	using SelectedItems = std::set<HistoryItem*>;
 	SelectedItems _selected;
+	History *_history = nullptr;
+	History _migratedInstance;
+	History *_migrated = &_migratedInstance;
+	Session s;
+	const Session &session() const { return s; }
 	Element *viewByItem(HistoryItem *item) const {
 		return &Views[item->id - 1];
 	}
@@ -139,24 +156,27 @@ struct HistoryInner {
 		}
 		return items->contains(item);
 	}
-	// selectedState.count, fromItem and toItem as the menu computes them.
-	HistoryItemsList between() {
-		struct { int count; } selectedState{ int(_selected.size()) };
-		auto fromItem = *_selected.begin();
-		auto toItem = *_selected.rbegin();
-		INNER_COLLECT
-		const auto left = LEFT;
-		auto result = collectBetween(fromItem, toItem, left);
+	not_null<HistoryItem*> selectionGroupLeader(
+		not_null<HistoryItem*> item) const;
+	HistoryItemsList collectBetweenItems(
+		not_null<HistoryItem*> from,
+		not_null<HistoryItem*> to,
+		int max) const;
+	HistoryItemsList selectionBetweenItems() const;
+	HistoryItemsList between() const {
+		auto result = selectionBetweenItems();
 		return (result.size() <= 2) ? HistoryItemsList() : result;
 	}
 	// The Select up to this message block, empty when not offered.
 	HistoryItemsList upTo(HistoryItem *item) {
 		struct { int count; } selectedState{ int(_selected.size()) };
-		INNER_COLLECT
 		UP_TO_BLOCK
-		return collectBetween(start, end, left);
+		return collectBetweenItems(start, end, left);
 	}
 };
+INNER_LEADER
+INNER_COLLECT
+INNER_SELECTION
 
 struct Delegate {
 	bool listIsItemGoodForSelection(not_null<HistoryItem*> item) {
@@ -167,12 +187,6 @@ struct SelectedMap : std::map<FullMsgId, bool> {
 	const value_type &front() const { return *begin(); }
 	const value_type &back() const { return *rbegin(); }
 };
-struct Data {
-	Groups g;
-	HistoryItem *message(FullMsgId id) const { return Message(id.msg.bare); }
-	const Groups &groups() const { return g; }
-};
-struct Session { Data d; const Data &data() const { return d; } };
 struct ListWidget {
 	std::vector<not_null<Element*>> _items;
 	SelectedMap _selected;
@@ -284,30 +298,41 @@ int main() {
 	assert(!Inner({ 3, 4, 5, 6, 15, 19 }).empty());
 	Limit = 14;
 	assert(Inner({ 3, 4, 5, 6, 15, 19 }).empty());
+	// Selecting an album at either endpoint normalizes to the displayed leader.
+	Limit = 20;
+	assert(Inner({ 3, 15, 16, 17 })
+		== (Ids_{ 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 }));
+	assert(List({ 3, 15, 16, 17 })
+		== (Ids_{ 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 }));
+	assert(Inner({ 15, 16, 17 }).empty());
+	assert(List({ 15, 16, 17 }).empty());
 	std::puts("select between extend PASS: range grows from its nearest edge up to the limit, inclusive bounds, already selected not counted, partial albums counted, up-to exact limit both ways, INT_MAX without overflow; HistoryInner and ListWidget");
 }
 '''
 
 
 def check(root, inner=None, listing=None):
+    helpers = source(HELPERS).replace('\r\n', '\n')
     inner = inner if inner is not None else source(INNER).replace('\r\n', '\n')
     listing = listing if listing is not None else source(LIST).replace('\r\n', '\n')
-    start = inner.index('\tconst auto collectBetween = [=](')
-    collect = inner[start:inner.index('\n\t};\n', start) + 4]
-    menu = inner[inner.index('// Select messages between two selected.'):]
-    left = re.search(r'const auto left = (LuxuryMaxSelectedItems\(\)\s*- selectedState\.count\s*\+ 2);', menu)
-    assert left, 'Select messages between no longer allows for its two selected ends'
-    assert 'collectBetween(fromItem, toItem, left).size() <= 2' in menu
+    slots_fn = function(helpers, 'int LuxuryRemainingSelectionSlots(')
+    inner_leader = function(inner, 'not_null<HistoryItem*> HistoryInner::selectionGroupLeader(')
+    inner_collect = function(inner, 'HistoryItemsList HistoryInner::collectBetweenItems(')
+    inner_selection = function(inner, 'HistoryItemsList HistoryInner::selectionBetweenItems() const')
+    assert inner.count('addSelectBetweenAction();') == 2
+    assert 'selectionBetweenItems().size() > 2' in function(inner, 'bool HistoryInner::canSelectItemsBetween() const')
     up_menu = inner[inner.index('// Select up to this message.'):]
-    up_start = up_menu.index('const auto toItem = groupLeaderOrSelf(item);')
-    up_end = re.search(r'const auto left = LuxuryMaxSelectedItems\(\)[^;]*;', up_menu)
-    assert up_end and 'collectBetween(start, end, left).empty()' in up_menu[up_end.end():up_end.end() + 120]
+    up_start = up_menu.index('const auto toItem = selectionGroupLeader(item);')
+    up_end = re.search(r'const auto left = LuxuryRemainingSelectionSlots\([^;]*\);', up_menu)
+    assert up_end and 'collectBetweenItems(start, end, left).empty()' in up_menu[up_end.end():up_end.end() + 120]
     up_to = up_menu[up_start:up_end.end()].replace('return;', 'return {};')
     program = (PROGRAM
-        .replace('LEFT', left.group(1))
+        .replace('SLOTS_FN', slots_fn)
         .replace('UP_TO_BLOCK', up_to)
         .replace('LIST_UP_TO', function(listing, 'std::vector<not_null<HistoryItem*>> ListWidget::selectionUpTo('))
-        .replace('INNER_COLLECT', collect)
+        .replace('INNER_LEADER', inner_leader)
+        .replace('INNER_COLLECT', inner_collect)
+        .replace('INNER_SELECTION', inner_selection)
         .replace('LIST_COLLECT', function(listing, 'std::vector<not_null<HistoryItem*>> ListWidget::collectBetween('))
         .replace('LIST_SELECTION', function(listing, 'std::vector<not_null<HistoryItem*>> ListWidget::selectionBetween()')))
     path = root / 'select_between.cpp'

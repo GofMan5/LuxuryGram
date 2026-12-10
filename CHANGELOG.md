@@ -4,6 +4,22 @@ This file tracks changes specific to LuxuryGram. Historical Telegram Desktop and
 
 Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryGram/releases) and tagged `luxury-v<version>`.
 
+## Unreleased
+
+### Added
+
+- Built-in local WebApp proxy and DPI bypass (`Settings -> LuxuryGram -> Other -> WebApp proxy & DPI bypass`, enabled by default): routes Mini Apps, Instant View overlays, payment panels, and location pickers through your configured SOCKS5/HTTP proxy or built-in DPI bypass (DoH resolution, TLS ClientHello splitting, and disabled QUIC) using a persistent localhost port so WebView2 state stays intact.
+- Full FunStat API integration (`Settings -> LuxuryGram -> FunStat`): enable/disable toggle, masked JWT API key configuration with key testing and cache controls, global message search, and a native profile card right below ID/DC on user and group profiles. Profile cards automatically load only free summary and reputation endpoints and stay hidden unless both enabled and configured with a key; paid reports (full stats, name/username history, groups, message history, gifts, stickers, common groups, group info/members) run only on explicit click with credit costs shown.
+- Compact selection toolbar (`Settings -> LuxuryGram -> Chats -> Compact selection toolbar`, enabled by default): displays the selected message count and icon-only quick actions with hover tooltips (forward, forward without sender name, forward without caption, Message Shot, select between, send now, and delete) instead of wide text buttons.
+
+### Fixed
+
+- Fixed endless `-404` temporary-key destruction loops and frozen video/audio downloads over the built-in WebSocket transport (`160002..220002` media sessions): `SessionPrivate::wsKey()` now follows `_currentDcType == DcType::MediaCluster`, `WebSocketSocket` no longer silently downgrades refused `kws<dc>-1.web.telegram.org` media-cluster handshakes to the regular cluster, and idle WS sockets enforce a 10-second `Pong`/read liveness timeout to reconnect promptly when stalled by DPI.
+- Fixed message selection checkmarks overlapping wide incoming group message bubbles and timestamps by reserving `st::msgPhotoSkip` on the right even when no fast-share button is displayed and ensuring Wide-mode checkmark placement never crosses the right bubble edge (#5).
+- Fixed the "Select messages between" context menu action intermittently disappearing during repeated range selections: unified both link and plain-text context menu branches, normalized album endpoints to their displayed group leader, corrected migrated supergroup ordering, and eliminated signed integer overflow when chat selection limits are disabled (#6).
+- Fixed expanded audio player "Save Cover" and click-to-open viewer falling back to thumbnails on streamed or cache-only tracks by also extracting embedded cover artwork from in-memory cached audio bytes when no local file path exists (#3).
+- Added automatic Windows fallback font substitutions (`Segoe UI Historic`, `Sans Serif Collection`, `Segoe UI Symbol`, `Cambria Math`, after `Ebrima` and `Nirmala UI`) for both `Open Sans` and custom primary fonts so rare Unicode scripts such as Bamum Supplement, Linear A, and Tai Tham render cleanly when covered by installed system fonts (#4).
+
 ## 1.0.25
 
 ### Changed

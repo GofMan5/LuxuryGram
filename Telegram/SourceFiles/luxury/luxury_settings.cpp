@@ -93,6 +93,8 @@ constexpr auto kMaxWatchedDialogs = std::size_t(4'096);
 constexpr auto kMaxMarkLength = 64;
 constexpr auto kMaxFontFamilyLength = 256;
 constexpr auto kMaxThemeTitleLength = 512;
+constexpr auto kMaxFunStatKeyLength = 2048;
+constexpr auto kMaxFunStatUrlLength = 256;
 
 QString getSettingsPath() {
 	return cWorkingDir() + u"tdata/luxury_settings.json"_q;
@@ -868,6 +870,12 @@ void LuxurySettings::validate() {
 	validateText(_editedMark, kMaxMarkLength);
 	validateText(_monoFont, kMaxFontFamilyLength);
 	validateText(_messageShotSettings._cloudThemeTitle, kMaxThemeTitleLength);
+	validateText(_funStatApiKey, kMaxFunStatKeyLength);
+	validateText(_funStatBaseUrl, kMaxFunStatUrlLength);
+	if (_funStatBaseUrl.current().trimmed().isEmpty()) {
+		_funStatBaseUrl = defaults._funStatBaseUrl.current();
+		modified = true;
+	}
 
 	const auto embeddedType = _messageShotSettings._embeddedThemeType.current();
 	const auto embeddedTypeValid = (embeddedType >= -1)
@@ -1429,6 +1437,12 @@ void LuxurySettings::setShowMessageShot(bool val) {
 	save();
 }
 
+void LuxurySettings::setCompactSelectionToolbar(bool val) {
+	if (_compactSelectionToolbar.current() == val) return;
+	_compactSelectionToolbar = val;
+	save();
+}
+
 void LuxurySettings::setFilterZalgo(bool val) {
 	if (_filterZalgo.current() == val) return;
 	_filterZalgo = val;
@@ -1477,6 +1491,47 @@ void LuxurySettings::setWebSocketTransport(WebSocketTransport val) {
 	_webSocketTransport = val;
 	save();
 	applyWebSocketTransport();
+}
+
+void LuxurySettings::setWebAppProxyBypass(bool val) {
+	if (_webAppProxyBypass.current() == val) return;
+	_webAppProxyBypass = val;
+	save();
+}
+
+void LuxurySettings::setFunStatEnabled(bool val) {
+	if (_funStatEnabled.current() == val) return;
+	_funStatEnabled = val;
+	save();
+}
+
+void LuxurySettings::setFunStatApiKey(const QString &val) {
+	const auto trimmed = val.trimmed();
+	if (_funStatApiKey.current() == trimmed) return;
+	_funStatApiKey = trimmed;
+	save();
+}
+
+void LuxurySettings::setFunStatBaseUrl(const QString &val) {
+	auto normalized = val.trimmed();
+	while (normalized.endsWith(QChar('/'))) {
+		normalized.chop(1);
+	}
+	if (normalized.isEmpty()) {
+		normalized = u"http://fun-stat-bot.net"_q;
+	}
+	if (_funStatBaseUrl.current() == normalized) return;
+	_funStatBaseUrl = normalized;
+	save();
+}
+
+rpl::producer<bool> LuxurySettings::funStatActiveValue() const {
+	return rpl::combine(
+		_funStatEnabled.value(),
+		_funStatApiKey.value()
+	) | rpl::map([](bool enabled, const QString &key) {
+		return enabled && !key.trimmed().isEmpty();
+	});
 }
 
 void LuxurySettings::applyWebSocketTransport() const {
@@ -1643,6 +1698,7 @@ void to_json(nlohmann::json &j, const LuxurySettings &s) {
 		{"showMessageSeconds", s._showMessageSeconds.current()},
 		{"showLastSeenSeconds", s._showLastSeenSeconds.current()},
 		{"showMessageShot", s._showMessageShot.current()},
+		{"compactSelectionToolbar", s._compactSelectionToolbar.current()},
 		{"filterZalgo", s._filterZalgo.current()},
 		{"stickerConfirmation", s._stickerConfirmation.current()},
 		{"gifConfirmation", s._gifConfirmation.current()},
@@ -1650,6 +1706,10 @@ void to_json(nlohmann::json &j, const LuxurySettings &s) {
 		{"roundConfirmation", s._roundConfirmation.current()},
 		{"translationProvider", s._translationProvider.current()},
 		{"webSocketTransport", s._webSocketTransport.current()},
+		{"webAppProxyBypass", s._webAppProxyBypass.current()},
+		{"funStatEnabled", s._funStatEnabled.current()},
+		{"funStatApiKey", s._funStatApiKey.current()},
+		{"funStatBaseUrl", s._funStatBaseUrl.current()},
 		{"adaptiveCoverColor", s._adaptiveCoverColor.current()},
 		{"improveLinkPreviews", s._improveLinkPreviews.current()},
 		{"crashReporting", s._crashReporting.current()},
@@ -1814,6 +1874,7 @@ void from_json(const nlohmann::json &j, LuxurySettings &s) {
 	s._showMessageSeconds = j.value("showMessageSeconds", defaults._showMessageSeconds.current());
 	s._showLastSeenSeconds = j.value("showLastSeenSeconds", defaults._showLastSeenSeconds.current());
 	s._showMessageShot = j.value("showMessageShot", defaults._showMessageShot.current());
+	s._compactSelectionToolbar = j.value("compactSelectionToolbar", defaults._compactSelectionToolbar.current());
 	s._filterZalgo = j.value("filterZalgo", defaults._filterZalgo.current());
 	s._stickerConfirmation = j.value("stickerConfirmation", defaults._stickerConfirmation.current());
 	s._gifConfirmation = j.value("gifConfirmation", defaults._gifConfirmation.current());
@@ -1821,6 +1882,10 @@ void from_json(const nlohmann::json &j, LuxurySettings &s) {
 	s._roundConfirmation = j.value("roundConfirmation", defaults._roundConfirmation.current());
 	s._translationProvider = j.value("translationProvider", defaults._translationProvider.current());
 	s._webSocketTransport = j.value("webSocketTransport", defaults._webSocketTransport.current());
+	s._webAppProxyBypass = j.value("webAppProxyBypass", defaults._webAppProxyBypass.current());
+	s._funStatEnabled = j.value("funStatEnabled", defaults._funStatEnabled.current());
+	s._funStatApiKey = j.value("funStatApiKey", defaults._funStatApiKey.current());
+	s._funStatBaseUrl = j.value("funStatBaseUrl", defaults._funStatBaseUrl.current());
 	s._adaptiveCoverColor = j.value("adaptiveCoverColor", defaults._adaptiveCoverColor.current());
 	s._improveLinkPreviews = j.value("improveLinkPreviews", defaults._improveLinkPreviews.current());
 	s._crashReporting = j.value("crashReporting", defaults._crashReporting.current());
@@ -1897,6 +1962,83 @@ const std::pair<const char *, const char *> kRussianSettingsStrings[] = {
 	{ "luxury_WebSocketStatusDirect", "Состояние: прямое подключение ({transport})." },
 	{ "luxury_WebSocketStatusActive", "Состояние: подключено через WebSocket." },
 	{ "luxury_WebSocketLog", "Журнал WebSocket" },
+	{ "luxury_WebAppProxyBypass", "Прокси и обход DPI для WebApp" },
+	{ "luxury_WebAppProxyBypassDescription", "Направляет мини-приложения, встроенные страницы и оплату через настроенный SOCKS5/HTTP прокси или встроенный обход DPI (DoH + фрагментация TLS ClientHello, без QUIC)." },
+	{ "luxury_FunStatTitle", "FunStat" },
+	{ "luxury_FunStatEnable", "Показывать FunStat в профилях" },
+	{ "luxury_FunStatApiKey", "Ключ API" },
+	{ "luxury_FunStatApiKeyPlaceholder", "Вставьте JWT-токен FunStat" },
+	{ "luxury_FunStatKeyNotSet", "Не указан" },
+	{ "luxury_FunStatPasteKey", "Вставить" },
+	{ "luxury_FunStatTestKey", "Проверить ключ API" },
+	{ "luxury_FunStatTestOk", "Ключ FunStat работает" },
+	{ "luxury_FunStatGlobalSearch", "Глобальный поиск сообщений" },
+	{ "luxury_FunStatGlobalSearchPlaceholder", "Поисковая фраза (0.1 кр. за страницу)" },
+	{ "luxury_FunStatGlobalSearchButton", "Найти (0.1 кр.)" },
+	{ "luxury_FunStatServerUrl", "Адрес сервера API" },
+	{ "luxury_FunStatClearCache", "Очистить кэш" },
+	{ "luxury_FunStatDescription", "Когда опция включена и указан ключ API, в профилях пользователей и групп прямо под ID/DC появляется компактный блок FunStat. Автоматически загружаются только бесплатные сводка и репутация; платные запросы выполняются строго по нажатию." },
+	{ "luxury_FunStatLoading", "Загрузка сводки…" },
+	{ "luxury_FunStatProfileDetails", "Подробнее ›" },
+	{ "luxury_FunStatProfileLine1", "Сообщ.: {messages} • Группы: {groups} (адм.: {admins})" },
+	{ "luxury_FunStatProfileLine2", "Активность: {first} – {last} • Имён: {names} • @: {usernames}" },
+	{ "luxury_FunStatNoSummary", "Нет сводки — нажмите, чтобы открыть FunStat" },
+	{ "luxury_FunStatErrorAuth", "Неверный или истёкший ключ API FunStat" },
+	{ "luxury_FunStatErrorGeneric", "Не удалось загрузить данные FunStat" },
+	{ "luxury_FunStatTapForSettings", "Нажмите, чтобы открыть настройки FunStat" },
+	{ "luxury_FunStatGroupOpen", "Открыть отчёт ›" },
+	{ "luxury_FunStatGroupSubtitle", "Нажмите для сведений о группе (0.01 кр.) или списка участников (15 кр.)" },
+	{ "luxury_FunStatBalanceUnknown", "Баланс: появится после первого ответа с метаданными" },
+	{ "luxury_FunStatBalanceValue", "Баланс: {amount} кр." },
+	{ "luxury_FunStatOpenSettings", "Открыть настройки FunStat" },
+	{ "luxury_FunStatMessagesLabel", "Сообщений" },
+	{ "luxury_FunStatGroupsLabel", "Групп" },
+	{ "luxury_FunStatAdminIn", "адм. в" },
+	{ "luxury_FunStatActivityLabel", "Активность" },
+	{ "luxury_FunStatHistoryCountsLabel", "Имён / Юзернеймов" },
+	{ "luxury_FunStatReputationLabel", "Репутация" },
+	{ "luxury_FunStatLangLabel", "Язык" },
+	{ "luxury_FunStatUniqueLabel", "Уникальность" },
+	{ "luxury_FunStatRepliesLabel", "Ответы" },
+	{ "luxury_FunStatMediaLabel", "Медиа" },
+	{ "luxury_FunStatLinksLabel", "Ссылки" },
+	{ "luxury_FunStatVoiceCirclesLabel", "Голосовые / Кружки" },
+	{ "luxury_FunStatStarsGiftsLabel", "Звёзды / Подарки" },
+	{ "luxury_FunStatFavoriteChatLabel", "Любимый чат" },
+	{ "luxury_FunStatBirthdayLabel", "День рождения" },
+	{ "luxury_FunStatAboutLabel", "О себе" },
+	{ "luxury_FunStatMediaUsageLabel", "Типы медиа" },
+	{ "luxury_FunStatLoadFullStats", "Загрузить полную статистику (1 кр.)" },
+	{ "luxury_FunStatLoadNames", "Загрузить историю имён (3 кр.)" },
+	{ "luxury_FunStatLoadUsernames", "Загрузить историю юзернеймов (3 кр.)" },
+	{ "luxury_FunStatCheckUsernameUsage", "Проверить {username} (0.1 кр.)" },
+	{ "luxury_FunStatActualUsersLabel", "Текущие пользователи" },
+	{ "luxury_FunStatPastUsersLabel", "Прошлые пользователи" },
+	{ "luxury_FunStatActualChatsLabel", "Текущие чаты" },
+	{ "luxury_FunStatMentionsLabel", "Упоминания" },
+	{ "luxury_FunStatLoadGroups", "Загрузить список групп (5 кр.)" },
+	{ "luxury_FunStatMessagesFilterPlaceholder", "Фильтр текста (необязательно, до 10 кр.)" },
+	{ "luxury_FunStatLoadMessages", "Загрузить сообщения (до 10 кр.)" },
+	{ "luxury_FunStatPrevPage", "Предыдущая страница" },
+	{ "luxury_FunStatNextPage", "Следующая страница" },
+	{ "luxury_FunStatLoadGifts", "Загрузить связи подарков (5 кр.)" },
+	{ "luxury_FunStatLoadStickers", "Загрузить стикерпаки (1 кр.)" },
+	{ "luxury_FunStatLoadCommonGroups", "Загрузить общие группы (5 кр.)" },
+	{ "luxury_FunStatEmpty", "Ничего не найдено." },
+	{ "luxury_FunStatTabOverview", "Обзор" },
+	{ "luxury_FunStatTabNames", "Имена (3 кр.)" },
+	{ "luxury_FunStatTabUsernames", "Юзернеймы (3 кр.)" },
+	{ "luxury_FunStatTabGroups", "Группы (5 кр.)" },
+	{ "luxury_FunStatTabMessages", "Сообщения (≤10 кр.)" },
+	{ "luxury_FunStatTabGifts", "Подарки (5 кр.)" },
+	{ "luxury_FunStatTabStickers", "Стикеры (1 кр.)" },
+	{ "luxury_FunStatTabCommonGroups", "Общие группы (5 кр.)" },
+	{ "luxury_FunStatLoadGroupInfo", "Инфо о группе (0.01 кр.)" },
+	{ "luxury_FunStatLoadGroupMembers", "Участники группы (15 кр.)" },
+	{ "luxury_FunStatGroupTitleLabel", "Название" },
+	{ "luxury_FunStatUsernameLabel", "Юзернейм" },
+	{ "luxury_FunStatLinkLabel", "Ссылка" },
+	{ "luxury_FunStatMembersCountLabel", "Участники" },
 	{ "luxury_DeletedMarkText", "Пометка удалённых" },
 	{ "luxury_DisableAds", "Отключить рекламу" },
 	{ "luxury_DisableChatSelectionLimit", "Без лимита выделения" },
@@ -2039,6 +2181,15 @@ const std::pair<const char *, const char *> kRussianSettingsStrings[] = {
 	{ "luxury_SettingsShowMessageSeconds", "Показывать секунды сообщений" },
 	{ "luxury_SettingsShowMessageShot", "Снимок сообщений" },
 	{ "luxury_SettingsShowMessageShotDescription", "Позволяет делать снимок выбранных сообщений." },
+	{ "luxury_CompactSelectionToolbar", "Компактная панель выделения" },
+	{ "luxury_CompactSelectionToolbarDescription", "Показывать значки с подсказками вместо текстовых кнопок на верхней панели при выделении сообщений." },
+	{ "luxury_CompactSelectionCount#one", "{count} сообщение" },
+	{ "luxury_CompactSelectionCount#few", "{count} сообщения" },
+	{ "luxury_CompactSelectionCount#many", "{count} сообщений" },
+	{ "luxury_CompactSelectionCount#other", "{count} сообщения" },
+	{ "luxury_CompactSelectionHideAuthor", "Переслать без имени отправителя" },
+	{ "luxury_CompactSelectionHideCaption", "Переслать без подписи" },
+	{ "luxury_CompactSelectionShot", "Снимок сообщений" },
 	{ "luxury_SettingsMiniAppsHeader", "Мини-приложения" },
 	{ "luxury_SettingsSpoofWebviewAsAndroid", "Притворяться Android" },
 	{ "luxury_SettingsUnlimitedRecentStickers", "Недавние стикеры без лимита" },

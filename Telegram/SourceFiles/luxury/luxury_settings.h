@@ -365,6 +365,7 @@ public:
 	[[nodiscard]] bool showMessageSeconds() const { return _showMessageSeconds.current(); }
 	[[nodiscard]] bool showLastSeenSeconds() const { return _showLastSeenSeconds.current(); }
 	[[nodiscard]] bool showMessageShot() const { return _showMessageShot.current(); }
+	[[nodiscard]] bool compactSelectionToolbar() const { return _compactSelectionToolbar.current(); }
 	[[nodiscard]] bool filterZalgo() const { return _filterZalgo.current(); }
 	[[nodiscard]] bool stickerConfirmation() const { return _stickerConfirmation.current(); }
 	[[nodiscard]] bool gifConfirmation() const { return _gifConfirmation.current(); }
@@ -372,6 +373,13 @@ public:
 	[[nodiscard]] bool roundConfirmation() const { return _roundConfirmation.current(); }
 	[[nodiscard]] TranslationProvider translationProvider() const { return _translationProvider.current(); }
 	[[nodiscard]] WebSocketTransport webSocketTransport() const { return _webSocketTransport.current(); }
+	[[nodiscard]] bool webAppProxyBypass() const { return _webAppProxyBypass.current(); }
+	[[nodiscard]] bool funStatEnabled() const { return _funStatEnabled.current(); }
+	[[nodiscard]] const QString &funStatApiKey() const { return _funStatApiKey.current(); }
+	[[nodiscard]] const QString &funStatBaseUrl() const { return _funStatBaseUrl.current(); }
+	[[nodiscard]] bool isFunStatActive() const {
+		return _funStatEnabled.current() && !_funStatApiKey.current().trimmed().isEmpty();
+	}
 	[[nodiscard]] bool adaptiveCoverColor() const { return _adaptiveCoverColor.current(); }
 	[[nodiscard]] bool improveLinkPreviews() const { return _improveLinkPreviews.current(); }
 	[[nodiscard]] bool crashReporting() const { return _crashReporting.current(); }
@@ -465,6 +473,7 @@ public:
 	void setShowMessageSeconds(bool val);
 	void setShowLastSeenSeconds(bool val);
 	void setShowMessageShot(bool val);
+	void setCompactSelectionToolbar(bool val);
 	void setFilterZalgo(bool val);
 	void setStickerConfirmation(bool val);
 	void setGifConfirmation(bool val);
@@ -472,6 +481,10 @@ public:
 	void setRoundConfirmation(bool val);
 	void setTranslationProvider(TranslationProvider val);
 	void setWebSocketTransport(WebSocketTransport val);
+	void setWebAppProxyBypass(bool val);
+	void setFunStatEnabled(bool val);
+	void setFunStatApiKey(const QString &val);
+	void setFunStatBaseUrl(const QString &val);
 	void setAdaptiveCoverColor(bool val);
 	void setImproveLinkPreviews(bool val);
 	void setCrashReporting(bool val);
@@ -652,6 +665,8 @@ public:
 	[[nodiscard]] rpl::producer<bool> showLastSeenSecondsChanges() const { return _showLastSeenSeconds.changes(); }
 	[[nodiscard]] rpl::producer<bool> showMessageShotValue() const { return _showMessageShot.value(); }
 	[[nodiscard]] rpl::producer<bool> showMessageShotChanges() const { return _showMessageShot.changes(); }
+	[[nodiscard]] rpl::producer<bool> compactSelectionToolbarValue() const { return _compactSelectionToolbar.value(); }
+	[[nodiscard]] rpl::producer<bool> compactSelectionToolbarChanges() const { return _compactSelectionToolbar.changes(); }
 	[[nodiscard]] rpl::producer<bool> filterZalgoValue() const { return _filterZalgo.value(); }
 	[[nodiscard]] rpl::producer<bool> filterZalgoChanges() const { return _filterZalgo.changes(); }
 	[[nodiscard]] rpl::producer<bool> stickerConfirmationValue() const { return _stickerConfirmation.value(); }
@@ -666,6 +681,14 @@ public:
 	[[nodiscard]] rpl::producer<TranslationProvider> translationProviderChanges() const { return _translationProvider.changes(); }
 	[[nodiscard]] rpl::producer<WebSocketTransport> webSocketTransportValue() const { return _webSocketTransport.value(); }
 	[[nodiscard]] rpl::producer<WebSocketTransport> webSocketTransportChanges() const { return _webSocketTransport.changes(); }
+	[[nodiscard]] rpl::producer<bool> webAppProxyBypassValue() const { return _webAppProxyBypass.value(); }
+	[[nodiscard]] rpl::producer<bool> webAppProxyBypassChanges() const { return _webAppProxyBypass.changes(); }
+	[[nodiscard]] rpl::producer<bool> funStatEnabledValue() const { return _funStatEnabled.value(); }
+	[[nodiscard]] rpl::producer<bool> funStatEnabledChanges() const { return _funStatEnabled.changes(); }
+	[[nodiscard]] rpl::producer<QString> funStatApiKeyValue() const { return _funStatApiKey.value(); }
+	[[nodiscard]] rpl::producer<QString> funStatApiKeyChanges() const { return _funStatApiKey.changes(); }
+	[[nodiscard]] rpl::producer<QString> funStatBaseUrlValue() const { return _funStatBaseUrl.value(); }
+	[[nodiscard]] rpl::producer<bool> funStatActiveValue() const;
 	[[nodiscard]] rpl::producer<bool> adaptiveCoverColorValue() const { return _adaptiveCoverColor.value(); }
 	[[nodiscard]] rpl::producer<bool> adaptiveCoverColorChanges() const { return _adaptiveCoverColor.changes(); }
 	[[nodiscard]] rpl::producer<bool> improveLinkPreviewsValue() const { return _improveLinkPreviews.value(); }
@@ -777,6 +800,7 @@ private:
 	rpl::variable<bool> _showMessageSeconds = false;
 	rpl::variable<bool> _showLastSeenSeconds = false;
 	rpl::variable<bool> _showMessageShot = true;
+	rpl::variable<bool> _compactSelectionToolbar = true;
 	rpl::variable<bool> _filterZalgo = false;
 	rpl::variable<bool> _stickerConfirmation = false;
 	rpl::variable<bool> _gifConfirmation = false;
@@ -784,6 +808,10 @@ private:
 	rpl::variable<bool> _roundConfirmation = false;
 	rpl::variable<TranslationProvider> _translationProvider = TranslationProvider::Telegram;
 	rpl::variable<WebSocketTransport> _webSocketTransport = WebSocketTransport::Auto;
+	rpl::variable<bool> _webAppProxyBypass = true;
+	rpl::variable<bool> _funStatEnabled = false;
+	rpl::variable<QString> _funStatApiKey;
+	rpl::variable<QString> _funStatBaseUrl = QString::fromLatin1("http://fun-stat-bot.net");
 	rpl::variable<bool> _adaptiveCoverColor = true;
 	rpl::variable<bool> _improveLinkPreviews = false;
 	rpl::variable<bool> _crashReporting = true;

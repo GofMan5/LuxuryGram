@@ -136,7 +136,7 @@ void WsLogBox(not_null<Ui::GenericBox*> box) {
 	});
 }
 
-void BuildNetwork(SectionBuilder &builder) {
+void BuildNetwork(SectionBuilder &builder, LuxurySectionBuilder &luxury) {
 	const auto controller = builder.controller();
 	const auto options = std::vector{
 		WebSocketTransport::Off,
@@ -206,6 +206,15 @@ void BuildNetwork(SectionBuilder &builder) {
 			}
 		},
 	});
+	luxury.addSettingToggle({
+		.id = u"luxury/webAppProxyBypass"_q,
+		.title = tr::luxury_WebAppProxyBypass(),
+		.getter = &LuxurySettings::webAppProxyBypass,
+		.setter = &LuxurySettings::setWebAppProxyBypass,
+		.icon = { &st::menuIconIpAddress },
+		.keywords = { u"webapp"_q, u"miniapp"_q, u"proxy"_q, u"bypass"_q, u"dpi"_q },
+	});
+	builder.addDividerText(tr::luxury_WebAppProxyBypassDescription());
 	builder.addSkip();
 }
 
@@ -255,7 +264,7 @@ const auto kMeta = BuildHelper({
 	auto luxury = LuxurySectionBuilder(builder);
 
 	BuildCrashReporting(builder, luxury);
-	BuildNetwork(builder);
+	BuildNetwork(builder, luxury);
 	BuildOtherThings(builder);
 });
 

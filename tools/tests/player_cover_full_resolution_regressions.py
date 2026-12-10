@@ -43,22 +43,38 @@ int main() {
     saved = function(box, 'void ExpandedPlayerBox::saveCover()')
     opened = function(box, 'void ExpandedPlayerBox::openCover()')
     for name, body in (('saveCover', saved), ('openCover', opened)):
+        assert 'MakeCoverRequest(' in body, f'{name} does not resolve cover bytes/path'
         assert 'BestCoverImage(' in body, f'{name} does not resolve the best cover'
         assert body.index('BestCoverImage(') < body.index('.save('), (
             f'{name} writes the shown image instead of the resolved one')
 
+    attached = function(box, 'QImage ExtractAttachedPicture(')
+    assert 'AV_DISPOSITION_ATTACHED_PIC' in attached
+    assert 'stream->attached_pic' in attached
+    assert 'QImage::fromData' in attached
+
     extract = function(box, 'QImage ExtractEmbeddedCover(')
     assert 'ReadFileWrap' in extract
-    assert 'AV_DISPOSITION_ATTACHED_PIC' in extract
-    assert 'stream->attached_pic' in extract
+    assert 'ExtractAttachedPicture(' in extract
     assert 'kCoverSourceLimit' in extract
-    assert 'QImage::fromData' in extract
+
+    extract_bytes = function(box, 'QImage ExtractEmbeddedCoverFromBytes(')
+    assert 'ReadBytesWrap' in extract_bytes
+    assert 'ExtractAttachedPicture(' in extract_bytes
+    assert 'kCoverSourceLimit' in extract_bytes
+
+    make_req = function(box, 'CoverRequest MakeCoverRequest(')
+    assert 'bytes()' in make_req
+    assert 'filepath(' in make_req
 
     best = function(box, 'QImage BestCoverImage(')
     assert 'ExtractEmbeddedCover(' in best
+    assert 'ExtractEmbeddedCoverFromBytes(' in best
     assert 'FetchCover(' in best
     assert best.index('ExtractEmbeddedCover(') < best.index('FetchCover('), (
         'iTunes is queried before the file itself')
+    assert best.index('ExtractEmbeddedCoverFromBytes(') < best.index('FetchCover('), (
+        'iTunes is queried before cached audio bytes')
     assert 'allowItunes' in best
 
     # 3000x3000 is requested, so the pixel cap must admit it, and an entry

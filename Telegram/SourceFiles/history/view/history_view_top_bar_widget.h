@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "base/weak_qptr.h"
 #include "data/data_report.h"
+#include "data/data_types.h"
 #include "dialogs/dialogs_key.h"
 #include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
@@ -28,6 +29,7 @@ namespace Ui {
 class AbstractButton;
 class RoundButton;
 class IconButton;
+class FlatLabel;
 class PopupMenu;
 class UnreadBadge;
 class InputField;
@@ -59,7 +61,14 @@ public:
 		int canDeleteCount = 0;
 		int canForwardCount = 0;
 		int canSendNowCount = 0;
+		bool canForwardHideAuthor = false;
+		bool canForwardHideCaption = false;
+		bool canSelectBetween = false;
 	};
+	static void FillForwardOptionsState(
+		not_null<Main::Session*> session,
+		const HistoryItemsList &items,
+		SelectedState &state);
 	using ActiveChat = Dialogs::EntryState;
 	using Section = ActiveChat::Section;
 
@@ -106,6 +115,15 @@ public:
 
 	[[nodiscard]] rpl::producer<> forwardSelectionRequest() const {
 		return _forwardSelection.events();
+	}
+	[[nodiscard]] rpl::producer<> forwardHideAuthorSelectionRequest() const {
+		return _forwardHideAuthorSelection.events();
+	}
+	[[nodiscard]] rpl::producer<> forwardHideCaptionSelectionRequest() const {
+		return _forwardHideCaptionSelection.events();
+	}
+	[[nodiscard]] rpl::producer<> selectBetweenSelectionRequest() const {
+		return _selectBetweenSelection.events();
 	}
 	[[nodiscard]] rpl::producer<> sendNowSelectionRequest() const {
 		return _sendNowSelection.events();
@@ -230,6 +248,9 @@ private:
 	bool _canDelete = false;
 	bool _canForward = false;
 	bool _canSendNow = false;
+	bool _canForwardHideAuthor = false;
+	bool _canForwardHideCaption = false;
+	bool _canSelectBetween = false;
 	bool _searchMode = false;
 
 	Ui::Animations::Simple _selectedShown;
@@ -237,6 +258,15 @@ private:
 
 	object_ptr<Ui::RoundButton> _clear;
 	object_ptr<Ui::RoundButton> _forward, _sendNow, _delete, _messageShot;
+	object_ptr<Ui::IconButton> _compactClear;
+	object_ptr<Ui::FlatLabel> _compactCount;
+	object_ptr<Ui::IconButton> _compactForward;
+	object_ptr<Ui::IconButton> _compactForwardNoAuthor;
+	object_ptr<Ui::IconButton> _compactForwardNoCaption;
+	object_ptr<Ui::IconButton> _compactMessageShot;
+	object_ptr<Ui::IconButton> _compactSelectBetween;
+	object_ptr<Ui::IconButton> _compactSendNow;
+	object_ptr<Ui::IconButton> _compactDelete;
 	object_ptr<Ui::InputField> _searchField = { nullptr };
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _chooseFromUser
 		= { nullptr };
@@ -286,6 +316,9 @@ private:
 	base::Timer _onlineUpdater;
 
 	rpl::event_stream<> _forwardSelection;
+	rpl::event_stream<> _forwardHideAuthorSelection;
+	rpl::event_stream<> _forwardHideCaptionSelection;
+	rpl::event_stream<> _selectBetweenSelection;
 	rpl::event_stream<> _sendNowSelection;
 	rpl::event_stream<> _deleteSelection;
 	rpl::event_stream<> _messageShotSelection;

@@ -33,6 +33,7 @@ inline constexpr int64_t kWsTcpStallBase = 2 * 60 * 1000;
 inline constexpr int64_t kWsTcpStallMax = 30 * 60 * 1000;
 inline constexpr int64_t kWsHandshakeTimeout = 6000;
 inline constexpr int64_t kWsPingInterval = 30000;
+inline constexpr int64_t kWsPongTimeout = 10000;
 inline constexpr size_t kWsMaxHead = 8192;
 inline constexpr uint64_t kWsMaxFrame = 16 * 1024 * 1024;
 inline constexpr size_t kWsLogLines = 200;
@@ -146,6 +147,11 @@ private:
 
 // Idle sessions get a ping before the server drops them.
 [[nodiscard]] bool WsPingDue(int64_t lastWriteMs, int64_t nowMs);
+[[nodiscard]] bool WsIdlePingDue(
+	int64_t lastReadMs,
+	int64_t lastWriteMs,
+	int64_t nowMs);
+[[nodiscard]] bool WsPongTimedOut(int64_t awaitingPongSinceMs, int64_t nowMs);
 
 // Only a failure before the first payload byte marks the route bad.
 [[nodiscard]] bool WsCountsAsRouteFailure(bool received);

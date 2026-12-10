@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/qt_signal_producer.h"
 #include "core/file_utilities.h"
 #include "lang/lang_keys.h"
+#include "luxury/features/webapp_proxy/webapp_proxy.h"
 #include "styles/palette.h"
 #include "ui/chat/attach/attach_bot_webview.h"
 #include "ui/widgets/buttons.h"
@@ -290,12 +291,15 @@ void Controller::createWebview(const Webview::StorageId &storageId) {
 		LuxuryFeatures::StreamerMode::hideWidgetWindow(window);
 	}
 
+	const auto proxyServer = Luxury::WebAppProxy::Instance().proxyServerUrl();
 	_webview = std::make_unique<Webview::Window>(
 		_container,
 		Webview::WindowConfig{
 			.opaqueBg = st::windowBg->c,
 			.storageId = storageId,
 			.safe = true,
+			.proxyServer = proxyServer,
+			.disableQuic = !proxyServer.isEmpty(),
 		});
 	const auto raw = _webview.get();
 

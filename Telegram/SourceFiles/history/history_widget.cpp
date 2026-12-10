@@ -1297,6 +1297,20 @@ HistoryWidget::HistoryWidget(
 	) | rpl::on_next([=] {
 		forwardSelected();
 	}, _topBar->lifetime());
+	_topBar->forwardHideAuthorSelectionRequest(
+	) | rpl::on_next([=] {
+		forwardSelected(Data::ForwardOptions::NoSenderNames);
+	}, _topBar->lifetime());
+	_topBar->forwardHideCaptionSelectionRequest(
+	) | rpl::on_next([=] {
+		forwardSelected(Data::ForwardOptions::NoNamesAndCaptions);
+	}, _topBar->lifetime());
+	_topBar->selectBetweenSelectionRequest(
+	) | rpl::on_next([=] {
+		if (_list) {
+			_list->selectItemsBetween();
+		}
+	}, _topBar->lifetime());
 	_topBar->deleteSelectionRequest(
 	) | rpl::on_next([=] {
 		confirmDeleteSelected();
@@ -11543,14 +11557,17 @@ bool HistoryWidget::updateCanSendMessage() {
 	return true;
 }
 
-void HistoryWidget::forwardSelected() {
+void HistoryWidget::forwardSelected(Data::ForwardOptions options) {
 	if (!_list) {
 		return;
 	}
 	const auto weak = base::make_weak(this);
 	Window::ShowForwardMessagesBox(
 		controller(),
-		_list->getSelectedForwardItems(),
+		Data::ForwardDraft{
+			.ids = _list->getSelectedForwardItems(),
+			.options = options,
+		},
 		[=] {
 			if (const auto strong = weak.get()) {
 				strong->clearSelected();

@@ -189,6 +189,9 @@ public:
 	[[nodiscard]] bool canCopySelected() const;
 	[[nodiscard]] bool canDeleteSelected() const;
 
+	[[nodiscard]] bool canSelectItemsBetween() const;
+	void selectItemsBetween();
+
 	[[nodiscard]] auto getSelectionState() const
 		-> HistoryView::TopBarWidget::SelectedState;
 	void clearSelected(bool onlyTextSelection = false);
@@ -477,7 +480,7 @@ private:
 	void adjustCurrent(int32 y) const;
 	void adjustCurrent(int32 y, History *history) const;
 	Element *prevItem(Element *item);
-	Element *nextItem(Element *item);
+	Element *nextItem(Element *item) const;
 	[[nodiscard]] bool hasSelectedText() const;
 	void clearTextSelection();
 	void setTextSelection(
@@ -544,6 +547,13 @@ private:
 		not_null<SelectedItems*> toItems,
 		not_null<HistoryItem*> item,
 		SelectAction action) const;
+	[[nodiscard]] not_null<HistoryItem*> selectionGroupLeader(
+		not_null<HistoryItem*> item) const;
+	[[nodiscard]] HistoryItemsList collectBetweenItems(
+		not_null<HistoryItem*> from,
+		not_null<HistoryItem*> to,
+		int max) const;
+	[[nodiscard]] HistoryItemsList selectionBetweenItems() const;
 	void changeAccessibilitySelection(int index, SelectAction action);
 	void extendAccessibilitySelection(int oldIndex, int newIndex);
 	void forwardItem(FullMsgId itemId);

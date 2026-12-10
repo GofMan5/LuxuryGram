@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_location.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
+#include "luxury/features/webapp_proxy/webapp_proxy.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
@@ -412,6 +413,7 @@ void LocationPicker::setupWebview() {
 	delete base::take(_mapPlaceholder);
 
 	const auto window = _window.get();
+	const auto proxyServer = Luxury::WebAppProxy::Instance().proxyServerUrl();
 	_webview = std::make_unique<Webview::Window>(
 		_container,
 		Webview::WindowConfig{
@@ -419,6 +421,8 @@ void LocationPicker::setupWebview() {
 			.storageId = _webviewStorageId,
 			.dataRequestRedirectHost = u"api.mapbox.com"_q,
 			.safe = true,
+			.proxyServer = proxyServer,
+			.disableQuic = !proxyServer.isEmpty(),
 		});
 	const auto raw = _webview.get();
 	if (!raw->widget()) {

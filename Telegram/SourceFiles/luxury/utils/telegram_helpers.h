@@ -89,6 +89,10 @@ void processMessagesDelete(const std::vector<not_null<HistoryItem*>> &items);
 
 // Chat history selection cap: MaxSelectedItems unless the user lifted it.
 int LuxuryMaxSelectedItems();
+[[nodiscard]] int LuxuryRemainingSelectionSlots(
+	int maxAllowed,
+	int selectedCount,
+	int endpointOverlap);
 
 void searchUserById(ID userId, Main::Session *session, const UsernameResolverCallback &callback);
 void searchChatById(ID chatId, Main::Session *session, const UsernameResolverCallback &callback);

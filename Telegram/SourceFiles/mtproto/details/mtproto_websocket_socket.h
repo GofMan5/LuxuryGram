@@ -50,6 +50,7 @@ private:
 	void socketDisconnected();
 	void sendFrame(WsOpcode opcode, std::span<const uint8_t> payload);
 	void sendPingIfIdle();
+	void checkPongTimeout();
 	void handleError(int errorCode, const QString &reason);
 	void noteFailure(bool refused);
 	void log(const QString &text) const;
@@ -60,14 +61,16 @@ private:
 	base::Timer _startTimer;
 	base::Timer _handshakeTimer;
 	base::Timer _pingTimer;
+	base::Timer _pongTimer;
 	WsFrameDecoder _decoder;
 	QByteArray _head;
 	QByteArray _expectedAccept;
 	crl::time _startedAt = 0;
 	crl::time _lastWriteAt = 0;
+	crl::time _lastReadAt = 0;
+	crl::time _awaitingPongSince = 0;
 	int _generation = 0;
 	bool _upgraded = false;
-	bool _retried = false;
 	bool _failed = false;
 	bool _closed = false;
 	WsFailure _failure = WsFailure::None;

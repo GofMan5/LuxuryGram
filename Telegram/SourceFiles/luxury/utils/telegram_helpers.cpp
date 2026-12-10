@@ -586,6 +586,21 @@ int LuxuryMaxSelectedItems() {
 		: MaxSelectedItems;
 }
 
+int LuxuryRemainingSelectionSlots(
+		int maxAllowed,
+		int selectedCount,
+		int endpointOverlap) {
+	const auto room = int64(maxAllowed)
+		- int64(selectedCount)
+		+ int64(endpointOverlap);
+	if (room <= 0) {
+		return 0;
+	}
+	return (room >= std::numeric_limits<int>::max())
+		? std::numeric_limits<int>::max()
+		: int(room);
+}
+
 int getScheduleTime(int64 sumSize) {
 	auto time = 12;
 	time += (int) std::ceil(std::max(6.0, std::ceil(sumSize / 1024.0 / 1024.0 * 0.7))) + 1;

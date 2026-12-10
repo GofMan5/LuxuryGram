@@ -360,6 +360,19 @@ bool WsPingDue(int64_t lastWriteMs, int64_t nowMs) {
 	return nowMs - lastWriteMs >= kWsPingInterval;
 }
 
+bool WsIdlePingDue(
+		int64_t lastReadMs,
+		int64_t lastWriteMs,
+		int64_t nowMs) {
+	return (nowMs - lastReadMs >= kWsPingInterval)
+		|| (nowMs - lastWriteMs >= kWsPingInterval);
+}
+
+bool WsPongTimedOut(int64_t awaitingPongSinceMs, int64_t nowMs) {
+	return (awaitingPongSinceMs > 0)
+		&& (nowMs - awaitingPongSinceMs >= kWsPongTimeout);
+}
+
 bool WsCountsAsRouteFailure(bool received) {
 	return !received;
 }

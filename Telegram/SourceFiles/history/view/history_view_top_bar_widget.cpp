@@ -34,7 +34,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "dialogs/dialogs_main_list.h"
 #include "history/view/history_view_send_action.h"
+#include "history/view/controls/history_view_forward_panel.h"
 #include "history/history.h"
+#include "history/history_item_helpers.h"
 #include "info/profile/info_profile_values.h"
 #include "info/info_controller.h"
 #include "info/info_memento.h"
@@ -56,8 +58,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
+#include "ui/widgets/tooltip.h"
 #include "ui/wrap/fade_wrap.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
@@ -74,6 +78,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_window.h"
 
 #include <QtGui/QWindow>
+
+#include <array>
 
 // LuxuryGram includes
 #include "luxury/luxury_settings.h"
@@ -111,6 +117,57 @@ QString TopBarNameText(
 	return peer->topBarNameText();
 }
 
+class TooltipIconButton final
+	: public Ui::IconButton
+	, public Ui::AbstractTooltipShower {
+public:
+	TooltipIconButton(
+		QWidget *parent,
+		const style::IconButton &st,
+		Fn<QString()> tooltipText)
+	: Ui::IconButton(parent, st)
+	, _tooltipText(std::move(tooltipText)) {
+		if (const auto text = _tooltipText ? _tooltipText() : QString();
+				!text.isEmpty()) {
+			setAccessibleName(text);
+		}
+	}
+
+	QString tooltipText() const override {
+		return isVisible() && _tooltipText ? _tooltipText() : QString();
+	}
+	QPoint tooltipPos() const override {
+		return mapToGlobal(QPoint(width() / 2, height()));
+	}
+	bool tooltipWindowActive() const override {
+		return Ui::AppInFocus() && Ui::InFocusChain(window());
+	}
+
+protected:
+	void onStateChanged(State was, StateChangeSource source) override {
+		Ui::IconButton::onStateChanged(was, source);
+		if (isOver() && !(was & StateFlag::Over)) {
+			Ui::Tooltip::Show(st::luxuryTooltipDelay, this);
+		} else if (!isOver() && (was & StateFlag::Over)) {
+			Ui::Tooltip::Hide();
+		}
+	}
+	void hideEvent(QHideEvent *e) override {
+		Ui::Tooltip::Hide();
+		Ui::IconButton::hideEvent(e);
+	}
+
+private:
+	Fn<QString()> _tooltipText;
+};
+
+[[nodiscard]] object_ptr<Ui::IconButton> MakeCompactSelectButton(
+		QWidget *parent,
+		const style::IconButton &st,
+		Fn<QString()> tooltipText) {
+	return object_ptr<TooltipIconButton>(parent, st, std::move(tooltipText));
+}
+
 } // namespace
 
 struct TopBarWidget::EmojiInteractionSeenAnimation {
@@ -135,6 +192,31 @@ TopBarWidget::TopBarWidget(
 , _sendNow(this, tr::lng_selected_send_now(), st::defaultActiveButton)
 , _delete(this, tr::lng_selected_delete(), st::defaultActiveButton)
 , _messageShot(this, tr::luxury_MessageShotTopBarText(), st::defaultActiveButton)
+, _compactClear(MakeCompactSelectButton(this, st::luxuryTopBarSelectClose, [] {
+	return tr::lng_selected_clear(tr::now);
+}))
+, _compactCount(this, st::luxuryTopBarSelectCountLabel)
+, _compactForward(MakeCompactSelectButton(this, st::luxuryTopBarSelectForward, [] {
+	return tr::lng_selected_forward(tr::now);
+}))
+, _compactForwardNoAuthor(MakeCompactSelectButton(this, st::luxuryTopBarSelectForwardNoAuthor, [] {
+	return tr::luxury_CompactSelectionHideAuthor(tr::now);
+}))
+, _compactForwardNoCaption(MakeCompactSelectButton(this, st::luxuryTopBarSelectForwardNoCaption, [] {
+	return tr::luxury_CompactSelectionHideCaption(tr::now);
+}))
+, _compactMessageShot(MakeCompactSelectButton(this, st::luxuryTopBarSelectShot, [] {
+	return tr::luxury_CompactSelectionShot(tr::now);
+}))
+, _compactSelectBetween(MakeCompactSelectButton(this, st::luxuryTopBarSelectBetween, [] {
+	return tr::luxury_ContextSelectBetween(tr::now);
+}))
+, _compactSendNow(MakeCompactSelectButton(this, st::luxuryTopBarSelectSendNow, [] {
+	return tr::lng_selected_send_now(tr::now);
+}))
+, _compactDelete(MakeCompactSelectButton(this, st::luxuryTopBarSelectDelete, [] {
+	return tr::lng_selected_delete(tr::now);
+}))
 , _back(this, st::historyTopBarBack)
 , _cancelChoose(this, st::topBarCloseChoose)
 , _call(this, st::topBarCall)
@@ -169,6 +251,30 @@ TopBarWidget::TopBarWidget(
 	_messageShot->setClickedCallback([=] { _messageShotSelection.fire({}); });
 	_messageShot->setWidthChangedCallback([=] { updateControlsGeometry(); });
 	_clear->setClickedCallback([=] { _clearSelection.fire({}); });
+	_compactClear->setClickedCallback([=] { _clearSelection.fire({}); });
+	_compactForward->setClickedCallback([=] { _forwardSelection.fire({}); });
+	_compactForwardNoAuthor->setClickedCallback([=] {
+		_forwardHideAuthorSelection.fire({});
+	});
+	_compactForwardNoCaption->setClickedCallback([=] {
+		_forwardHideCaptionSelection.fire({});
+	});
+	_compactMessageShot->setClickedCallback([=] {
+		_messageShotSelection.fire({});
+	});
+	_compactSelectBetween->setClickedCallback([=] {
+		_selectBetweenSelection.fire({});
+	});
+	_compactSendNow->setClickedCallback([=] { _sendNowSelection.fire({}); });
+	_compactDelete->setClickedCallback([=] { _deleteSelection.fire({}); });
+	LuxurySettings::getInstance().compactSelectionToolbarChanges(
+	) | rpl::on_next([=](bool) {
+		updateControlsVisibility();
+	}, lifetime());
+	LuxurySettings::getInstance().showMessageShotChanges(
+	) | rpl::on_next([=](bool) {
+		updateControlsVisibility();
+	}, lifetime());
 	_call->setClickedCallback([=] { call({}); });
 	_call->setAcceptBoth(true, true);
 	_call->addClickHandler([=](Qt::MouseButton button) {
@@ -368,6 +474,33 @@ void TopBarWidget::connectingAnimationCallback() {
 }
 
 void TopBarWidget::refreshLang() {
+	if (_selectedCount > 0) {
+		_compactCount->setText(tr::luxury_CompactSelectionCount(
+			tr::now,
+			lt_count,
+			_selectedCount));
+	}
+	const auto syncAccessible = [](
+			not_null<Ui::IconButton*> button,
+			const QString &text) {
+		button->setAccessibleName(text);
+	};
+	syncAccessible(_compactClear.data(), tr::lng_selected_clear(tr::now));
+	syncAccessible(_compactForward.data(), tr::lng_selected_forward(tr::now));
+	syncAccessible(
+		_compactForwardNoAuthor.data(),
+		tr::luxury_CompactSelectionHideAuthor(tr::now));
+	syncAccessible(
+		_compactForwardNoCaption.data(),
+		tr::luxury_CompactSelectionHideCaption(tr::now));
+	syncAccessible(
+		_compactMessageShot.data(),
+		tr::luxury_CompactSelectionShot(tr::now));
+	syncAccessible(
+		_compactSelectBetween.data(),
+		tr::luxury_ContextSelectBetween(tr::now));
+	syncAccessible(_compactSendNow.data(), tr::lng_selected_send_now(tr::now));
+	syncAccessible(_compactDelete.data(), tr::lng_selected_delete(tr::now));
 	InvokeQueued(this, [this] { updateControlsGeometry(); });
 }
 
@@ -1236,74 +1369,117 @@ void TopBarWidget::updateControlsGeometry() {
 	const auto otherButtonsTop = std::max(selectedButtonsTop, searchFieldTop)
 		+ st::topBarHeight;
 	const auto backButtonTop = selectedButtonsTop + st::topBarHeight;
-	auto buttonsLeft = st::topBarActionSkip
-		+ (_controller->adaptive().isOneColumn() ? 0 : st::lineWidth);
-	auto buttonsWidth = (_forward->isHidden() ? 0 : _forward->contentWidth())
-		+ (_sendNow->isHidden() ? 0 : _sendNow->contentWidth())
-		+ (_delete->isHidden() ? 0 : _delete->contentWidth())
-		+ (_messageShot->isHidden() ? 0 : _messageShot->contentWidth())
-		+ _clear->width();
-	buttonsWidth += buttonsLeft + st::topBarActionSkip * 3;
-
-	auto widthLeft = std::min(
-		width() - buttonsWidth,
-		-2 * st::defaultActiveButton.width);
-	auto buttonFullWidth = std::min(-(widthLeft / 2), 0);
-	_forward->setFullWidth(buttonFullWidth);
-	_sendNow->setFullWidth(buttonFullWidth);
-	_delete->setFullWidth(buttonFullWidth);
-	_messageShot->setFullWidth(buttonFullWidth);
-
-	selectedButtonsTop += (height() - _forward->height()) / 2;
-
-	_forward->moveToLeft(buttonsLeft, selectedButtonsTop);
-	if (!_forward->isHidden()) {
-		buttonsLeft += _forward->width() + st::topBarActionSkip;
-	}
-
-	_sendNow->moveToLeft(buttonsLeft, selectedButtonsTop);
-	if (!_sendNow->isHidden()) {
-		buttonsLeft += _sendNow->width() + st::topBarActionSkip;
-	}
-
-	_delete->moveToLeft(buttonsLeft, selectedButtonsTop);
-	if (!_delete->isHidden()) {
-		buttonsLeft += _delete->width() + st::topBarActionSkip;
-	}
-
-	_messageShot->moveToLeft(buttonsLeft, selectedButtonsTop);
+	const auto compact = LuxurySettings::getInstance().compactSelectionToolbar();
+	const auto oneColumn = _controller->adaptive().isOneColumn();
 	{
-		const auto large = st::topBarActionButtonLargeRadius;
-		const auto &buttonSt = st::defaultActiveButton;
-		const auto small = buttonSt.radius
-			? buttonSt.radius
-			: st::buttonRadius;
-		const auto buttons = std::array{
-			_forward.data(),
-			_sendNow.data(),
-			_delete.data(),
-			_messageShot.data(),
+		const auto compactClearLeft = oneColumn ? 0 : st::lineWidth;
+		const auto compactClearTop = selectedButtonsTop
+			+ (height() - _compactClear->height()) / 2;
+		_compactClear->moveToLeft(compactClearLeft, compactClearTop);
+
+		const auto compactActions = std::array{
+			_compactForward.data(),
+			_compactForwardNoAuthor.data(),
+			_compactForwardNoCaption.data(),
+			_compactMessageShot.data(),
+			_compactSelectBetween.data(),
+			_compactSendNow.data(),
+			_compactDelete.data(),
 		};
-		auto first = (Ui::RoundButton*)(nullptr);
-		auto last = (Ui::RoundButton*)(nullptr);
-		for (const auto button : buttons) {
+		auto actionsWidth = 0;
+		for (const auto button : compactActions) {
 			if (!button->isHidden()) {
-				if (!first) {
-					first = button;
-				}
-				last = button;
+				actionsWidth += button->width();
 			}
 		}
-		for (const auto button : buttons) {
-			if (button->isHidden()) {
-				continue;
+		auto actionLeft = width() - st::topBarActionSkip - actionsWidth;
+		const auto countLeft = compactClearLeft + _compactClear->width();
+		const auto countMaxWidth = std::max(
+			actionLeft - countLeft - st::topBarActionSkip,
+			0);
+		_compactCount->resizeToWidth(countMaxWidth);
+		_compactCount->moveToLeft(
+			countLeft,
+			selectedButtonsTop + (height() - _compactCount->height()) / 2);
+		for (const auto button : compactActions) {
+			if (!button->isHidden()) {
+				button->moveToLeft(
+					actionLeft,
+					selectedButtonsTop + (height() - button->height()) / 2);
+				actionLeft += button->width();
 			}
-			const auto left = (button == first) ? large : small;
-			const auto right = (button == last) ? large : small;
-			button->setCornerRadii(left, right, left, right);
 		}
 	}
-	_clear->moveToRight(st::topBarActionSkip, selectedButtonsTop);
+	if (!compact) {
+		auto buttonsLeft = st::topBarActionSkip + (oneColumn ? 0 : st::lineWidth);
+		auto buttonsWidth = (_forward->isHidden() ? 0 : _forward->contentWidth())
+			+ (_sendNow->isHidden() ? 0 : _sendNow->contentWidth())
+			+ (_delete->isHidden() ? 0 : _delete->contentWidth())
+			+ (_messageShot->isHidden() ? 0 : _messageShot->contentWidth())
+			+ _clear->width();
+		buttonsWidth += buttonsLeft + st::topBarActionSkip * 3;
+
+		auto widthLeft = std::min(
+			width() - buttonsWidth,
+			-2 * st::defaultActiveButton.width);
+		auto buttonFullWidth = std::min(-(widthLeft / 2), 0);
+		_forward->setFullWidth(buttonFullWidth);
+		_sendNow->setFullWidth(buttonFullWidth);
+		_delete->setFullWidth(buttonFullWidth);
+		_messageShot->setFullWidth(buttonFullWidth);
+
+		const auto classicTop = selectedButtonsTop
+			+ (height() - _forward->height()) / 2;
+
+		_forward->moveToLeft(buttonsLeft, classicTop);
+		if (!_forward->isHidden()) {
+			buttonsLeft += _forward->width() + st::topBarActionSkip;
+		}
+
+		_sendNow->moveToLeft(buttonsLeft, classicTop);
+		if (!_sendNow->isHidden()) {
+			buttonsLeft += _sendNow->width() + st::topBarActionSkip;
+		}
+
+		_delete->moveToLeft(buttonsLeft, classicTop);
+		if (!_delete->isHidden()) {
+			buttonsLeft += _delete->width() + st::topBarActionSkip;
+		}
+
+		_messageShot->moveToLeft(buttonsLeft, classicTop);
+		{
+			const auto large = st::topBarActionButtonLargeRadius;
+			const auto &buttonSt = st::defaultActiveButton;
+			const auto small = buttonSt.radius
+				? buttonSt.radius
+				: st::buttonRadius;
+			const auto buttons = std::array{
+				_forward.data(),
+				_sendNow.data(),
+				_delete.data(),
+				_messageShot.data(),
+			};
+			auto first = (Ui::RoundButton*)(nullptr);
+			auto last = (Ui::RoundButton*)(nullptr);
+			for (const auto button : buttons) {
+				if (!button->isHidden()) {
+					if (!first) {
+						first = button;
+					}
+					last = button;
+				}
+			}
+			for (const auto button : buttons) {
+				if (button->isHidden()) {
+					continue;
+				}
+				const auto left = (button == first) ? large : small;
+				const auto right = (button == last) ? large : small;
+				button->setCornerRadii(left, right, left, right);
+			}
+		}
+		_clear->moveToRight(st::topBarActionSkip, classicTop);
+	}
 
 	if (!_cancelChoose->isHidden()) {
 		_leftTaken = 0;
@@ -1442,11 +1618,26 @@ void TopBarWidget::updateControlsVisibility() {
 	const auto &settings = LuxurySettings::getInstance();
 
 	const auto visible = showSelectedState() || _selectedShown.animating();
-	_clear->setVisible(visible);
-	_delete->setVisible(_canDelete && visible);
-	_messageShot->setVisible(settings.showMessageShot() && visible);
-	_forward->setVisible(_canForward && visible);
-	_sendNow->setVisible(_canSendNow && visible);
+	const auto compact = settings.compactSelectionToolbar();
+	_clear->setVisible(visible && !compact);
+	_delete->setVisible(_canDelete && visible && !compact);
+	_messageShot->setVisible(settings.showMessageShot() && visible && !compact);
+	_forward->setVisible(_canForward && visible && !compact);
+	_sendNow->setVisible(_canSendNow && visible && !compact);
+
+	_compactClear->setVisible(visible && compact);
+	_compactCount->setVisible(visible && compact);
+	_compactForward->setVisible(_canForward && visible && compact);
+	_compactForwardNoAuthor->setVisible(
+		_canForward && _canForwardHideAuthor && visible && compact);
+	_compactForwardNoCaption->setVisible(
+		_canForward && _canForwardHideCaption && visible && compact);
+	_compactMessageShot->setVisible(
+		settings.showMessageShot() && visible && compact);
+	_compactSelectBetween->setVisible(
+		_canSelectBetween && visible && compact);
+	_compactSendNow->setVisible(_canSendNow && visible && compact);
+	_compactDelete->setVisible(_canDelete && visible && compact);
 
 
 	const auto isOneColumn = _controller->adaptive().isOneColumn();
@@ -1639,11 +1830,31 @@ void TopBarWidget::updateMembersShowArea() {
 	_membersShowArea->setGeometry(getMembersShowAreaGeometry());
 }
 
+void TopBarWidget::FillForwardOptionsState(
+		not_null<Main::Session*> session,
+		const HistoryItemsList &items,
+		SelectedState &state) {
+	if (items.empty()
+		|| state.count <= 0
+		|| state.canForwardCount != state.count) {
+		return;
+	}
+	const auto canHideAuthor = Controls::CanHideForwardAuthor(session, items);
+	state.canForwardHideAuthor = canHideAuthor
+		&& Controls::HasDropForwardedInfoSetting(items);
+	state.canForwardHideCaption = canHideAuthor
+		&& (ItemsForwardCaptionsCount(items) > 0);
+}
+
 bool TopBarWidget::showSelectedState() const {
 	const auto &settings = LuxurySettings::getInstance();
 
 	return (_selectedCount > 0)
-		&& (_canDelete || _canForward || _canSendNow || settings.showMessageShot());
+		&& (_canDelete
+			|| _canForward
+			|| _canSendNow
+			|| _canSelectBetween
+			|| settings.showMessageShot());
 }
 
 void TopBarWidget::showSelected(SelectedState state) {
@@ -1652,11 +1863,21 @@ void TopBarWidget::showSelected(SelectedState state) {
 	auto canDelete = (state.count > 0 && state.count == state.canDeleteCount);
 	auto canForward = (state.count > 0 && state.count == state.canForwardCount);
 	auto canSendNow = (state.count > 0 && state.count == state.canSendNowCount);
-	auto count = (!canDelete && !canForward && !canSendNow && !settings.showMessageShot()) ? 0 : state.count;
+	auto canForwardHideAuthor = canForward && state.canForwardHideAuthor;
+	auto canForwardHideCaption = canForward && state.canForwardHideCaption;
+	auto canSelectBetween = (state.count > 1) && state.canSelectBetween;
+	auto count = (!canDelete
+		&& !canForward
+		&& !canSendNow
+		&& !canSelectBetween
+		&& !settings.showMessageShot()) ? 0 : state.count;
 	if (_selectedCount == count
 		&& _canDelete == canDelete
 		&& _canForward == canForward
-		&& _canSendNow == canSendNow) {
+		&& _canSendNow == canSendNow
+		&& _canForwardHideAuthor == canForwardHideAuthor
+		&& _canForwardHideCaption == canForwardHideCaption
+		&& _canSelectBetween == canSelectBetween) {
 		return;
 	}
 	if (count == 0) {
@@ -1664,18 +1885,31 @@ void TopBarWidget::showSelected(SelectedState state) {
 		canDelete = _canDelete;
 		canForward = _canForward;
 		canSendNow = _canSendNow;
+		canForwardHideAuthor = _canForwardHideAuthor;
+		canForwardHideCaption = _canForwardHideCaption;
+		canSelectBetween = _canSelectBetween;
 	}
 
 	const auto wasSelectedState = showSelectedState();
 	const auto visibilityChanged = (_canDelete != canDelete)
 		|| (_canForward != canForward)
-		|| (_canSendNow != canSendNow);
+		|| (_canSendNow != canSendNow)
+		|| (_canForwardHideAuthor != canForwardHideAuthor)
+		|| (_canForwardHideCaption != canForwardHideCaption)
+		|| (_canSelectBetween != canSelectBetween);
 	_selectedCount = count;
 	_canDelete = canDelete;
 	_canForward = canForward;
 	_canSendNow = canSendNow;
+	_canForwardHideAuthor = canForwardHideAuthor;
+	_canForwardHideCaption = canForwardHideCaption;
+	_canSelectBetween = canSelectBetween;
 	const auto nowSelectedState = showSelectedState();
 	if (nowSelectedState) {
+		_compactCount->setText(tr::luxury_CompactSelectionCount(
+			tr::now,
+			lt_count,
+			_selectedCount));
 		_forward->setNumbersText(_selectedCount);
 		_sendNow->setNumbersText(_selectedCount);
 		_delete->setNumbersText(_selectedCount);

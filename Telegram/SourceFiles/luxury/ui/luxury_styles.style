@@ -287,3 +287,115 @@ luxuryStartupStageSkip: 20px;
 luxuryStartupStageFont: font(13px);
 luxuryStartupBarSkip: 10px;
 luxuryStartupBarHeight: 4px;
+
+// FunStat profile card and interactive modals (luxury/features/funstat/).
+luxuryFunStatBoxWidth: 500px;
+luxuryFunStatCardOuterMargin: margins(16px, 6px, 16px, 4px);
+luxuryFunStatCardInnerPadding: margins(14px, 10px, 14px, 10px);
+luxuryFunStatCardRadius: 10px;
+luxuryFunStatCardBorderWidth: 1px;
+luxuryFunStatCardRowSkip: 4px;
+luxuryFunStatCardSectionSkip: 8px;
+luxuryFunStatBadgePadding: margins(7px, 2px, 7px, 2px);
+luxuryFunStatBadgeRadius: 8px;
+luxuryFunStatChipFont: font(11px semibold);
+luxuryFunStatCardTitleFont: font(13px semibold);
+luxuryFunStatCardMetaFont: font(12px);
+luxuryFunStatRowPadding: margins(12px, 8px, 12px, 8px);
+luxuryFunStatRowMargin: margins(16px, 3px, 16px, 3px);
+luxuryFunStatRowRadius: 8px;
+luxuryFunStatControlsPadding: margins(16px, 8px, 16px, 8px);
+luxuryFunStatInputPadding: margins(16px, 4px, 16px, 6px);
+luxuryFunStatTabButton: RoundButton(defaultActiveButton) {
+	height: 28px;
+	textTop: 5px;
+	width: -16px;
+	radius: 8px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(12px semibold);
+	}
+}
+luxuryFunStatActionButton: RoundButton(defaultActiveButton) {
+	height: 32px;
+	textTop: 7px;
+	width: -20px;
+	radius: 8px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(13px semibold);
+	}
+}
+luxuryFunStatSecondaryButton: RoundButton(defaultLightButton) {
+	height: 28px;
+	textTop: 5px;
+	width: -16px;
+	radius: 8px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(12px semibold);
+	}
+}
+luxuryFunStatTitleLabel: FlatLabel(boxLabel) {
+	minWidth: 1px;
+	maxHeight: 0px;
+	style: TextStyle(boxTextStyle) {
+		font: font(14px semibold);
+	}
+}
+luxuryFunStatBodyLabel: FlatLabel(boxLabel) {
+	minWidth: 1px;
+	maxHeight: 0px;
+	style: TextStyle(boxTextStyle) {
+		font: font(13px);
+	}
+}
+luxuryFunStatMetaLabel: FlatLabel(boxLabel) {
+	minWidth: 1px;
+	maxHeight: 0px;
+	textFg: windowSubTextFg;
+	style: TextStyle(boxTextStyle) {
+		font: font(12px);
+	}
+}
+luxuryFunStatActionLabel: FlatLabel(luxuryFunStatMetaLabel) {
+	textFg: windowActiveTextFg;
+}
+
+luxuryTopBarSelectClose: IconButton(topBarCloseChoose) {
+	width: 44px;
+	iconPosition: point(4px, -1px);
+	rippleAreaPosition: point(1px, 7px);
+}
+luxuryTopBarSelectForward: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/forward", menuIconFg }};
+	iconOver: icon {{ "menu/forward", menuIconFgOver }};
+}
+luxuryTopBarSelectForwardNoAuthor: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/name_hide", menuIconFg }};
+	iconOver: icon {{ "menu/name_hide", menuIconFgOver }};
+}
+luxuryTopBarSelectForwardNoCaption: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/caption_hide", menuIconFg }};
+	iconOver: icon {{ "menu/caption_hide", menuIconFgOver }};
+}
+luxuryTopBarSelectShot: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/image", menuIconFg }};
+	iconOver: icon {{ "menu/image", menuIconFgOver }};
+}
+luxuryTopBarSelectBetween: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/select", menuIconFg }};
+	iconOver: icon {{ "menu/select", menuIconFgOver }};
+}
+luxuryTopBarSelectSendNow: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/send", menuIconFg }};
+	iconOver: icon {{ "menu/send", menuIconFgOver }};
+}
+luxuryTopBarSelectDelete: IconButton(topBarPlugins) {
+	icon: icon {{ "menu/delete", menuIconFg }};
+	iconOver: icon {{ "menu/delete", menuIconAttentionColor }};
+}
+luxuryTopBarSelectCountLabel: FlatLabel(defaultFlatLabel) {
+	maxHeight: 22px;
+	textFg: windowFg;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(14px semibold);
+	}
+}

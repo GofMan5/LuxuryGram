@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "data/data_messages.h"
 #include "data/data_report.h"
+#include "data/data_types.h"
 #include "history/view/history_view_cursor_state.h"
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_keyboard_text_selection.h"
@@ -1214,7 +1215,9 @@ private:
 };
 
 void ConfirmDeleteSelectedItems(not_null<ListWidget*> widget);
-void ConfirmForwardSelectedItems(not_null<ListWidget*> widget);
+void ConfirmForwardSelectedItems(
+	not_null<ListWidget*> widget,
+	Data::ForwardOptions options = Data::ForwardOptions::PreserveInfo);
 void ConfirmSendNowSelectedItems(not_null<ListWidget*> widget);
 
 [[nodiscard]] CopyRestrictionType CopyRestrictionTypeFor(

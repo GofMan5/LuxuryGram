@@ -569,6 +569,18 @@ struct BadgePillGeometry {
 	return pill.width + boostWidth;
 }
 
+[[nodiscard]] int FromPhotoRightReserve(std::optional<QSize> rightSize) {
+	// Incoming group messages shift left by st::msgPhotoSkip for the avatar,
+	// so reserve at least st::msgPhotoSkip on the right even without a fast-share
+	// action; otherwise wide bubbles overflow into the right margin and collide
+	// with selection checkmarks.
+	return rightSize
+		? std::max(
+			st::msgPhotoSkip,
+			rightSize->width() + (st::msgPhotoSkip - st::historyFastShareSize))
+		: st::msgPhotoSkip;
+}
+
 } // namespace
 
 const char kOptionUnlimitedMessageWidth[]
@@ -2419,15 +2431,18 @@ void Message::draw(Painter &p, const PaintContext &context) const {
 				}
 				const auto o = ScopedPainterOpacity(p, progress);
 				const auto &st = st::msgSelectionCheck;
+				const auto desiredRight = std::max(
+					int(_bubbleWidthLimit
+						+ st::msgPhotoSkip
+						+ st::msgSelectionOffset
+						+ st::msgPadding.left()
+						+ st.size),
+					g.x() + g.width()
+						+ st::msgSelectionOffset
+						+ st::msgPadding.right());
 				const auto right = (delegate()->elementChatMode()
 					== ElementChatMode::Wide)
-					? std::min(
-						int(_bubbleWidthLimit
-							+ st::msgPhotoSkip
-							+ st::msgSelectionOffset
-							+ st::msgPadding.left()
-							+ st.size),
-						width())
+					? std::min(desiredRight, width())
 					: width();
 				const auto pos = QPoint(
 					(right
@@ -6709,9 +6724,9 @@ QRect Message::countGeometry() const {
 	auto contentWidth = availableWidth;
 	if (hasFromPhoto()) {
 		contentLeft += st::msgPhotoSkip;
-		if (const auto size = rightActionSize()) {
-			contentWidth -= size->width() + (st::msgPhotoSkip - st::historyFastShareSize);
-		}
+		contentWidth = std::max(
+			contentWidth - FromPhotoRightReserve(rightActionSize()),
+			0);
 	//} else if (!Adaptive::Wide() && !out() && !fromChannel() && st::msgPhotoSkip - (hmaxwidth - hwidth) > 0) {
 	//	contentLeft += st::msgPhotoSkip - (hmaxwidth - hwidth);
 	}
@@ -6851,9 +6866,9 @@ int Message::resizeContentGetHeight(int newWidth) {
 		- st::msgMargin.left()
 		- (centeredView ? st::msgMargin.left() : wideSkip);
 	if (hasFromPhoto()) {
-		if (const auto size = rightActionSize()) {
-			contentWidth -= size->width() + (st::msgPhotoSkip - st::historyFastShareSize);
-		}
+		contentWidth = std::max(
+			contentWidth - FromPhotoRightReserve(rightActionSize()),
+			0);
 	}
 	accumulate_min(contentWidth, maxWidth());
 	_bubbleWidthLimit = (UnlimitedMessageWidth.value() && !mediaDisplayed)

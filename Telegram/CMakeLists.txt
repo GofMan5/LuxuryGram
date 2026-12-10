@@ -203,6 +203,8 @@ set(luxurygram_files
         luxury/ui/settings/settings_filters.h
         luxury/ui/settings/settings_main.cpp
         luxury/ui/settings/settings_main.h
+        luxury/ui/settings/settings_funstat.cpp
+        luxury/ui/settings/settings_funstat.h
         luxury/ui/settings/settings_other.cpp
         luxury/ui/settings/settings_other.h
         luxury/ui/settings/filters/settings_filters_list.cpp
@@ -221,6 +223,19 @@ set(luxurygram_files
         luxury/ui/watcher/watcher_components.h
         luxury/ui/watcher/watcher_revisions.h
         luxury/features/watch/presence_history.h
+        luxury/features/webapp_proxy/webapp_proxy.cpp
+        luxury/features/webapp_proxy/webapp_proxy.h
+        luxury/features/webapp_proxy/webapp_proxy_logic.cpp
+        luxury/features/webapp_proxy/webapp_proxy_logic.h
+        luxury/features/funstat/funstat_box.cpp
+        luxury/features/funstat/funstat_box.h
+        luxury/features/funstat/funstat_client.cpp
+        luxury/features/funstat/funstat_client.h
+        luxury/features/funstat/funstat_parser.cpp
+        luxury/features/funstat/funstat_parser.h
+        luxury/features/funstat/funstat_profile_widget.cpp
+        luxury/features/funstat/funstat_profile_widget.h
+        luxury/features/funstat/funstat_types.h
         luxury/ui/message_history/history_inner.cpp
         luxury/ui/message_history/history_inner.h
         luxury/ui/message_history/history_item.cpp
