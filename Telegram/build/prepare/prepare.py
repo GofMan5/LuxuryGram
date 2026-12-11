@@ -2039,9 +2039,9 @@ win_mac:
     git checkout FETCH_HEAD
     git apply ../patches/wallet-engine.patch
 win:
-    git apply \"""" + localRustDir.replace('/', '\\') + """\\wallet-engine-crates.patch"
+    git apply --ignore-whitespace -v \"""" + localRustDir.replace('/', '\\') + """\\wallet-engine-crates.patch"
 mac:
-    git apply \"""" + localRustDir + """/wallet-engine-crates.patch"
+    git apply --ignore-whitespace -v \"""" + localRustDir + """/wallet-engine-crates.patch"
 """)
 
 tinyasrRevision = 'e034289132667fa8e87dd8d474a4dc59d447b2dc'
