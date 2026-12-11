@@ -2000,7 +2000,7 @@ release:
 tlottieRevision = '92df98dc209bc39b1e567ec74a8c86a0af5239de'
 walletEngineRevision = 'e59e0d89d7ee90c388bf36e3334c5b276f396697'
 stage('tlottie', """
-version: 4
+version: 5
     git init tlottie
     cd tlottie
     git remote add origin https://github.com/dkaraush/tlottie.git
@@ -2047,6 +2047,7 @@ mac:
 tinyasrRevision = 'e034289132667fa8e87dd8d474a4dc59d447b2dc'
 tinylidRevision = 'dc720ee2289ff0cbf5959a888294be1b928ac072'
 stage('tinyasr', """
+version: 5
     git init tinyasr
     cd tinyasr
     git remote add origin https://github.com/dkaraush/tinyasr.git
@@ -2056,6 +2057,7 @@ stage('tinyasr', """
 """)
 
 stage('tinylid', """
+version: 5
     git init tinylid
     cd tinylid
     git remote add origin https://github.com/dkaraush/tinylid.git
@@ -2065,6 +2067,7 @@ stage('tinylid', """
 
 tmathRevision = '07d318749f99f6fb876d94191fb816595eb32eb3'
 stage('tmath', """
+version: 5
     git init tmath
     cd tmath
     git remote add origin https://github.com/desktop-app/tmath.git
@@ -2074,6 +2077,7 @@ stage('tmath', """
 
 tmarkdownRevision = 'dd7cf4866be733acc1e22becc257143f4720c198'
 stage('tmarkdown', """
+version: 5
     git init tmarkdown
     cd tmarkdown
     git remote add origin https://github.com/desktop-app/tmarkdown.git
