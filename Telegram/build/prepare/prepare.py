@@ -2008,8 +2008,24 @@ version: 4
     git checkout FETCH_HEAD
 """)
 
+# Locked Rust dependency graph and Cargo.toml/Cargo.lock updates kept in this
+# repository so builds remain reproducible even after crates.io yanks.
+localRustDir = scriptPath + '/tdesktop_rust'
+walletEngineCratesPatch = (
+    computeFileHash(localRustDir + '/wallet-engine-crates.patch')
+    if os.path.isfile(localRustDir + '/wallet-engine-crates.patch') else 'none'
+)
+rustCargoTomlHash = (
+    computeFileHash(localRustDir + '/Cargo.toml')
+    if os.path.isfile(localRustDir + '/Cargo.toml') else 'none'
+)
+rustCargoLockHash = (
+    computeFileHash(localRustDir + '/Cargo.lock')
+    if os.path.isfile(localRustDir + '/Cargo.lock') else 'none'
+)
+
 stage('wallet-engine', """
-version: 4
+version: 5.""" + walletEngineCratesPatch + """
 depends:patches/wallet-engine.patch
 win:
     SET "GIT_LFS_SKIP_SMUDGE=1"
@@ -2022,6 +2038,10 @@ win_mac:
     git fetch --depth=1 origin """ + walletEngineRevision + """
     git checkout FETCH_HEAD
     git apply ../patches/wallet-engine.patch
+win:
+    git apply \"""" + localRustDir.replace('/', '\\') + """\\wallet-engine-crates.patch"
+mac:
+    git apply \"""" + localRustDir + """/wallet-engine-crates.patch"
 """)
 
 tinyasrRevision = 'e034289132667fa8e87dd8d474a4dc59d447b2dc'
@@ -2079,7 +2099,7 @@ stage('tmarkdown', """
 # flushes a cache whose generated source the CI prune had already deleted.
 # The wallet-engine patch rewrites those sources, so it is a dependency here.
 stage('tdesktop_rust', """
-version: 3.""" + tlottieRevision + '.' + walletEngineRevision + '.' + tinyasrRevision + '.' + tinylidRevision + '.' + tmathRevision + '.' + tmarkdownRevision + """
+version: 4.""" + tlottieRevision + '.' + walletEngineRevision + '.' + tinyasrRevision + '.' + tinylidRevision + '.' + tmathRevision + '.' + tmarkdownRevision + '.' + walletEngineCratesPatch + '.' + rustCargoTomlHash + '.' + rustCargoLockHash + """
 depends:patches/wallet-engine.patch
 win:
     SET "RUSTUP_HOME=%THIRDPARTY_DIR%\\rust\\rustup"
@@ -2106,13 +2126,9 @@ win:
     echo pub use ::tinylid;>> src\\lib.rs
     echo pub use ::tmath_c;>> src\\lib.rs
     echo pub use ::tmarkdown_c;>> src\\lib.rs
-    cargo add --path ..\\tlottie --features c-api
-    cargo add --path ..\\wallet-engine
-    cargo add --path ..\\tinyasr --features c-api
-    cargo add --path ..\\tinylid --features c-api
-    cargo add --path ..\\tmath\\ffi
-    cargo add --path ..\\tmarkdown\\ffi
-    cargo rustc --lib --release ^
+    copy /Y \"""" + localRustDir.replace('/', '\\') + """\\Cargo.toml" .
+    copy /Y \"""" + localRustDir.replace('/', '\\') + """\\Cargo.lock" .
+    cargo rustc --locked --lib --release ^
         --crate-type staticlib --crate-type cdylib ^
         %RUST_BUILD_STD% ^
         --target %RUST_TARGET% ^
@@ -2147,14 +2163,9 @@ mac:
     cargo new --lib --vcs none tdesktop_rust
     cd tdesktop_rust
     printf 'pub use ::tlottie;\\npub use ::wallet_engine;\\npub use ::tinyasr;\\npub use ::tinylid;\\npub use ::tmath_c;\\npub use ::tmarkdown_c;\\n' > src/lib.rs
-    cargo add --path ../tlottie --features c-api
-    cargo add --path ../wallet-engine
-    cargo add --path ../tinyasr --features c-api
-    cargo add --path ../tinylid --features c-api
-    cargo add --path ../tmath/ffi
-    cargo add --path ../tmarkdown/ffi
+    cp \"""" + localRustDir + """/Cargo.toml" \"""" + localRustDir + """/Cargo.lock" .
     buildOneArch() {
-        cargo rustc --lib --release \\
+        cargo rustc --locked --lib --release \\
             --crate-type staticlib --crate-type cdylib \\
             --target $1 \\
             --config "profile.release.opt-level='z'" \\
