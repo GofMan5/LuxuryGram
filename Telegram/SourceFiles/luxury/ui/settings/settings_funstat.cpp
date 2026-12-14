@@ -28,6 +28,8 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 
+#include <algorithm>
+
 namespace Settings {
 
 using namespace Builder;
@@ -148,6 +150,50 @@ void BuildFunStat(SectionBuilder &builder, LuxurySectionBuilder &luxury) {
 	});
 
 	builder.addButton({
+		.id = u"luxury/funStatBalance"_q,
+		.title = tr::luxury_FunStatBalanceLabel(),
+		.icon = { &st::menuIconStats },
+		.label = Luxury::FunStat::Client::Instance().balanceSnapshotValue(
+		) | rpl::map([](const Luxury::FunStat::BalanceSnapshot &snap) {
+			if (snap.syncing) {
+				return tr::luxury_FunStatBalanceSyncing(tr::now);
+			}
+			if (!snap.amount) {
+				return tr::luxury_FunStatBalanceRefresh(tr::now);
+			}
+			return u"%1 кр."_q.arg(QString::number(*snap.amount, 'f', 2));
+		}),
+		.onClick = [=] {
+			if (!controller) {
+				return;
+			}
+			if (LuxurySettings::getInstance().funStatApiKey().trimmed().isEmpty()) {
+				controller->showToast(tr::luxury_FunStatKeyNotSet(tr::now));
+				return;
+			}
+			const auto weak = base::make_weak(controller);
+			Luxury::FunStat::Client::Instance().refreshBalance([weak](bool ok) {
+				const auto strong = weak.get();
+				if (!strong) {
+					return;
+				}
+				if (ok) {
+					if (const auto bal = Luxury::FunStat::Client::Instance().lastBalance()) {
+						strong->showToast(tr::luxury_FunStatBalanceValue(
+							tr::now,
+							lt_amount,
+							QString::number(*bal, 'f', 2)));
+					} else {
+						strong->showToast(tr::luxury_FunStatTestOk(tr::now));
+					}
+				} else {
+					strong->showToast(tr::luxury_FunStatErrorGeneric(tr::now));
+				}
+			});
+		},
+	});
+
+	builder.addButton({
 		.id = u"luxury/funStatTestKey"_q,
 		.title = tr::luxury_FunStatTestKey(),
 		.icon = { &st::menuIconStats },
@@ -171,7 +217,14 @@ void BuildFunStat(SectionBuilder &builder, LuxurySectionBuilder &luxury) {
 						return;
 					}
 					if (res.ok) {
-						strong->showToast(tr::luxury_FunStatTestOk(tr::now));
+						if (res.meta.currentBalance) {
+							strong->showToast(tr::luxury_FunStatTestOkBalance(
+								tr::now,
+								lt_amount,
+								QString::number(*res.meta.currentBalance, 'f', 2)));
+						} else {
+							strong->showToast(tr::luxury_FunStatTestOk(tr::now));
+						}
 					} else if (res.httpStatus == 401 || res.httpStatus == 403) {
 						strong->showToast(tr::luxury_FunStatErrorAuth(tr::now));
 					} else {
@@ -216,6 +269,19 @@ void BuildFunStat(SectionBuilder &builder, LuxurySectionBuilder &luxury) {
 		.id = u"luxury/funStatClearCache"_q,
 		.title = tr::luxury_FunStatClearCache(),
 		.icon = { &st::menuIconRestore },
+		.label = Luxury::FunStat::Client::Instance().cacheStatsValue(
+		) | rpl::map([](const Luxury::FunStat::CacheStats &stats) {
+			if (stats.entryCount <= 0) {
+				return tr::luxury_FunStatCacheEmpty(tr::now);
+			}
+			const auto kb = std::max<qint64>(1, (stats.totalBytes + 512) / 1024);
+			return tr::luxury_FunStatCacheStats(
+				tr::now,
+				lt_items,
+				QString::number(stats.entryCount),
+				lt_size,
+				u"%1 KB"_q.arg(kb));
+		}),
 		.onClick = [=] {
 			Luxury::FunStat::Client::Instance().clearCache();
 			if (controller) {

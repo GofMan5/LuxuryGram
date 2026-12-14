@@ -289,42 +289,64 @@ luxuryStartupBarSkip: 10px;
 luxuryStartupBarHeight: 4px;
 
 // FunStat profile card and interactive modals (luxury/features/funstat/).
-luxuryFunStatBoxWidth: 500px;
+luxuryFunStatBoxWidth: 620px;
+luxuryFunStatBoxMinHeight: 400px;
+luxuryFunStatBoxMaxHeight: 560px;
 luxuryFunStatCardOuterMargin: margins(16px, 6px, 16px, 4px);
-luxuryFunStatCardInnerPadding: margins(14px, 10px, 14px, 10px);
-luxuryFunStatCardRadius: 10px;
+luxuryFunStatCardInnerPadding: margins(14px, 12px, 14px, 12px);
+luxuryFunStatCardRadius: 12px;
 luxuryFunStatCardBorderWidth: 1px;
-luxuryFunStatCardRowSkip: 4px;
+luxuryFunStatCardRowSkip: 5px;
 luxuryFunStatCardSectionSkip: 8px;
-luxuryFunStatBadgePadding: margins(7px, 2px, 7px, 2px);
+luxuryFunStatBadgePadding: margins(8px, 2px, 8px, 2px);
 luxuryFunStatBadgeRadius: 8px;
 luxuryFunStatChipFont: font(11px semibold);
 luxuryFunStatCardTitleFont: font(13px semibold);
 luxuryFunStatCardMetaFont: font(12px);
-luxuryFunStatRowPadding: margins(12px, 8px, 12px, 8px);
-luxuryFunStatRowMargin: margins(16px, 3px, 16px, 3px);
-luxuryFunStatRowRadius: 8px;
+luxuryFunStatRowPadding: margins(12px, 10px, 12px, 10px);
+luxuryFunStatRowMargin: margins(16px, 4px, 16px, 4px);
+luxuryFunStatRowRadius: 10px;
 luxuryFunStatControlsPadding: margins(16px, 8px, 16px, 8px);
 luxuryFunStatInputPadding: margins(16px, 4px, 16px, 6px);
-luxuryFunStatTabButton: RoundButton(defaultActiveButton) {
-	height: 28px;
-	textTop: 5px;
+luxuryFunStatPillHeight: 30px;
+luxuryFunStatPillRadius: 8px;
+luxuryFunStatActionHeight: 34px;
+luxuryFunStatTabHeight: 32px;
+luxuryFunStatTileGap: 8px;
+luxuryFunStatTilePadding: margins(10px, 8px, 10px, 8px);
+luxuryFunStatTileRadius: 9px;
+luxuryFunStatActionBarSkip: 8px;
+luxuryFunStatTabButton: RoundButton(defaultLightButton) {
+	textFg: windowActiveTextFg;
+	textFgOver: windowActiveTextFg;
+	textBg: lightButtonBgOver;
+	textBgOver: windowBgOver;
+	height: 30px;
+	textTop: 6px;
 	width: -16px;
 	radius: 8px;
 	style: TextStyle(semiboldTextStyle) {
 		font: font(12px semibold);
 	}
 }
-luxuryFunStatActionButton: RoundButton(defaultActiveButton) {
-	height: 32px;
-	textTop: 7px;
+luxuryFunStatActionButton: RoundButton(defaultLightButton) {
+	textFg: windowBoldFg;
+	textFgOver: windowActiveTextFg;
+	textBg: lightButtonBgOver;
+	textBgOver: windowBgOver;
+	height: 34px;
+	textTop: 8px;
 	width: -20px;
-	radius: 8px;
+	radius: 9px;
 	style: TextStyle(semiboldTextStyle) {
 		font: font(13px semibold);
 	}
 }
 luxuryFunStatSecondaryButton: RoundButton(defaultLightButton) {
+	textFg: windowFg;
+	textFgOver: windowActiveTextFg;
+	textBg: windowBgOver;
+	textBgOver: lightButtonBgOver;
 	height: 28px;
 	textTop: 5px;
 	width: -16px;

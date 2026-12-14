@@ -51,18 +51,39 @@ void TestUnwrappedFreeEndpoints() {
 
 	const auto rep = ParseUserReputation(R"({
 		"user_id": 8104838448,
+		"num_votes": 27,
+		"reputation_code": "MOSTLY_NEGATIVE",
+		"bayesian_average": -0.3764393,
+		"simple_average": -0.40446666,
+		"positive_count": 8,
+		"negative_count": 19,
+		"anon_votes_count": 8,
+		"review_count": 5,
+		"reputation_name": "Mostly negative"
+	})", 200);
+	EXPECT(rep.ok);
+	EXPECT(rep.data.numVotes == 27);
+	EXPECT(rep.data.reputationCode == "MOSTLY_NEGATIVE");
+	EXPECT(rep.data.bayesianAverage < -0.3);
+	EXPECT(rep.data.reputationName == "Mostly negative");
+
+	const auto repInt = ParseUserReputation(R"({
+		"user_id": 8104838448,
 		"num_votes": 5,
 		"reputation_code": 2,
 		"bayesian_average": 4.5,
-		"simple_average": 4.6,
-		"positive_count": 4,
-		"negative_count": 1,
 		"reputation_name": "Trusted"
 	})", 200);
-	EXPECT(rep.ok);
-	EXPECT(rep.data.numVotes == 5);
-	EXPECT(rep.data.bayesianAverage == 4.5);
-	EXPECT(rep.data.reputationName == "Trusted");
+	EXPECT(repInt.ok && repInt.data.reputationCode == "2");
+
+	const auto notFound = ParseUserStatsMin(R"({
+		"type": "https://httpstatuses.com/404",
+		"title": "Not Found",
+		"status": 404,
+		"detail": "Object not found"
+	})", 404);
+	EXPECT(!notFound.ok && notFound.httpStatus == 404);
+	EXPECT(notFound.meta.errorMessage == "Object not found");
 
 	const auto grpCount = ParseIntResult("7", 200);
 	EXPECT(grpCount.ok && grpCount.data == 7);
@@ -119,6 +140,68 @@ void TestEnvelopedResponses() {
 
 	const auto denied = ParseUserStatsFull(R"({"success":false,"detail":"Unauthorized"})", 401);
 	EXPECT(!denied.ok && denied.httpStatus == 401);
+
+	const auto groupWrapped = ParseGroupInfo(R"({
+		"info": {
+			"id": 2294023418,
+			"title": "Cursor AI Chat Community",
+			"isPrivate": false,
+			"isChannel": false,
+			"username": "cursora",
+			"link": "https://t.me/cursora"
+		},
+		"today_group_stat": null
+	})", 200);
+	EXPECT(groupWrapped.ok);
+	EXPECT(groupWrapped.data.chat.id == 2294023418LL);
+	EXPECT(groupWrapped.data.chat.title == "Cursor AI Chat Community");
+	EXPECT(groupWrapped.data.chat.username == "cursora");
+	EXPECT(groupWrapped.data.chat.link == "https://t.me/cursora");
+	EXPECT(!groupWrapped.data.chat.isPrivate && !groupWrapped.data.chat.isChannel);
+
+	const auto groupWithToday = ParseGroupInfo(R"({
+		"info": { "id": 100, "title": "Tech", "isPrivate": true, "isChannel": true },
+		"today_group_stat": { "messages_count": 42, "users_count": 11 }
+	})", 200);
+	EXPECT(groupWithToday.ok && groupWithToday.data.chat.isChannel);
+	EXPECT(groupWithToday.data.todayMessagesCount && *groupWithToday.data.todayMessagesCount == 42);
+	EXPECT(groupWithToday.data.todayUsersCount && *groupWithToday.data.todayUsersCount == 11);
+	EXPECT(!groupWithToday.data.todayStatSummary.empty());
+
+	const auto nestedMsgs = ParsePagedMessages(R"({
+		"success": true,
+		"tech": { "request_cost": 0.0, "current_ballance": 97.0 },
+		"paging": { "total": 1, "currentPage": 1, "pageSize": 20, "totalPages": 1 },
+		"data": [[
+			{ "date": "2026-02-01T10:00:00", "messageId": 7, "text": "nested", "group": { "id": 2294023418, "title": "Cursor" } }
+		]]
+	})", 200);
+	EXPECT(nestedMsgs.ok && nestedMsgs.data.items.size() == 1 && nestedMsgs.data.items[0].text == "nested");
+
+	const auto nullNames = ParseHistoryEntries(R"({"success":true,"tech":{"request_cost":0,"current_ballance":97.0},"data":null})", 200);
+	EXPECT(nullNames.ok && nullNames.data.empty());
+	const auto nullMembers = ParseGroupMembers(R"({"success":true,"tech":{"request_cost":0,"current_ballance":97.0},"data":null})", 200);
+	EXPECT(nullMembers.ok && nullMembers.data.empty());
+
+	const auto stickers = ParseStickerPacks(R"([{
+		"sticker_set_id": 55,
+		"min_seen": "2025-01-01",
+		"last_seen": "2026-01-01",
+		"resolved": "2026-01-02T00:00:00Z",
+		"title": "Pack",
+		"short_name": "pack_by_bot",
+		"stickers_count": 24
+	}])", 200);
+	EXPECT(stickers.ok && stickers.data.size() == 1 && stickers.data[0].resolved && stickers.data[0].title == "Pack");
+
+	const auto usage = ParseUsernameUsage(R"({
+		"actualUsers": [{ "id": 77, "first_name": "Alice", "last_name": "Smith", "username": "alice", "is_active": true, "is_bot": false }],
+		"usageByUsersInThePast": [],
+		"actualGroupsOrChannels": [],
+		"mentionByChannelOrGroupDesc": []
+	})", 200);
+	EXPECT(usage.ok && usage.data.actualUsers.size() == 1);
+	EXPECT(usage.data.actualUsers[0].find("Alice Smith") != std::string::npos);
 }
 
 void TestHelpers() {
@@ -161,13 +244,45 @@ def check_sources():
 		assert paid_call not in profile_widget, f'profile widget must not auto-call paid endpoint: {paid_call}'
 
 	actions = source('Telegram/SourceFiles/info/profile/info_profile_actions.cpp')
-	assert 'Luxury::FunStat::AddProfileSection(' in actions
+	make_info = actions.split('BlockPart DetailsFiller::makeInfo()', 1)[1].split('BlockPart DetailsFiller::makePersonalChannel(', 1)[0]
+	assert 'Luxury::FunStat::AddProfileSection(' in make_info
+	# Verify AddProfileSection sits outside the `if (const auto user = _peer->asUser()) { ... } else { ... }` block
+	# so both user profiles and group/channel profiles receive it.
+	user_if = make_info.index('if (const auto user = _peer->asUser()) {')
+	funstat_guard = make_info.index('if (!_topic) {\n\t\ttracker.track(Luxury::FunStat::AddProfileSection(')
+	between = make_info[user_if:funstat_guard]
+	depth = 0
+	for ch in between:
+		if ch == '{':
+			depth += 1
+		elif ch == '}':
+			depth -= 1
+	assert depth == 0, f'AddProfileSection must be outside user/group if-else (brace depth={depth})'
+
+	assert 'resizeGetHeight(int newWidth) override' in profile_widget
+	box_src = source('Telegram/SourceFiles/luxury/features/funstat/funstat_box.cpp')
+	assert 'resizeGetHeight(int newWidth) override' in box_src
+	assert 'PeerBotApiId' not in box_src, 'FunStat API expects positive bare peer IDs, not Bot API -100... IDs'
+	assert 'FunStatPeerId' in box_src
+	assert 'refreshBalance' in box_src
+	assert 'object_ptr<Ui::RpWidget> owned;' in box_src, 'HorizontalSplit must own added child widgets'
+	assert 'loadingTabs' in box_src, 'tabs must track loading independently without blocking other tabs'
+	assert 'setPinnedToTopContent' in box_src, 'header balance and tabs should stay pinned above scroll area'
+	assert 'Q_UNUSED' not in box_src
+
+	styles = source('Telegram/SourceFiles/luxury/ui/luxury_styles.style')
+	funstat_styles = styles.split('// FunStat profile card', 1)[1]
+	assert 'defaultActiveButton' not in funstat_styles, 'avoid defaultActiveButton pale grey contrast bug on monochrome dark themes'
 
 	settings_main = source('Telegram/SourceFiles/luxury/ui/settings/settings_main.cpp')
 	assert 'LuxuryFunStat::Id()' in settings_main
 
 	client = source('Telegram/SourceFiles/luxury/features/funstat/funstat_client.cpp')
 	assert 'messages_count' not in client, '403 /messages_count endpoint should not be called'
+	assert 'kRequestTimeoutMs = 45000' in client
+	assert 'luxury_funstat_cache.json' in client
+	assert 'IsCacheableSuccessBody' in client
+	assert '8 * 1024 * 1024' in client
 
 	# Ensure no JWT secret is committed anywhere in our added/modified files.
 	jwt_re = re.compile(r'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}')

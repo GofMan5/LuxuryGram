@@ -17,6 +17,8 @@ namespace Luxury::FunStat {
 struct ApiMeta {
 	bool hasEnvelope = false;
 	bool success = true;
+	bool fromCache = false;
+	int64_t fetchedAtMs = 0;
 	std::optional<double> requestCost;
 	std::optional<double> currentBalance;
 	std::string errorMessage;
@@ -50,7 +52,7 @@ struct UserStatsMin {
 struct UserReputation {
 	int64_t userId = 0;
 	int64_t numVotes = 0;
-	int reputationCode = 0;
+	std::string reputationCode;
 	double bayesianAverage = 0.0;
 	double simpleAverage = 0.0;
 	int64_t positiveCount = 0;
@@ -163,6 +165,9 @@ struct GroupInfo {
 	ChatRef chat;
 	std::optional<int64_t> membersCount;
 	std::optional<int64_t> messagesCount;
+	std::optional<int64_t> todayMessagesCount;
+	std::optional<int64_t> todayUsersCount;
+	std::string todayStatSummary;
 	std::string description;
 };
 

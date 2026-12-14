@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 
 namespace Luxury::FunStat {
 namespace {
@@ -164,18 +165,40 @@ using json = nlohmann::json;
 		} else if (item.is_object()) {
 			const auto uname = ReadString(item, "username");
 			const auto title = ReadString(item, "title");
-			const auto name = ReadString(item, "name");
-			if (!uname.empty() && !title.empty()) {
-				out.push_back("@" + uname + " — " + title);
-			} else if (!uname.empty()) {
-				out.push_back("@" + uname);
-			} else if (!title.empty()) {
-				out.push_back(title);
+			const auto first = ReadString(item, "first_name");
+			const auto last = ReadString(item, "last_name");
+			const auto fullName = [&]() -> std::string {
+				if (!first.empty() && !last.empty()) {
+					return first + " " + last;
+				}
+				return !first.empty() ? first : last;
+			}();
+			const auto name = !fullName.empty()
+				? fullName
+				: ReadString(item, "name");
+			const auto id = ReadOptInt(item, "id");
+			std::string line;
+			if (!title.empty()) {
+				line = title;
+				if (!uname.empty()) {
+					line += " (@" + uname + ")";
+				}
 			} else if (!name.empty()) {
-				out.push_back(name);
-			} else {
-				out.push_back(item.dump());
+				line = name;
+				if (!uname.empty()) {
+					line += " (@" + uname + ")";
+				}
+			} else if (!uname.empty()) {
+				line = "@" + uname;
 			}
+			if (id && *id != 0) {
+				if (!line.empty()) {
+					line += " [ID " + std::to_string(*id) + "]";
+				} else {
+					line = "ID " + std::to_string(*id);
+				}
+			}
+			out.push_back(!line.empty() ? std::move(line) : item.dump());
 		}
 	}
 	return out;
@@ -312,7 +335,7 @@ ApiResult<UserReputation> ParseUserReputation(
 	const auto &o = u.payload;
 	res.data.userId = ReadInt(o, "user_id");
 	res.data.numVotes = ReadInt(o, "num_votes");
-	res.data.reputationCode = int(ReadInt(o, "reputation_code"));
+	res.data.reputationCode = ReadString(o, "reputation_code");
 	res.data.bayesianAverage = ReadDouble(o, "bayesian_average");
 	res.data.simpleAverage = ReadDouble(o, "simple_average");
 	res.data.positiveCount = ReadInt(o, "positive_count");
@@ -405,7 +428,14 @@ ApiResult<std::vector<HistoryEntry>> ParseHistoryEntries(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
+		return res;
+	}
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
 		return res;
 	}
 	for (const auto &item : u.payload) {
@@ -428,7 +458,14 @@ ApiResult<std::vector<UserGroupEntry>> ParseUserGroups(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
+		return res;
+	}
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
 		return res;
 	}
 	for (const auto &item : u.payload) {
@@ -458,15 +495,22 @@ ApiResult<PagedMessages> ParsePagedMessages(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
 		return res;
 	}
 	if (u.root.is_object() && u.root.contains("paging")) {
 		res.data.paging = ParsePaging(u.root["paging"], 20);
 	}
-	for (const auto &item : u.payload) {
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
+		return res;
+	}
+	const auto pushMessage = [&](const json &item) {
 		if (!item.is_object()) {
-			continue;
+			return;
 		}
 		UserMessageEntry msg;
 		msg.date = ReadString(item, "date");
@@ -479,6 +523,16 @@ ApiResult<PagedMessages> ParsePagedMessages(
 			msg.group = ParseChatRef(item["group"]);
 		}
 		res.data.items.push_back(std::move(msg));
+	};
+	for (const auto &item : u.payload) {
+		if (item.is_object()) {
+			pushMessage(item);
+		} else if (item.is_array()) {
+			// Swagger UserMsgArrayapi_answer_paged types data as [[UserMsg]].
+			for (const auto &nested : item) {
+				pushMessage(nested);
+			}
+		}
 	}
 	res.ok = true;
 	return res;
@@ -491,7 +545,14 @@ ApiResult<std::vector<GiftRelationEntry>> ParseGiftRelations(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
+		return res;
+	}
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
 		return res;
 	}
 	for (const auto &item : u.payload) {
@@ -521,7 +582,14 @@ ApiResult<std::vector<StickerPackEntry>> ParseStickerPacks(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
+		return res;
+	}
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
 		return res;
 	}
 	for (const auto &item : u.payload) {
@@ -532,7 +600,8 @@ ApiResult<std::vector<StickerPackEntry>> ParseStickerPacks(
 			.stickerSetId = ReadInt(item, "sticker_set_id"),
 			.lastSeen = ReadString(item, "last_seen"),
 			.minSeen = ReadString(item, "min_seen"),
-			.resolved = ReadBool(item, "resolved"),
+			.resolved = !ReadString(item, "resolved").empty()
+				|| ReadBool(item, "resolved"),
 			.title = ReadString(item, "title"),
 			.shortName = ReadString(item, "short_name"),
 			.stickersCount = ReadInt(item, "stickers_count"),
@@ -549,7 +618,14 @@ ApiResult<std::vector<CommonGroupStatEntry>> ParseCommonGroupsStat(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
+		return res;
+	}
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
 		return res;
 	}
 	for (const auto &item : u.payload) {
@@ -607,18 +683,69 @@ ApiResult<GroupInfo> ParseGroupInfo(
 		return res;
 	}
 	const auto &o = u.payload;
-	res.data.chat = ParseChatRef(o);
-	res.data.membersCount = ReadOptInt(o, "members_count");
+	const auto infoObj = (o.contains("info") && o["info"].is_object())
+		? &o["info"]
+		: &o;
+	res.data.chat = ParseChatRef(*infoObj);
+	const auto firstInt = [&](const json &obj, std::initializer_list<std::string_view> keys) {
+		for (const auto key : keys) {
+			if (const auto val = ReadOptInt(obj, key)) {
+				return val;
+			}
+		}
+		return std::optional<int64_t>();
+	};
+	res.data.membersCount = firstInt(*infoObj, { "members_count", "membersCount", "participants_count" });
 	if (!res.data.membersCount) {
-		res.data.membersCount = ReadOptInt(o, "membersCount");
+		res.data.membersCount = firstInt(o, { "members_count", "membersCount", "participants_count" });
 	}
-	res.data.messagesCount = ReadOptInt(o, "messages_count");
+	res.data.messagesCount = firstInt(*infoObj, { "messages_count", "messagesCount", "msg_count" });
 	if (!res.data.messagesCount) {
-		res.data.messagesCount = ReadOptInt(o, "messagesCount");
+		res.data.messagesCount = firstInt(o, { "messages_count", "messagesCount", "msg_count" });
 	}
-	res.data.description = ReadString(o, "description");
+	res.data.description = ReadString(*infoObj, "description");
+	if (res.data.description.empty()) {
+		res.data.description = ReadString(*infoObj, "about");
+	}
+	if (res.data.description.empty()) {
+		res.data.description = ReadString(o, "description");
+	}
 	if (res.data.description.empty()) {
 		res.data.description = ReadString(o, "about");
+	}
+	if (o.contains("today_group_stat") && !o["today_group_stat"].is_null()) {
+		const auto &stat = o["today_group_stat"];
+		if (stat.is_object()) {
+			res.data.todayMessagesCount = firstInt(stat, {
+				"messages_count",
+				"messagesCount",
+				"msg_count",
+				"today_msg",
+				"messages",
+			});
+			res.data.todayUsersCount = firstInt(stat, {
+				"users_count",
+				"usersCount",
+				"members_count",
+				"membersCount",
+				"active_users",
+			});
+			std::string joined;
+			for (const auto &[k, v] : stat.items()) {
+				if (v.is_null()) {
+					continue;
+				}
+				if (!joined.empty()) {
+					joined += " • ";
+				}
+				joined += k + ": " + (v.is_string() ? v.get<std::string>() : v.dump());
+			}
+			res.data.todayStatSummary = joined;
+		} else if (stat.is_string()) {
+			res.data.todayStatSummary = stat.get<std::string>();
+		} else {
+			res.data.todayStatSummary = stat.dump();
+		}
 	}
 	res.ok = true;
 	return res;
@@ -631,7 +758,14 @@ ApiResult<std::vector<GroupMemberEntry>> ParseGroupMembers(
 	res.httpStatus = httpStatus;
 	const auto u = UnwrapResponse(jsonText, httpStatus);
 	res.meta = u.meta;
-	if (!u.ok || !u.payload.is_array()) {
+	if (!u.ok) {
+		return res;
+	}
+	if (u.payload.is_null()) {
+		res.ok = true;
+		return res;
+	}
+	if (!u.payload.is_array()) {
 		return res;
 	}
 	for (const auto &item : u.payload) {

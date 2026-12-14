@@ -2037,13 +2037,6 @@ BlockPart DetailsFiller::makeInfo() {
 			});
 			AddRegistrationOrCreationButton(controller, _peer, idInfo, fitLabelToButton);
 		}
-		if (!_topic) {
-			tracker.track(Luxury::FunStat::AddProfileSection(
-				result,
-				_controller->parentController(),
-				_peer).get());
-		}
-
 		if (_topic) {
 			auto idDrawableText = IDValue(
 				topicRootId
@@ -2067,6 +2060,12 @@ BlockPart DetailsFiller::makeInfo() {
 				return false;
 			});
 		}
+	}
+	if (!_topic) {
+		tracker.track(Luxury::FunStat::AddProfileSection(
+			result,
+			_controller->parentController(),
+			_peer).get());
 	}
 	raw->toggleOn(tracker.atLeastOneShownValue());
 	raw->finishAnimating();
