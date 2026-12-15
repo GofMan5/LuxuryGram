@@ -1,0 +1,92 @@
+# Porting Notes — LuxuryGram C++/Qt to Safe Rust + GPUI
+
+This document records the behavioral mapping, test parity, intentional specification differences, preserved upstream quirks, CI integration, and reproducible verification gates for the Rust + GPUI rewrite of **LuxuryGram** in `rust-app/`.
+
+## Workspace Dependency Topology
+
+The workspace enforces a strict Clean/Hexagonal DAG across **11 crates** (`[workspace.lints]` with `clippy::pedantic`, `max-fn-params-bools = 0`, `#![forbid(unsafe_code)]` on 10 crates, and `crates/win-capture-guard` isolated as the sole audited Win32 `unsafe` FFI boundary):
+
+```text
+luxurygram (crates/app) ──► luxurygram-ui (crates/ui) ──────► luxurygram-design-tokens
+        │                         │                                    ▲
+        ├──► luxurygram-core ─────┴──► luxurygram-l10n                 │
+        │        │                                                     │
+        ├──► luxurygram-mtproto ──► luxurygram-domain ◄────────────────┘
+        │                                 ▲
+        ├──► luxurygram-storage ──────────┘
+        └──► luxurygram-win-capture-guard (sole audited Win32 SetWindowDisplayAffinity FFI)
+
+luxurygram-zxcvbn-translit (standalone leaf consumed by domain/core)
+xtask (verification scanner, asset sync, theme/l10n/UI-icon parity checker, PGO runner)
+```
+
+---
+
+## API & Module Mapping
+
+| Original C++ / Qt Symbol or File | Rust Crate & Symbol | Notes |
+|---|---|---|
+| `Telegram/SourceFiles/config.h` (`AppId`, `AppHash`, `LuxuryVersionStr`, branding constants) | `crates/mtproto/src/config.rs` (`ApiCredentials::open_desktop_fallback`, `MtprotoConfig::from_env_optional`, `LUXURY_PRODUCT_NAME`, `LUXURY_PRODUCT_VERSION`), `crates/app/src/cli.rs` (`RawAppCli`) | Falls back to open-source desktop credentials (`17349` / `344583e45741c457fe1862106095a5eb`) when env vars are unset; preserves upstream `tdesktop`/`tg` protocol IDs while isolating user-visible naming to `LuxuryGram Desktop v1.0.26`. |
+| `Telegram/SourceFiles/luxury/luxury_settings.*` & `Global` toggles | `crates/domain/src/{settings,features}.rs` (`LuxurySettings`, `GhostConfig`, `SpyToggles`, `GeneralToggles`, `DialogSortMode`, `DialogFilterBar`, `HiddenEntry`, `HotkeyBinding`), `crates/storage/src/settings_store.rs` (`JsonSettingsRepository`) | `SettingsRepository` enforces UTF-8 + `4 MiB` (`MAX_SETTINGS_BYTES`) cap, atomic temp-file write + rename, `.broken` rescue, plus JSON export/import and `AUTO_BACKUP_SETTINGS_TO_SAVED` notice. |
+| `Telegram/SourceFiles/luxury/features/ghost_mode/*` & `LuxuryWorker` | `crates/core/src/{ghost,ghost_worker}.rs` (`GhostEngine`, `LuxuryWorker`, `OfflineStatusSender`) | Global + 64 per-account profiles (`MAX_GHOST_ACCOUNT_PROFILES`), 5 Shift-lockable flags, `markReadAfterAction` vs `useScheduledMessages` exclusions, `account.updateStatus(offline: true)` via `TransportPort::set_offline_status`, and `RECEIVE_ONLY_MODE` outgoing RPC guard (`MtprotoError::ReceiveOnlyBlocked`). |
+| `Telegram/SourceFiles/luxury/features/streamer_mode/platform/win/streamer_mode_win.cpp` | `crates/win-capture-guard/src/lib.rs` (`set_window_capture_protection`, `CaptureProtectionMode`), `crates/app/src/main.rs` (`sync_window_streamer_guard`), `crates/ui/src/**` | Calls `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` `0x0000_0011` with automatic `ERROR_INVALID_PARAMETER` fallback to `WDA_MONITOR` `0x0000_0001` on pre-2004 Windows 10) alongside UI preview/header redaction; safe no-op on non-Windows. |
+| `Telegram/SourceFiles/luxury/features/anti_recall/*` & `ayudata.db` | `crates/storage/src/archive.rs` (`RedbArchiveRepository`), `crates/storage/src/codec.rs` (`StoredMessageRecord`, `StoredMediaMeta`), `crates/storage/src/legacy_import.rs` (`import_ayudata_readonly`) | Deleted/edited history + full `MediaMeta` persisted in `redb` (`rkyv` + optional `LZ4` packing); optional `--features legacy-import` reads C++ `ayudata.db` read-only. |
+| `Telegram/SourceFiles/luxury/features/watcher/*` & Watch Media | `crates/core/src/{watcher,watcher_presence}.rs` (`AntiRecallAndWatcher`, `PresenceTracker`), `crates/storage/src/media_cache.rs` (`DiskMediaCache`), `crates/ui/src/modals/watcher_modal.rs` | Disconnect closes open online sessions, prunes beyond 200 rows per `(account, peer)`, indexes `blake3` media cache, and renders `520x480` `WatcherModal` (`All`/`Sessions`/`Events`, sort, 1s ticker). |
+| `Telegram/SourceFiles/luxury/features/filters/*` & `shadow_ban` & Zalgo | `crates/core/src/{filters,filters_backup,filters_zalgo}.rs` (`FilterEngine`, `ShadowBanSet`, `filter_zalgo`, `publish_to_dpaste`) | Dual `regex` + `fancy-regex` (`25 ms` budget), `reversed`, exclusions, JSON v2 import/export, 65,536-ID `ShadowBanSet`, and script-safe `filter_zalgo` preserving Burmese/Tibetan/Hebrew/Indic marks. |
+| `Telegram/SourceFiles/luxury/features/forward/*` & `message_shot/*` | `crates/core/src/{forwarding,message_shot,message_shot_raster}.rs`, `crates/ui/src/modals/message_shot.rs` | Routes `NativeBatch` chunks through `TransportPort::forward_messages` (with `ForwardAttribution` & `To Saved Messages` submenus) and `LuxuryReupload` via `send_text_message`; interactive Message Shot modal & PNG renderer. |
+| `Telegram/SourceFiles/luxury/features/funstat/*` & `translator/*` & `webapp_proxy/*` | `crates/core/src/{funstat,translator,webapp_proxy*}.rs`, `crates/ui/src/modals/funstat_modal.rs` | FunStat profile card + modal (`329f27d12a` layout, 8 user tabs / 2 group tabs + filters), 500-LRU Google/Yandex/Telegram/Native translator, and loopback DPI proxy (DoH + `ClientHello` split). |
+| `Telegram/SourceFiles/luxury/ui/boxes/expanded_player_box.*` & `audio*` | `crates/core/src/{audio,audio_decode,palette,palette_quant}.rs`, `crates/ui/src/modals/expanded_player.rs` | `symphonia` + `rodio` actor thread (headless fallback when no audio device exists), `remember_all_playback_positions`, cover-art palette quantization, clickable cover (`open::that`), `Save Cover`, and global `Space` shortcut. |
+| `Telegram/SourceFiles/history/*` & `dialogs/*` & `style_core_font.cpp` | `crates/domain/src/{kernels,updates}.rs` (`TimelineColumns`, `SoA`), `crates/core/src/{timeline,engine_downloads,engine_features}.rs`, `crates/ui/src/{dialogs,rail,timeline,modals/downloads_modal}.rs` | `SoA` timeline + anchor stability (`fold_rekey_anchor`), persistent Issue #6 `Select Between` + 9-item compact icon selection bar, Issue #2 dialog sort/filter/Admins/Downloads/Hide/Fit-tabs, and Issue #4 Windows Unicode font fallback (`𖠋`, `𐙚`, `ᨠᩧ`). |
+| `Telegram/SourceFiles/mtproto/*` | `crates/mtproto/src/{config,client,client_ops,media_ops,updates_pump,proxy,vmess_vless,ws_transport}.rs` (`LuxuryMtprotoAdapter`) | Layer 233 `grammers-client` / `grammers-mtsender` / `grammers-mtproto` (`libsql` disabled), QR/Phone/2FA/BotToken auth, live `updates_pump`, `iter_dialogs`, `getDialogFilters`, `upload_and_send_media`, `download_media_file`, `WsRouteTable`, SOCKS5, HTTP CONNECT, `dd`/`ee` fake-TLS, and `vmess://` / `vless://` loopback bridge. |
+| `Telegram/SourceFiles/_other/zxcvbn_translit.cpp` & `lang/*` & `Telegram/Resources/**` | `crates/zxcvbn-translit`, `crates/l10n` (`318` EN+RU keys), `crates/design-tokens` (`51` tokens, `4` themes), `crates/app/src/{assets,asset_catalog}.rs` | Pure-Rust Cyrillic/Latin transliterator, compile-time EN+RU localization + CLDR plurals + brand sanitizer, and `126` embedded app/brand/UI PNG+SVG+ICO assets served via `LuxuryAssetSource` (`"icons/..."` + normalized lookup). |
+
+---
+
+## Test Mapping
+
+| Original C++ / Issue Target | Rust Test (`crate::...`) | Status |
+|---|---|---|
+| `zxcvbn_translit` UTF-8 & Cyrillic parity (`7` cases + fuzz) | `crates/zxcvbn-translit`: 13 unit/proptest tests | PASS (`13/13`) |
+| Domain IDs, `GhostConfig`, tracking stripper, `SoA` grouping/rekey, Wave 5 models | `crates/domain`: 16 unit/proptest/rstest tests | PASS (`16/16`) |
+| `luxury*.style` tokens, contrast ratios, 8 peer colors, 4 theme presets | `crates/design-tokens`: 3 unit tests + `xtask check-parity` | PASS (`3/3`) |
+| EN+RU `l10n` key coverage, East Slavic plural rules, placeholders, branding | `crates/l10n/tests/l10n_coverage.rs`: 7 integration tests + `xtask check-parity` | PASS (`7/7`) |
+| Layer 233 TL builders, QR/OTP/2FA/BotToken/Media/Updates/ReceiveOnly/`WsRouteTable`/`vmess`/`vless` | `crates/mtproto`: 24 unit tests | PASS (`24/24`) |
+| Vault encryption (`Argon2id` + `ChaCha20-Poly1305`), `redb` archive + `MediaMeta` `rkyv`, Tantivy trigram/2-char, media cache, atomic `.broken` settings, `ayudata.db` | `crates/storage`: 2 unit + 6 integration tests (`8` default) / 7 integration (`9` with `--all-features` `legacy-import`) | PASS (`9/9` `--all-features`) |
+| Seeded A/B differential parity (`zxcvbn-translit`, `SoA` grouping/rekey, tracking stripper, URL safety, Ghost scheduling/exclusions) | `crates/core/tests/parity_ab.rs`: 4 tests over 6 `SplitMix64` seeds | PASS (`4/4`) |
+| Core engine, Ghost, Anti-Recall, Watcher, Filters, Forwarding, Audio/Translator, WebApp DPI proxy, `TransportPort` wiring, Wave 5 live updates/BotToken/Downloads/ReceiveOnly/`SelectBetween` | `crates/core/tests/*.rs`: 11 integration test suites (`37` total in `core`) | PASS (`37/37`) |
+| GPUI shell, themes, `Ctrl+K`, clipboard/file-picker/telemetry, Wave 5 modals, Issue #2/#4 (`𖠋`, `𐙚`, `ᨠᩧ`)/#6 selection bar | `crates/ui`: 7 unit/GPUI `TestApp` tests (`tests::*` + `tests_wave5::*`) | PASS (`7/7`) |
+| Win32 `SetWindowDisplayAffinity` `WDA_EXCLUDEFROMCAPTURE` / `WDA_MONITOR` fallback & non-Win32 rejection | `crates/win-capture-guard`: 2 unit tests | PASS (`2/2`) |
+| CLI switches, panic secret redaction, 126-asset `LuxuryAssetSource`, Streamer guard mapping, end-to-end `CoreEngine`+`UiBridge` headless smoke | `crates/app`: 9 unit tests + release `--version` & live/preview `--headless-smoke` | PASS (`9/9`) |
+| Source hygiene scanner (`forbid(unsafe_code)`, `win-capture-guard` exemption, zero stubs), asset sync, token/l10n parity, PGO dry-run | `crates/xtask`: 11 unit tests + `xtask verify` + `xtask check-parity` | PASS (`11/11`) |
+
+---
+
+## Deliberate Differences
+
+1. **Zero `unsafe` Except One Audited Win32 Capture-Guard Boundary:** Ten of the eleven workspace crates enforce `#![forbid(unsafe_code)]`. `crates/win-capture-guard` is explicitly isolated in `rust-app/Cargo.toml` and `crates/xtask/src/scanner.rs` to hold a single `#[expect(unsafe_code)]` / `// SAFETY:` block calling `SetWindowDisplayAffinity` on Windows (`#cfg(not(windows))` compiles to `Ok(())`).
+2. **Pure-Rust Infrastructure Stack:** Qt/SQLite/OpenSSL/FFmpeg hot paths are replaced with `gpui-ce`, `redb`, `tantivy`, `chacha20poly1305`, `argon2`, `blake3`, `rustls` (`ring`), and `symphonia` + `rodio`. Only optional `ayudata.db` migration (`--features legacy-import`) links bundled `rusqlite` read-only.
+3. **Zero-Multi-Bool & Checked Newtype Contracts:** `clippy.toml` (`max-fn-params-bools = 0`) eliminates boolean flag ambiguity using typed enums (`ToggleState`, `ForwardAttribution`, `CaptureProtectionMode`, `DialogSortMode`, `DialogFilterBar`, `DownloadCategory`, `DownloadScope`, `MarkReadMode`) and `bitflags`.
+4. **Offline Delivery Boundaries:** Live Telegram DC network calls, interactive desktop GPU rendering (`launch_gui`), live microphone/camera recording, out-of-process JS plugin execution, RSA-4096 self-updater, legacy `tdata/` AES-IGE decryption, Calls, HTML/JSON Chat Export, and Business/Stars/Gifts remain outside verified runtime scope.
+
+---
+
+## Preserved Quirks
+
+- **Legacy Single-Dash CLI Switches:** `crates/app/src/cli.rs` normalizes `-workdir`, `-key`, `-ghost`, `-noplugins`, `-scale`, `-preview`, and `-headless-smoke` alongside `--flag` equivalents.
+- **Ghost Mutual Exclusions & Receive-Only Semantics:** `useScheduledMessages` suppresses `markReadAfterAction`, per-chat `GhostSendWithoutSound` mandates compose with `-ghost`, and `RECEIVE_ONLY_MODE` blocks all 7 outgoing RPC mutations cleanly.
+- **Topic Fallback, Zalgo Exemptions & Issue #6 Range Selection:** Preserves `(topic_id == requested || topic_id == TopicId::NONE)` archive queries, Burmese/Tibetan/Hebrew/Indic exemption parity in `filter_zalgo`, byte-for-byte UTF-8 rejection in `zxcvbn-translit`, and extending `SelectBetweenMessages` ranges monotonically up to the selection limit.
+
+---
+
+## Verification, CI & Parity Commands
+
+All commands executed cleanly from clean `target/` with `rustc 1.99.0` (`x86_64-pc-windows-msvc`) and `CARGO_INCREMENTAL=0` in `d:\Projects\LuxuryGram\rust-app` (automated in CI via `.github/workflows/rust.yml` for `rust` branch pushes/PRs, with `branches-ignore: [rust]` / `'!rust'` isolating C++/Qt workflows):
+
+- `cargo run -p xtask -- check-parity` -> **PASS** (`4 theme presets, 8 peer colors, 318 EN+RU l10n keys, 12 app icons, 6 brand assets, 96 UI icons`)
+- `cargo run -p xtask -- verify` -> **PASS** (`11 crates, 168 files, 0 violations`, `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace` `137 passed, 0 failed`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`)
+- `cargo test --workspace --all-features` -> **PASS** (**`138 passed, 0 failed, 0 ignored`**)
+- `cargo build --release -p luxurygram` -> **PASS** (`target\release\luxurygram.exe`, `36,731,904` bytes, SHA-256 `CBE30BD60C27C85CF76027D5F56423ACCC5B3188578F2F70423BCB6BA44DC6DF`, fat LTO + `codegen-units = 1` + `panic = "abort"`)
+- `.\target\release\luxurygram.exe --version` -> **PASS** (`luxurygram 1.0.26`)
+- `.\target\release\luxurygram.exe --headless-smoke` -> **PASS** (exit `0`, `snapshot_generation: 2`, `dialog_count: 0`, `icon_dimensions: [256, 256]`, `icon_bytes: 128880`, `brand_clean: true`)
+- `.\target\release\luxurygram.exe --preview -ghost -scale 125 --headless-smoke` -> **PASS** (exit `0`, `cli_ghost_forced: "Enabled"`, `ui_scale_percent: 125`, `effective_ghost_suppressed: "Enabled"`, `snapshot_generation: 3`, `dialog_count: 6`, `brand_clean: true`)
+- `crates/core/tests/parity_ab.rs` -> **PASS** (`4/4` tests across 6 deterministic `SplitMix64` seeds)

@@ -1,0 +1,176 @@
+name: Rust.
+
+on:
+  push:
+    branches:
+      - rust
+  pull_request:
+    branches:
+      - rust
+  workflow_dispatch:
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  windows:
+    name: Windows x64 (Rust + GPUI)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: rust-app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            rust-app/target
+          key: ${{ runner.os }}-${{ runner.arch }}-rust-${{ hashFiles('rust-app/Cargo.lock', 'rust-app/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-rust-
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy check
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Test workspace (--all-features)
+        run: cargo test --workspace --all-features
+
+      - name: Run xtask verify
+        run: cargo run -p xtask -- verify
+
+      - name: Run xtask check-parity
+        run: cargo run -p xtask -- check-parity
+
+      - name: Build release binary
+        run: cargo build --release -p luxurygram
+
+      - name: Smoke-test release binary
+        run: |
+          $exe = ".\target\release\luxurygram.exe"
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe --headless-smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe --preview --headless-smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package portable archive and SHA256SUMS.txt
+        run: |
+          $stage = Join-Path $PWD "dist\stage\LuxuryGram-Rust-win-x64"
+          $out = Join-Path $PWD "dist\upload"
+          Remove-Item -Recurse -Force (Join-Path $PWD "dist") -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage, $out | Out-Null
+
+          Copy-Item ".\target\release\luxurygram.exe" -Destination $stage
+          Copy-Item ".\assets" -Destination $stage -Recurse
+          if (Test-Path "..\LICENSE") { Copy-Item "..\LICENSE" -Destination $stage }
+          if (Test-Path "..\LEGAL") { Copy-Item "..\LEGAL" -Destination $stage }
+
+          $zipPath = Join-Path $out "LuxuryGram-Rust-win-x64.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $shaZip = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLowerInvariant()
+          $sums = "$shaZip  LuxuryGram-Rust-win-x64.zip`n"
+          [System.IO.File]::WriteAllText((Join-Path $out "SHA256SUMS.txt"), $sums, [System.Text.UTF8Encoding]::new($false))
+          Get-Content (Join-Path $out "SHA256SUMS.txt")
+
+      - name: Upload Windows portable artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: LuxuryGram-Rust-win-x64
+          path: |
+            rust-app/dist/upload/LuxuryGram-Rust-win-x64.zip
+            rust-app/dist/upload/SHA256SUMS.txt
+          retention-days: 7
+
+  linux:
+    name: Linux x64 (Rust + GPUI)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust-app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux desktop and audio build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libssl-dev \
+            libvulkan-dev \
+            libwayland-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev
+
+      - name: Setup Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            rust-app/target
+          key: ${{ runner.os }}-${{ runner.arch }}-rust-${{ hashFiles('rust-app/Cargo.lock', 'rust-app/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-rust-
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy check
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Test workspace (--all-features)
+        run: cargo test --workspace --all-features
+
+      - name: Run xtask verify
+        run: cargo run -p xtask -- verify
+
+      - name: Run xtask check-parity
+        run: cargo run -p xtask -- check-parity

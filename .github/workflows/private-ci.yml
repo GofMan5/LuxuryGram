@@ -5,6 +5,7 @@ on:
     branches:
       - 'private-ci/**'
       - 'private-ci-*'
+      - '!rust'
 
 concurrency:
   group: private-ci-${{ github.ref }}

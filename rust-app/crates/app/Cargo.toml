@@ -1,0 +1,39 @@
+[package]
+name = "luxurygram"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chacha20poly1305.workspace = true
+clap.workspace = true
+compact_str.workspace = true
+directories.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+image.workspace = true
+luxurygram-core.workspace = true
+luxurygram-domain.workspace = true
+luxurygram-l10n.workspace = true
+luxurygram-mtproto.workspace = true
+luxurygram-storage.workspace = true
+luxurygram-ui.workspace = true
+luxurygram-win-capture-guard.workspace = true
+mimalloc.workspace = true
+raw-window-handle.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gpui = { workspace = true, features = ["wayland", "x11"] }
+gpui_platform = { workspace = true, features = ["wayland", "x11"] }
+
+[lints]
+workspace = true

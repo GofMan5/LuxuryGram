@@ -15,6 +15,7 @@ on:
     # on their own workflows.
     branches:
       - '**'
+      - '!rust'
       - '!public-canary'
       - '!private-canary'
       - '!private-ci/**'
@@ -40,6 +41,8 @@ on:
       - 'Telegram/configure.sh'
       - 'Telegram/Telegram.plist'
   pull_request:
+    branches-ignore:
+      - rust
     paths-ignore:
       - 'docs/**'
       - '**.md'

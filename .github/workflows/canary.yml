@@ -108,6 +108,7 @@ on:
     branches:
       - public-canary
       - private-canary
+      - '!rust'
 
 concurrency:
   group: canary-publish

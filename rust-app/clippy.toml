@@ -1,0 +1,7 @@
+# Luxury Rust clippy configuration (adapted from BeautifulRust).
+# Flag any function with a bool parameter: prefer two-variant enums or split methods.
+max-fn-params-bools = 0
+
+# Allow unwrap() and printing in tests, where panics are assertions.
+allow-unwrap-in-tests = true
+allow-print-in-tests = true

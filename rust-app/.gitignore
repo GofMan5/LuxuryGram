@@ -1,0 +1,8 @@
+/target/
+/dist/
+**/*.rs.bk
+/pgo-data/
+*.profraw
+*.profdata
+.DS_Store
+Thumbs.db

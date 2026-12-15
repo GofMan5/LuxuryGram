@@ -1,0 +1,184 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/domain",
+  "crates/design-tokens",
+  "crates/zxcvbn-translit",
+  "crates/l10n",
+  "crates/mtproto",
+  "crates/storage",
+  "crates/core",
+  "crates/ui",
+  "crates/app",
+  "crates/win-capture-guard",
+  "crates/xtask",
+]
+
+[workspace.package]
+version = "1.0.26"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+# --- Internal Workspace Crates ---
+luxurygram-domain = { path = "crates/domain" }
+luxurygram-design-tokens = { path = "crates/design-tokens" }
+luxurygram-zxcvbn-translit = { path = "crates/zxcvbn-translit" }
+luxurygram-l10n = { path = "crates/l10n" }
+luxurygram-mtproto = { path = "crates/mtproto" }
+luxurygram-storage = { path = "crates/storage" }
+luxurygram-core = { path = "crates/core" }
+luxurygram-ui = { path = "crates/ui" }
+luxurygram-win-capture-guard = { path = "crates/win-capture-guard" }
+
+# --- Native GPUI Desktop UI (GPUI-CE 0.3.0 pinned per ADR-008) ---
+gpui = { package = "gpui-ce", version = "=0.3.0", default-features = false, features = ["font-kit", "image-default-formats"] }
+gpui_platform = { package = "gpui_ce_platform", version = "=0.3.0", default-features = false }
+gpui_ce_elements = { version = "=0.3.0" }
+raw-window-handle = "0.6"
+tray-icon = { version = "0.28", default-features = false, features = ["muda-common-controls-v6"] }
+
+# --- Pure-Rust MTProto & Telegram Protocol (Layer 233) ---
+grammers-client = { version = "0.12", default-features = false, features = ["fs", "proxy", "markdown", "html", "parse_invite_link"] }
+grammers-mtproto = "0.12"
+grammers-mtsender = { version = "0.12", features = ["proxy"] }
+grammers-session = { version = "0.12", default-features = false, features = ["serde"] }
+grammers-tl-types = { version = "0.12", features = ["tl-api", "tl-mtproto", "impl-serde"] }
+grammers-crypto = "0.12"
+
+# --- Async Runtime, TLS, WebSocket, HTTP & Proxies ---
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "net", "sync", "time", "fs", "signal"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "socks", "stream", "gzip", "zstd"] }
+tokio-socks = "0.5"
+hickory-resolver = "0.26"
+url = "2.5"
+
+# --- Pure-Rust Cryptography ---
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "getrandom", "zeroize"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash", "zeroize"] }
+blake3 = "1.8"
+sha2 = "0.11"
+aes = { version = "0.9", features = ["zeroize"] }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15", "std"] }
+num-bigint = "0.5"
+zeroize = { version = "1.9", features = ["derive"] }
+
+# --- Multithreading, Lock-Free Snapshots, Zero-Copy & SoA ---
+rayon = "1.12"
+flume = "0.12"
+parking_lot = "0.13"
+arc-swap = "1.9"
+bytes = { version = "1.12", features = ["serde"] }
+smallvec = { version = "1.16", features = ["serde", "union", "const_new"] }
+compact_str = { version = "0.10", features = ["serde"] }
+indexmap = { version = "2.15", features = ["serde"] }
+foldhash = "0.2"
+slotmap = "1.1"
+memchr = "2.8"
+aho-corasick = "1.1"
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck"] }
+mimalloc = "0.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+bitflags = { version = "2.13", features = ["serde"] }
+
+# --- Pure-Rust Local Storage, Compression, Search, Text & Media ---
+redb = "5.0"
+fjall = { version = "3.1", default-features = false, features = ["lz4"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+zstd = { version = "0.14", default-features = false, features = ["arrays", "zdict_builder"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "frame", "checked-decode"] }
+tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression", "zstd-compression"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "ico", "rayon"] }
+symphonia = { version = "0.6", default-features = false, features = ["opt-simd", "id3v1", "id3v2", "mp3", "ogg", "vorbis", "aac", "flac", "wav", "isomp4"] }
+rodio = { version = "0.23", default-features = false, features = ["playback", "recording"] }
+qrcode = { version = "0.15", default-features = false }
+regex = "1.13"
+fancy-regex = "0.21"
+unicode-normalization = "0.1"
+unicode-segmentation = "1.14"
+icu_casemap = "2.4"
+
+# --- CLI, Config, Platform, Errors & Serde ---
+clap = { version = "4.6", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+open = "5.4"
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+thiserror = "2.0"
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+
+# --- Verification & Benchmarking ---
+proptest = "1.12"
+rstest = "0.29"
+criterion = { version = "0.8", default-features = false, features = ["html_reports", "rayon"] }
+divan = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+unwrap_used = "warn"
+expect_used = "allow"
+panic_in_result_fn = "warn"
+missing_panics_doc = "warn"
+missing_errors_doc = "warn"
+missing_assert_message = "warn"
+
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+rc_buffer = "warn"
+
+exhaustive_enums = "warn"
+
+string_add = "warn"
+wildcard_imports = "warn"
+
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+as_conversions = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+module_inception = "allow"
+enum_glob_use = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.bench]
+inherits = "release"
+debug = true
+strip = false

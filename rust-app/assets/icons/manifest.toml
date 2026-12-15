@@ -1,0 +1,1530 @@
+schema_version = 1
+product = "LuxuryGram"
+source_root = "Telegram/Resources/art/luxury"
+total_app_icons = 12
+total_brand_assets = 6
+total_ui_icons = 96
+
+[[app_icons]]
+id = "default"
+display_name = "LuxuryGram Default"
+domain_variant = "Default"
+preview_path = "default/app.png"
+preview_format = "png"
+width = 1024
+height = 1024
+has_alpha = true
+preview_bytes = 1143987
+preview_blake3 = "7c0cf933812d7a78e2e845b9fe74aab0abebeda31cf87d92a87179dfd651b8c8"
+ico_path = "default/app_icon.ico"
+ico_bytes = 128880
+ico_blake3 = "13507ae379186f33f8990573373bd6af62bdc42ec0f2300573adea4673cac312"
+ico_sizes = [
+    "16x16",
+    "20x20",
+    "24x24",
+    "32x32",
+    "40x40",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "alt"
+display_name = "LuxuryGram Alt"
+domain_variant = "Alt"
+preview_path = "alt/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 2202
+preview_blake3 = "50b7379fa72390f9aaa97fedf467f04bf13b9dfbaaae07bb9db25c2bc1854c60"
+ico_path = "alt/app_icon.ico"
+ico_bytes = 25157
+ico_blake3 = "9382f7a0c6eb8bafd9134c6f6dee01b9f0ae93ee09d7b01d3fcbc3de24df35be"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "discord"
+display_name = "Discord"
+domain_variant = "Discord"
+preview_path = "discord/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 2210
+preview_blake3 = "37f308565ffc9c9b182d1d330ad57b810cc3bb64dc5378decc45bc0c6520308c"
+ico_path = "discord/app_icon.ico"
+ico_bytes = 28077
+ico_blake3 = "eab847c6dda57b4dfe79f73883ce6bc7a7cbe1c7ca25f0ead81b7e5257789f11"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "spotify"
+display_name = "Spotify"
+domain_variant = "Spotify"
+preview_path = "spotify/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 2215
+preview_blake3 = "218464b22208277333ae7e4ab9e600a8ad4bb9ff144ea4202185b1b4afc12143"
+ico_path = "spotify/app_icon.ico"
+ico_bytes = 26979
+ico_blake3 = "6a3d1812a5ad06ac3be566d7869ce2ee9e044fa0e47179155478960526a98f36"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "extera"
+display_name = "Extera"
+domain_variant = "Extera"
+preview_path = "extera/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 3258
+preview_blake3 = "3151125a2812ffdef57a8a04d909e0a5d9cfcff6d828444bc39c221f5e1506ee"
+ico_path = "extera/app_icon.ico"
+ico_bytes = 30147
+ico_blake3 = "87342ec84053ebf388b448d9a9fa832c8e89dc905ca8e638cbef35c7f8ece683"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "nothing"
+display_name = "Nothing"
+domain_variant = "Nothing"
+preview_path = "nothing/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 2268
+preview_blake3 = "0472a7d4e94947409b7ba6798b51b0969cfa946143aafd51698958ae8f7e0e5b"
+ico_path = "nothing/app_icon.ico"
+ico_bytes = 26650
+ico_blake3 = "221d49ed1c99ca9000061a6d67825a87a5811e1271978bd397db755c8fa1943d"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "bard"
+display_name = "Bard"
+domain_variant = "Bard"
+preview_path = "bard/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 6072
+preview_blake3 = "79699f51f7ed88215f65eedd1e73f4b7bf8f89101dd22692d6b16404b772cd8b"
+ico_path = "bard/app_icon.ico"
+ico_bytes = 35965
+ico_blake3 = "d4e0c0825716468c686343da1be8cc19a7c635f92b6fe0e78e89073a830a9eac"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "yaplus"
+display_name = "YaPlus"
+domain_variant = "YaPlus"
+preview_path = "yaplus/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 5337
+preview_blake3 = "75b2a0ba9a208819278c8006186d86ac7a61c59e5749bd8e4af070c48c5e79ef"
+ico_path = "yaplus/app_icon.ico"
+ico_bytes = 27996
+ico_blake3 = "f66a37a1874eec42d0d89255caac8cdb2830c26f7d093087becf2d38a3efcfe7"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "win95"
+display_name = "Windows 95"
+domain_variant = "Win95"
+preview_path = "win95/app.png"
+preview_format = "png"
+width = 256
+height = 256
+has_alpha = true
+preview_bytes = 9197
+preview_blake3 = "74c29141c89d4833b5f4974c0af551c402e59ac5a078a74c290d7c44e221a23e"
+ico_path = "win95/app_icon.ico"
+ico_bytes = 34704
+ico_blake3 = "9f96c9f1d2a0c7b8ee37f18b637556063b321d2656d3b73a948a7cc3d9afa702"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "chibi"
+display_name = "Chibi"
+domain_variant = "Chibi"
+preview_path = "chibi/app.png"
+preview_format = "png"
+width = 256
+height = 256
+has_alpha = true
+preview_bytes = 4134
+preview_blake3 = "93bc60f521782644a0437650d51a239a72b39b5477120711840fdf0d858b59f8"
+ico_path = "chibi/app_icon.ico"
+ico_bytes = 36305
+ico_blake3 = "e896e2556eea6f0550b43286e476d1f524ca7c8889d9a4b5ac96be68e347cf7d"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "chibi2"
+display_name = "Chibi 2"
+domain_variant = "Chibi2"
+preview_path = "chibi2/app.png"
+preview_format = "png"
+width = 256
+height = 256
+has_alpha = true
+preview_bytes = 16087
+preview_blake3 = "1704e79799014323b77483aaca083f88c6c250a5a9b35c42faa31149c1c1aff9"
+ico_path = "chibi2/app_icon.ico"
+ico_bytes = 56794
+ico_blake3 = "cdb20274266a88702f91fa5793b17760b368a0d74636c58e13b1589d44d401e5"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[app_icons]]
+id = "extera2"
+display_name = "Extera 2"
+domain_variant = "Extera2"
+preview_path = "extera2/app.svg"
+preview_format = "svg"
+width = 1200
+height = 1200
+has_alpha = true
+preview_bytes = 776
+preview_blake3 = "20f671e756d3ccf4a480d995f720780759d23310040465f4d31dc83f9abb9a76"
+ico_path = "extera2/app_icon.ico"
+ico_bytes = 18905
+ico_blake3 = "837d9d7b431679578c53d7cfd6c6d605248fb08eb6371b5fd2c9609f4b0a77f7"
+ico_sizes = [
+    "16x16",
+    "24x24",
+    "32x32",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[brand_assets]]
+id = "logo_256"
+path = "brand/logo_256.png"
+source_path = "Telegram/Resources/art/logo_256.png"
+format = "png"
+width = 256
+height = 256
+has_alpha = true
+bytes = 76370
+blake3 = "0828a1fc63d95d8136ce88f42a517518f1a7e46fbed88eeb54dfc24713e3ee19"
+ico_sizes = []
+
+[[brand_assets]]
+id = "logo_256_no_margin"
+path = "brand/logo_256_no_margin.png"
+source_path = "Telegram/Resources/art/logo_256_no_margin.png"
+format = "png"
+width = 256
+height = 256
+has_alpha = true
+bytes = 76370
+blake3 = "0828a1fc63d95d8136ce88f42a517518f1a7e46fbed88eeb54dfc24713e3ee19"
+ico_sizes = []
+
+[[brand_assets]]
+id = "icon512"
+path = "brand/icon512.png"
+source_path = "Telegram/Resources/art/icon512.png"
+format = "png"
+width = 512
+height = 512
+has_alpha = true
+bytes = 295373
+blake3 = "0113a99056e7173cd84ef4a122e363679d79f0d7510e73c525f6afb059da28d3"
+ico_sizes = []
+
+[[brand_assets]]
+id = "icon_round512@2x"
+path = "brand/icon_round512@2x.png"
+source_path = "Telegram/Resources/art/icon_round512@2x.png"
+format = "png"
+width = 1024
+height = 1024
+has_alpha = true
+bytes = 1143987
+blake3 = "7c0cf933812d7a78e2e845b9fe74aab0abebeda31cf87d92a87179dfd651b8c8"
+ico_sizes = []
+
+[[brand_assets]]
+id = "icon256_ico"
+path = "brand/icon256.ico"
+source_path = "Telegram/Resources/art/icon256.ico"
+format = "ico"
+width = 256
+height = 256
+has_alpha = true
+bytes = 128880
+blake3 = "13507ae379186f33f8990573373bd6af62bdc42ec0f2300573adea4673cac312"
+ico_sizes = [
+    "16x16",
+    "20x20",
+    "24x24",
+    "32x32",
+    "40x40",
+    "48x48",
+    "64x64",
+    "128x128",
+    "256x256",
+]
+
+[[brand_assets]]
+id = "nocover"
+path = "brand/nocover.svg"
+source_path = "Telegram/Resources/icons/luxury/nocover.svg"
+format = "svg"
+width = 24
+height = 24
+has_alpha = true
+bytes = 821
+blake3 = "f2017defb83f91d1e07eb4955ea4ffc1464cfaeff4568c5b62e306830b26a92a"
+ico_sizes = []
+
+[[ui_icons]]
+id = "luxury_burnt"
+category = "luxury"
+path = "ui/luxury/burnt.png"
+source_path = "Telegram/Resources/icons/luxury/burnt@2x.png"
+format = "png"
+width = 40
+height = 48
+has_alpha = true
+bytes = 559
+blake3 = "2dc96f10bfac5b0bbd4bb76519cc93569539bed76d45d039d7070df8af95c899"
+
+[[ui_icons]]
+id = "luxury_channel"
+category = "luxury"
+path = "ui/luxury/channel.png"
+source_path = "Telegram/Resources/icons/luxury/channel@2x.png"
+format = "png"
+width = 24
+height = 24
+has_alpha = true
+bytes = 407
+blake3 = "3250b22f85f541cdc6b89e4727d4c88cac63e3b03fc4ac858d87581fe25b2d29"
+
+[[ui_icons]]
+id = "luxury_contacts_mutual"
+category = "luxury"
+path = "ui/luxury/contacts_mutual.png"
+source_path = "Telegram/Resources/icons/luxury/contacts_mutual@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 971
+blake3 = "46080489f67067e2e5dba9aa6d15629c54c816f17b1fda003c82ede473799d4f"
+
+[[ui_icons]]
+id = "luxury_edited"
+category = "luxury"
+path = "ui/luxury/edited.png"
+source_path = "Telegram/Resources/icons/luxury/edited@2x.png"
+format = "png"
+width = 40
+height = 48
+has_alpha = true
+bytes = 475
+blake3 = "9d8447067e11ec1b14f28709c8fd6d6d4b110ac7643932e8ea177333e5539863"
+
+[[ui_icons]]
+id = "luxury_edits_history"
+category = "luxury"
+path = "ui/luxury/edits_history.png"
+source_path = "Telegram/Resources/icons/luxury/edits_history@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 713
+blake3 = "33c680963c4a6b9ab665032dbe68c439e8b50b680cdbce26c412d1e8d509c6e9"
+
+[[ui_icons]]
+id = "luxury_ghost"
+category = "luxury"
+path = "ui/luxury/ghost.png"
+source_path = "Telegram/Resources/icons/luxury/ghost@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 844
+blake3 = "39a5455294018a54e0553de872eb09476ef04538c3065f24bd4f29500759765c"
+
+[[ui_icons]]
+id = "luxury_ghost_mode_global"
+category = "luxury"
+path = "ui/luxury/ghost_mode_global.png"
+source_path = "Telegram/Resources/icons/luxury/ghost_mode_global@2x.png"
+format = "png"
+width = 52
+height = 52
+has_alpha = true
+bytes = 785
+blake3 = "69e0c7726d078966369a75f08512e2c1946b197e1923816fd9a632d52331b115"
+
+[[ui_icons]]
+id = "luxury_ghost_tray"
+category = "luxury"
+path = "ui/luxury/ghost_tray.png"
+source_path = "Telegram/Resources/icons/luxury/ghost_tray@2x.png"
+format = "png"
+width = 32
+height = 32
+has_alpha = true
+bytes = 680
+blake3 = "ab6114fabcdcb373c7d97d90a79cc641b7a3d543e78c29e56187182c34fefca1"
+
+[[ui_icons]]
+id = "luxury_history_file_plugin"
+category = "luxury"
+path = "ui/luxury/history_file_plugin.png"
+source_path = "Telegram/Resources/icons/luxury/history_file_plugin@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = true
+bytes = 608
+blake3 = "e87fd8caed547f6ea01ac588935943f81392698f1d1de954465de8bab61ea872"
+
+[[ui_icons]]
+id = "luxury_lread"
+category = "luxury"
+path = "ui/luxury/lread.png"
+source_path = "Telegram/Resources/icons/luxury/lread@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 776
+blake3 = "6b089be68bf605236712a5edc53ec73d7359e2882bf233ecc893b9de17f5fb5f"
+
+[[ui_icons]]
+id = "luxury_nocover"
+category = "luxury"
+path = "ui/luxury/nocover.svg"
+source_path = "Telegram/Resources/icons/luxury/nocover.svg"
+format = "svg"
+width = 24
+height = 24
+has_alpha = true
+bytes = 821
+blake3 = "f2017defb83f91d1e07eb4955ea4ffc1464cfaeff4568c5b62e306830b26a92a"
+
+[[ui_icons]]
+id = "luxury_repeat"
+category = "luxury"
+path = "ui/luxury/repeat.png"
+source_path = "Telegram/Resources/icons/luxury/repeat@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 870
+blake3 = "bac19c4edc9d842cfec30fa11f8bd03837526bc4646ecfa9ecb151171e76b34e"
+
+[[ui_icons]]
+id = "luxury_sread"
+category = "luxury"
+path = "ui/luxury/sread.png"
+source_path = "Telegram/Resources/icons/luxury/sread@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 745
+blake3 = "f12ae0e71d1c0e78138dc878acf2ada7582bd000745f3f2015d5953bbb0db306"
+
+[[ui_icons]]
+id = "luxury_streamer"
+category = "luxury"
+path = "ui/luxury/streamer.png"
+source_path = "Telegram/Resources/icons/luxury/streamer@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 1067
+blake3 = "7dbe61c29e04319a351fb8f50ec73c7e8a1463b2a8e6643e01810a8dd82fe50d"
+
+[[ui_icons]]
+id = "luxury_top_bar_admins"
+category = "luxury"
+path = "ui/luxury/top_bar_admins.png"
+source_path = "Telegram/Resources/icons/luxury/top_bar_admins@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = true
+bytes = 1174
+blake3 = "c22ed7e29b8c8c74e1a56817d7b326f49328c83a3b744297e9c3990a1cb42c3d"
+
+[[ui_icons]]
+id = "luxury_top_bar_recent_actions"
+category = "luxury"
+path = "ui/luxury/top_bar_recent_actions.png"
+source_path = "Telegram/Resources/icons/luxury/top_bar_recent_actions@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = true
+bytes = 901
+blake3 = "68c1cb5eb9fb976a7a2d8bfbb01a836ad60d7fb005d8d02c878540cafb81cc86"
+
+[[ui_icons]]
+id = "luxury_to_beginning"
+category = "luxury"
+path = "ui/luxury/to_beginning.png"
+source_path = "Telegram/Resources/icons/luxury/to_beginning@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 855
+blake3 = "9ae55bd3ba5453e37bb5eaf76312fc833ecb72aa5c7608bde3b80d0ddd4439fe"
+
+[[ui_icons]]
+id = "luxury_trash_bin"
+category = "luxury"
+path = "ui/luxury/trash_bin.png"
+source_path = "Telegram/Resources/icons/luxury/trash_bin@2x.png"
+format = "png"
+width = 40
+height = 48
+has_alpha = true
+bytes = 462
+blake3 = "631d2a3ebfb02627f90f2f50a66f8190a7e7a033172a49a3873d66171d6d99ca"
+
+[[ui_icons]]
+id = "luxury_message_field_attach"
+category = "luxury"
+path = "ui/luxury/message_field/attach.png"
+source_path = "Telegram/Resources/icons/luxury/message_field/attach@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 789
+blake3 = "fc49b8d24a1cdcac0e2027df33afb28e62f3621be9653f1db56994e38249bd66"
+
+[[ui_icons]]
+id = "luxury_message_field_commands"
+category = "luxury"
+path = "ui/luxury/message_field/commands.png"
+source_path = "Telegram/Resources/icons/luxury/message_field/commands@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 760
+blake3 = "2b9f22946f620b98db2e88bddbb152443f7f47cd410d5d1114bbc4400ea70c2b"
+
+[[ui_icons]]
+id = "luxury_message_field_emoji"
+category = "luxury"
+path = "ui/luxury/message_field/emoji.png"
+source_path = "Telegram/Resources/icons/luxury/message_field/emoji@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 970
+blake3 = "2aa58d4a5d018aaeaeeedde6e8d03638cfa0c704cee1107f43b34e9d5f41cddb"
+
+[[ui_icons]]
+id = "luxury_message_field_ttl"
+category = "luxury"
+path = "ui/luxury/message_field/ttl.png"
+source_path = "Telegram/Resources/icons/luxury/message_field/ttl@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 891
+blake3 = "b27e35567b3022f126fe780c31c047caa4da787a0ac5aa7ad90e389f9e699e7b"
+
+[[ui_icons]]
+id = "luxury_message_field_voice"
+category = "luxury"
+path = "ui/luxury/message_field/voice.png"
+source_path = "Telegram/Resources/icons/luxury/message_field/voice@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 911
+blake3 = "175c8ba06097eab2c602dfe5c8becf3f99723cf0a43bf104004c3e18532228f5"
+
+[[ui_icons]]
+id = "folder_airplane"
+category = "folders"
+path = "ui/folders/folders_airplane.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_airplane.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 551
+blake3 = "e40cac91fbcbacb599e4bc7dce9786034c4898d3f43e5a407cda3bc0d567fcf1"
+
+[[ui_icons]]
+id = "folder_all"
+category = "folders"
+path = "ui/folders/folders_all.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_all.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 885
+blake3 = "4aeb2f45a04d31a730535b89daa466dc73cd26f909df38190c9458e5516f7d51"
+
+[[ui_icons]]
+id = "folder_book"
+category = "folders"
+path = "ui/folders/folders_book.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_book.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 751
+blake3 = "682cda658a84a81332fe8ff7fa1414eecd5afc8919b922b0e1b824d095e6f48e"
+
+[[ui_icons]]
+id = "folder_bots"
+category = "folders"
+path = "ui/folders/folders_bots.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_bots.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1365
+blake3 = "d35cc9ae67e01268c8175d1a619366f3bed509cfc9ae558b6693849fa67902d7"
+
+[[ui_icons]]
+id = "folder_cat"
+category = "folders"
+path = "ui/folders/folders_cat.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_cat.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1307
+blake3 = "10d2576554c321697020356f4fb728d4cd0f42c6266e9c4d090167c08d7b56c1"
+
+[[ui_icons]]
+id = "folder_channels"
+category = "folders"
+path = "ui/folders/folders_channels.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_channels.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 830
+blake3 = "25065e0e8d2b38626577bd27f6e86c89e4f3b0284807d9e63a2a25fab2c4c6cd"
+
+[[ui_icons]]
+id = "folder_crown"
+category = "folders"
+path = "ui/folders/folders_crown.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_crown.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1097
+blake3 = "0cfc21dcf232ba99e4eff6d55cdd92a502cb87beb6303ada625f9a34415d908f"
+
+[[ui_icons]]
+id = "folder_custom"
+category = "folders"
+path = "ui/folders/folders_custom.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_custom.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 518
+blake3 = "a1cc9778ab2ed651d0883de090e2ec034887fa9e08eeef6c28a60981f5278f14"
+
+[[ui_icons]]
+id = "folder_edit"
+category = "folders"
+path = "ui/folders/folders_edit.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_edit.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 646
+blake3 = "ba767c22f3f1fb02ca3fd2d21430232249172f4383bc7c85651d84b9ec9a2d40"
+
+[[ui_icons]]
+id = "folder_favorite"
+category = "folders"
+path = "ui/folders/folders_favorite.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_favorite.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 801
+blake3 = "592a1ecd40b1b4862c8fd2eddb2e2b8eb992cf4b3feca36be467a37c9a92b9d0"
+
+[[ui_icons]]
+id = "folder_flower"
+category = "folders"
+path = "ui/folders/folders_flower.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_flower.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1163
+blake3 = "8561f9a488ee3fb4088355cab99fc42e908508a099288cdc53f114f8bf675aa2"
+
+[[ui_icons]]
+id = "folder_game"
+category = "folders"
+path = "ui/folders/folders_game.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_game.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1134
+blake3 = "3da4345711cf0e34ecaaaf9ae874f8406a7137d83bcfd7ca154020dd8217c70e"
+
+[[ui_icons]]
+id = "folder_group"
+category = "folders"
+path = "ui/folders/folders_group.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_group.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1010
+blake3 = "fbe55f66d32276820a055577cfe3ff82f82d2e9631305ae0e89aa5a96c249aae"
+
+[[ui_icons]]
+id = "folder_home"
+category = "folders"
+path = "ui/folders/folders_home.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_home.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 934
+blake3 = "f9adb4e3e8f0ff6ccb07177f26c9ec424cd7042f2cd707ea2f1f1b2bf40689b1"
+
+[[ui_icons]]
+id = "folder_light"
+category = "folders"
+path = "ui/folders/folders_light.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_light.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 820
+blake3 = "d0be6164597364d442684c5600042feeddcf7c984e4acf78079ee1e3f2827a91"
+
+[[ui_icons]]
+id = "folder_like"
+category = "folders"
+path = "ui/folders/folders_like.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_like.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 911
+blake3 = "4b502cfbc760aa2be862a99c34df08ba87852522a2ffcdbade9a29762f5deaf7"
+
+[[ui_icons]]
+id = "folder_love"
+category = "folders"
+path = "ui/folders/folders_love.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_love.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 515
+blake3 = "94b4c3b66e7a5f34f6793a961b59264732a7ce04156627419fdfaef18223c93c"
+
+[[ui_icons]]
+id = "folder_mask"
+category = "folders"
+path = "ui/folders/folders_mask.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_mask.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 949
+blake3 = "a9155f2149597379b4537beac484779564b0ced07e3f48b5f6541e574baa3056"
+
+[[ui_icons]]
+id = "folder_money"
+category = "folders"
+path = "ui/folders/folders_money.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_money.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1459
+blake3 = "46eca6e39ad33176530eb900fbea7fca689fd95be69a169970e04c34db5b28dc"
+
+[[ui_icons]]
+id = "folder_note"
+category = "folders"
+path = "ui/folders/folders_note.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_note.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 659
+blake3 = "f0c0c5f6ef9c62dc89a1390b7344dbbdf03f7d6653decbff6b9ed833a71d54e4"
+
+[[ui_icons]]
+id = "folder_palette"
+category = "folders"
+path = "ui/folders/folders_palette.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_palette.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1002
+blake3 = "aeced7a77f8d77cd982562fe41240014451772ee46a240e1b7a40e325c3745fe"
+
+[[ui_icons]]
+id = "folder_party"
+category = "folders"
+path = "ui/folders/folders_party.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_party.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 705
+blake3 = "4938320f9cfffeab500b204d914996a13332b37eb6b87f2e339cd4fdcfec1bb9"
+
+[[ui_icons]]
+id = "folder_private"
+category = "folders"
+path = "ui/folders/folders_private.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_private.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 861
+blake3 = "f19ed8627da8f03d5971e540c4c4aa2ed9b1b8a6d9307d9fb32dc76933c90410"
+
+[[ui_icons]]
+id = "folder_setup"
+category = "folders"
+path = "ui/folders/folders_setup.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_setup.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 975
+blake3 = "ab7438233343eb557981aef24f7d1b7097519eb4d607822498ef182476b9bb1b"
+
+[[ui_icons]]
+id = "folder_sport"
+category = "folders"
+path = "ui/folders/folders_sport.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_sport.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1416
+blake3 = "72fc3df06f460357797abdd04cabec33b6da9c06ded56841f3084def500cf130"
+
+[[ui_icons]]
+id = "folder_study"
+category = "folders"
+path = "ui/folders/folders_study.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_study.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 834
+blake3 = "a74b4a47076eaca2eda977fcd3f5c4c23e1466a6ba45cd8340197c65f8223c00"
+
+[[ui_icons]]
+id = "folder_trade"
+category = "folders"
+path = "ui/folders/folders_trade.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_trade.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1356
+blake3 = "99b68c6860f3540d44bcb9549f657e32b94b02d04dd180325a75f139e2039164"
+
+[[ui_icons]]
+id = "folder_travel"
+category = "folders"
+path = "ui/folders/folders_travel.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_travel.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 831
+blake3 = "3f0fdd1a3c13587ad508a3e633a85ed8bf23a014383fe9ce7abd69104ea30088"
+
+[[ui_icons]]
+id = "folder_unmuted"
+category = "folders"
+path = "ui/folders/folders_unmuted.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_unmuted.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 794
+blake3 = "aeb23006c0e8def283bf71b44d4f8223d034dc1423688795cdbe955de7d3218e"
+
+[[ui_icons]]
+id = "folder_unread"
+category = "folders"
+path = "ui/folders/folders_unread.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_unread.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 741
+blake3 = "fa71925f6d5ea670e2dcd6eb32b3d33c6b8981e75213b742ec4ba6d70dd8cf44"
+
+[[ui_icons]]
+id = "folder_work"
+category = "folders"
+path = "ui/folders/folders_work.svg"
+source_path = "Telegram/Resources/icons/folders/svg/folders_work.svg"
+format = "svg"
+width = 108
+height = 108
+has_alpha = true
+bytes = 1059
+blake3 = "a1561372b3d350b88c453362a9e407fb540386851fdfd074bb64f31f2d6509b8"
+
+[[ui_icons]]
+id = "common_chats"
+category = "common"
+path = "ui/common/chats.png"
+source_path = "Telegram/Resources/icons/menu/chats@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 1672
+blake3 = "e61bffea4999f85641dfe6ce8b0d6f2ea00864bbb7b8234e4555ca339f19cb9a"
+
+[[ui_icons]]
+id = "common_chat"
+category = "common"
+path = "ui/common/chat.png"
+source_path = "Telegram/Resources/icons/dialogs/dialogs_chat@2x.png"
+format = "png"
+width = 32
+height = 20
+has_alpha = false
+bytes = 688
+blake3 = "5b749bee103c6c81ecb69d97764a386e04d8e62a0519a95165f85783df4f5eac"
+
+[[ui_icons]]
+id = "common_media"
+category = "common"
+path = "ui/common/media.png"
+source_path = "Telegram/Resources/icons/menu/all_media@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 806
+blake3 = "e52cbb752c79de32708f32bac2312f2363f072e85d7ef1989be836e3b722e427"
+
+[[ui_icons]]
+id = "common_settings"
+category = "common"
+path = "ui/common/settings.png"
+source_path = "Telegram/Resources/icons/settings/settings@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 887
+blake3 = "f45849c223f1d7950151260849f657843b908ba68ff3d8e24352a405e552e921"
+
+[[ui_icons]]
+id = "common_search"
+category = "common"
+path = "ui/common/search.png"
+source_path = "Telegram/Resources/icons/menu/search@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 1029
+blake3 = "43735b3dbeeec242853769bb1c86e1d5692460b4e48ad532cd490d4fb525386b"
+
+[[ui_icons]]
+id = "common_top_bar_search"
+category = "common"
+path = "ui/common/top_bar_search.png"
+source_path = "Telegram/Resources/icons/top_bar_search@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = false
+bytes = 780
+blake3 = "cbba95337332943811ab21dda5b0dacb5b4815051021af76329fe8249b9050e8"
+
+[[ui_icons]]
+id = "common_pin"
+category = "common"
+path = "ui/common/pin.png"
+source_path = "Telegram/Resources/icons/menu/pin@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 942
+blake3 = "a9a201f6fdfc65c9662ef69996781eac0fd26c9ba9a47a61012ad3f0371017db"
+
+[[ui_icons]]
+id = "common_unpin"
+category = "common"
+path = "ui/common/unpin.png"
+source_path = "Telegram/Resources/icons/menu/unpin@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 835
+blake3 = "6816db58e024ee51731835d4df09dd5916f82c627ac7c938cb93f11bfe30e353"
+
+[[ui_icons]]
+id = "common_mute"
+category = "common"
+path = "ui/common/mute.svg"
+source_path = "Telegram/Resources/icons/profile/mute.svg"
+format = "svg"
+width = 24
+height = 24
+has_alpha = true
+bytes = 663
+blake3 = "04713d80368f74704f12ab8b11f294c62cee3290b7455796d4ff60f9c939fddb"
+
+[[ui_icons]]
+id = "common_unmute"
+category = "common"
+path = "ui/common/unmute.svg"
+source_path = "Telegram/Resources/icons/profile/unmute.svg"
+format = "svg"
+width = 24
+height = 24
+has_alpha = true
+bytes = 912
+blake3 = "cad657570797fb64c385e8729b48830c30a9b1777986fd68d0668a32aed860e1"
+
+[[ui_icons]]
+id = "common_lock"
+category = "common"
+path = "ui/common/lock.png"
+source_path = "Telegram/Resources/icons/settings/lock@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 690
+blake3 = "45b1fe833a457e2711dd432d03834a7306a5eccf00bff644e0107986e9e3daa6"
+
+[[ui_icons]]
+id = "common_forward"
+category = "common"
+path = "ui/common/forward.png"
+source_path = "Telegram/Resources/icons/menu/forward@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 1104
+blake3 = "626c0627f41e62275ef4075618aff3c8b4673bf13d1d010b3bfb86d156d24058"
+
+[[ui_icons]]
+id = "common_reply"
+category = "common"
+path = "ui/common/reply.png"
+source_path = "Telegram/Resources/icons/menu/reply@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 1179
+blake3 = "57b7ceefbd35330a23e31d5da57fd90ee3600e061f05112d2a7d32978231c558"
+
+[[ui_icons]]
+id = "common_delete"
+category = "common"
+path = "ui/common/delete.png"
+source_path = "Telegram/Resources/icons/menu/delete@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 800
+blake3 = "bdd61daeb4aa1334666d583ba0a26b5535473f7b825afa2c76fe27c01e2cfdfc"
+
+[[ui_icons]]
+id = "common_copy"
+category = "common"
+path = "ui/common/copy.png"
+source_path = "Telegram/Resources/icons/menu/copy@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 776
+blake3 = "0b7e1917bbaceeb5697c0761fc92d9ac4057f05c019b7e6b2af460bbb3c40139"
+
+[[ui_icons]]
+id = "common_download"
+category = "common"
+path = "ui/common/download.png"
+source_path = "Telegram/Resources/icons/menu/download@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 583
+blake3 = "97b9936b309a7c174c9638aaa15457a4e6a61a999eb583fbf2dcb61d1dc24a68"
+
+[[ui_icons]]
+id = "common_play"
+category = "common"
+path = "ui/common/play.png"
+source_path = "Telegram/Resources/icons/player/player_play@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 478
+blake3 = "ff2b4ce8f199784d70df0dd03d22dc40b0551418d00101d4161f51d2fda42493"
+
+[[ui_icons]]
+id = "common_pause"
+category = "common"
+path = "ui/common/pause.png"
+source_path = "Telegram/Resources/icons/player/player_pause@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 310
+blake3 = "fbdeca51548f5caa71c4399095c21217f3630e40de2eb8e28859d00e540b43cc"
+
+[[ui_icons]]
+id = "common_eye"
+category = "common"
+path = "ui/common/eye.png"
+source_path = "Telegram/Resources/icons/history_views@2x.png"
+format = "png"
+width = 32
+height = 22
+has_alpha = true
+bytes = 1000
+blake3 = "dacd42828797e253129655247c1fa5667577ea47a7532d2221a7b01d145b9481"
+
+[[ui_icons]]
+id = "common_eye_off"
+category = "common"
+path = "ui/common/eye_off.svg"
+source_path = "Telegram/Resources/icons/wallet/eye_off.svg"
+format = "svg"
+width = 24
+height = 24
+has_alpha = true
+bytes = 1844
+blake3 = "64d2cea473c30d745ff6c07870a5af5dce7d0ad82926f7af7a9f8bd0186b7124"
+
+[[ui_icons]]
+id = "common_check"
+category = "common"
+path = "ui/common/check.svg"
+source_path = "Telegram/Resources/icons/toast/check.svg"
+format = "svg"
+width = 1608
+height = 1608
+has_alpha = true
+bytes = 1120
+blake3 = "26f6d0208f70b49c28f3a22224d3c7d38ebb52327e9ea6203b4d2def355eb7c7"
+
+[[ui_icons]]
+id = "common_check_sent"
+category = "common"
+path = "ui/common/check_sent.png"
+source_path = "Telegram/Resources/icons/dialogs/dialogs_sent@2x.png"
+format = "png"
+width = 24
+height = 20
+has_alpha = false
+bytes = 534
+blake3 = "fbe8168e3a82be635595e6e3b55ebe31fb4c3ae0b9333b1ab7ec7565be20f65a"
+
+[[ui_icons]]
+id = "common_checks"
+category = "common"
+path = "ui/common/checks.png"
+source_path = "Telegram/Resources/icons/dialogs/dialogs_received@2x.png"
+format = "png"
+width = 34
+height = 20
+has_alpha = false
+bytes = 615
+blake3 = "9f3357e0fb08e7b0a68a60e7afeb06ec76dc90dfd6e6e4be8d10cb13f52845e6"
+
+[[ui_icons]]
+id = "common_menu"
+category = "common"
+path = "ui/common/menu.svg"
+source_path = "Telegram/Resources/icons/wallet/menu_bars.svg"
+format = "svg"
+width = 16
+height = 16
+has_alpha = true
+bytes = 581
+blake3 = "c9da091b08a80195957dd219dd67cf140fd3dcf71af5535070bf470651cd6a95"
+
+[[ui_icons]]
+id = "common_back"
+category = "common"
+path = "ui/common/back.png"
+source_path = "Telegram/Resources/icons/info/info_back@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = false
+bytes = 436
+blake3 = "9afaeb77aaaa10ec0d2ce808807939a10831cc99d62e40cbb448c461c5295272"
+
+[[ui_icons]]
+id = "common_close"
+category = "common"
+path = "ui/common/close.svg"
+source_path = "Telegram/Resources/icons/send_media/send_media_cross.svg"
+format = "svg"
+width = 24
+height = 24
+has_alpha = true
+bytes = 451
+blake3 = "025fb0d4a1dc2bb13c22b7d689b721edfb075cb312acd2eaba604ceec4fb4c12"
+
+[[ui_icons]]
+id = "common_send"
+category = "common"
+path = "ui/common/send.png"
+source_path = "Telegram/Resources/icons/chat/input_send@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = true
+bytes = 1249
+blake3 = "099807d4dd324fe86914d6a9d5019995bb19438c22330199ea685b18db0ab7d2"
+
+[[ui_icons]]
+id = "common_translate"
+category = "common"
+path = "ui/common/translate.png"
+source_path = "Telegram/Resources/icons/menu/translate@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 1153
+blake3 = "fed22fc23c7fea69155dfeaa0a8c13d76c6fc1334fdefbfea42a4dd5ffec6e6f"
+
+[[ui_icons]]
+id = "common_select"
+category = "common"
+path = "ui/common/select.png"
+source_path = "Telegram/Resources/icons/menu/select@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 940
+blake3 = "ad0c511b4917daf273367010cc9387eac2cbaebf13144d9952ae2e5d52d4bd0d"
+
+[[ui_icons]]
+id = "common_archive"
+category = "common"
+path = "ui/common/archive.png"
+source_path = "Telegram/Resources/icons/menu/archive@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 952
+blake3 = "cbb3f64fd7b27c76d09fd25ea7878186b5a9fc1da46b162142cbc3b7dc061696"
+
+[[ui_icons]]
+id = "common_stealth"
+category = "common"
+path = "ui/common/stealth.png"
+source_path = "Telegram/Resources/icons/menu/stealth@2x.png"
+format = "png"
+width = 48
+height = 48
+has_alpha = false
+bytes = 1237
+blake3 = "4b825070a7070e980bcba155f680ed01eb0b58601e2804969b889dcb155de900"
+
+[[ui_icons]]
+id = "common_down_arrow"
+category = "common"
+path = "ui/common/down_arrow.png"
+source_path = "Telegram/Resources/icons/history_down_arrow@2x.png"
+format = "png"
+width = 104
+height = 104
+has_alpha = false
+bytes = 535
+blake3 = "499e20a8badbe9ec9fd9442777128d70d3049d2db7a96700656854c21c02f77d"
+
+[[ui_icons]]
+id = "common_call"
+category = "common"
+path = "ui/common/call.png"
+source_path = "Telegram/Resources/icons/top_bar_call@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = false
+bytes = 872
+blake3 = "67331d6c8b37d9829a8f39cecf612e92c4249d643f24f551827ad63d27f9cb40"
+
+[[ui_icons]]
+id = "common_profile"
+category = "common"
+path = "ui/common/profile.png"
+source_path = "Telegram/Resources/icons/top_bar_profile@2x.png"
+format = "png"
+width = 64
+height = 64
+has_alpha = false
+bytes = 621
+blake3 = "b4807b436c6f2f10652fc6091a30b5df944659c5ba701627af48a8bc88cc7465"
+
+[[ui_icons]]
+id = "section_chat"
+category = "common"
+path = "ui/common/section_chat.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_chat.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 307
+blake3 = "b9d30a4a7045343e8379f5b16da5b35aa4de23e12b25263a9db692b7a2ef7f4c"
+
+[[ui_icons]]
+id = "section_folders"
+category = "common"
+path = "ui/common/section_folders.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_folders.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 276
+blake3 = "35020b59dc6608dcabef48b8411acf91da9526c411a70ca46490a1a167d5abc5"
+
+[[ui_icons]]
+id = "section_info"
+category = "common"
+path = "ui/common/section_info.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_info.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 261
+blake3 = "1dfae110e8847ef3c66866091bd67cd2476e3711d82a4560f004b9c472a25edf"
+
+[[ui_icons]]
+id = "section_language"
+category = "common"
+path = "ui/common/section_language.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_language.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 326
+blake3 = "f77a1e8ae514be37a8f6ef52d3758bfd3fc5460c4d8a9ae4037e9bf50b053016"
+
+[[ui_icons]]
+id = "section_notifications"
+category = "common"
+path = "ui/common/section_notifications.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_notifications.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 300
+blake3 = "5140b30c34a5057bba0817ff4277ded41277d0cb6e6724574b0b627d06c7ca71"
+
+[[ui_icons]]
+id = "section_privacy"
+category = "common"
+path = "ui/common/section_privacy.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_privacy.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 292
+blake3 = "0fcfcaa6fa1f2c9ea98571f43305318a8400eda8d11ece5dd90ba139d6c07046"
+
+[[ui_icons]]
+id = "section_settings"
+category = "common"
+path = "ui/common/section_settings.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_settings.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 604
+blake3 = "e9ccc75beee5c7a2b32d1c3b0144bca93aafe3e15a5d3ece69d787cff94ece7e"
+
+[[ui_icons]]
+id = "section_stickers"
+category = "common"
+path = "ui/common/section_stickers.svg"
+source_path = "Telegram/Resources/icons/folders/svg/section_stickers.svg"
+format = "svg"
+width = 36
+height = 36
+has_alpha = true
+bytes = 384
+blake3 = "98c7611a3f97a77050a59077e0937c4b7adbabeb6af21d6531e33ca2f805fd48"

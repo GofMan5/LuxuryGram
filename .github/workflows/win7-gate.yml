@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - 'win7-gate-*'
+      - '!rust'
   workflow_dispatch:
 
 concurrency:
