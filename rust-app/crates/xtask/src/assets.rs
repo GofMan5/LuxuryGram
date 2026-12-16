@@ -52,7 +52,10 @@ impl ByteComparison {
         let Some(ext) = path.extension().and_then(|value| value.to_str()) else {
             return Self::ExactBinary;
         };
-        if ext.eq_ignore_ascii_case("toml") || ext.eq_ignore_ascii_case("svg") {
+        if ext.eq_ignore_ascii_case("toml")
+            || ext.eq_ignore_ascii_case("svg")
+            || ext.eq_ignore_ascii_case("rs")
+        {
             Self::NormalizeTextLineEndings
         } else {
             Self::ExactBinary
@@ -1957,6 +1960,12 @@ mod tests {
         let real = WorkspacePaths::discover().expect("discover repo");
         let tmp_rust = unique_temp_dir("assets-sync");
         let isolated = WorkspacePaths::from_roots(real.repo_root, tmp_rust.clone());
+        let isolated_app_src = isolated
+            .rust_app_root
+            .join("crates")
+            .join("app")
+            .join("src");
+        fs::create_dir_all(&isolated_app_src).expect("create isolated crates/app/src");
 
         let first = sync_assets(&isolated, SyncMode::Sync).expect("first sync");
         assert_eq!(first.app_icon_count, 12, "must sync 12 app icons");
@@ -2002,9 +2011,16 @@ mod tests {
             .replace('\n', "\r\n");
         fs::write(&svg_path, svg_crlf.as_bytes()).expect("write CRLF alt/app.svg");
 
+        let catalog_path = isolated_app_src.join("asset_catalog.rs");
+        let catalog_crlf = fs::read_to_string(&catalog_path)
+            .expect("read asset_catalog.rs")
+            .replace("\r\n", "\n")
+            .replace('\n', "\r\n");
+        fs::write(&catalog_path, catalog_crlf.as_bytes()).expect("write CRLF asset_catalog.rs");
+
         assert!(
             sync_assets(&isolated, SyncMode::Check).is_ok(),
-            "check mode must tolerate CRLF line endings on manifest.toml and SVG files"
+            "check mode must tolerate CRLF line endings on manifest.toml, SVG, and .rs files"
         );
         verify_synced_assets(&isolated)
             .expect("verify_synced_assets must tolerate CRLF line endings on text files");
@@ -2042,6 +2058,11 @@ mod tests {
             canonical_bytes(Path::new("alt/app.svg"), crlf_text).as_ref(),
             b"key = \"value\"\nline2\rsolo\n",
             "SVG text comparison must normalize CRLF to LF"
+        );
+        assert_eq!(
+            canonical_bytes(Path::new("src/asset_catalog.rs"), crlf_text).as_ref(),
+            b"key = \"value\"\nline2\rsolo\n",
+            "Generated Rust asset catalog comparison must normalize CRLF to LF"
         );
 
         let binary_with_crlf = b"\x89PNG\r\n\x1a\npayload\r\n";
