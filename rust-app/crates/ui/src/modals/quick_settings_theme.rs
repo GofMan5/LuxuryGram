@@ -11,9 +11,9 @@ use luxurygram_domain::CoreCommand;
 use luxurygram_domain::settings::{GeneralToggles, LuxurySettings, ThemePreset, ToggleState};
 use luxurygram_l10n::Locale;
 
+use super::quick_settings_scale::modern_switch_row;
 use crate::callbacks::{CommandCallback, UiValueCallback};
-use crate::components::widgets::checkbox_control;
-use crate::theme::LuxuryTheme;
+use crate::theme::{LuxuryTheme, with_alpha};
 
 struct MiniThemeCardSpec {
     preset: ThemePreset,
@@ -77,12 +77,7 @@ pub(super) fn render_theme_cards_section(
         },
     ];
 
-    let mut row = div()
-        .flex()
-        .items_start()
-        .gap(px(8.0))
-        .w_full()
-        .px(px(22.0));
+    let mut row = div().flex().items_start().gap(px(10.0)).w_full();
     for (ix, spec) in cards.into_iter().enumerate() {
         let active_flag = if active == spec.preset {
             ToggleState::Enabled
@@ -193,28 +188,25 @@ pub(super) fn render_accent_swatches(
     on_select: &UiValueCallback<Option<u32>>,
 ) -> Div {
     let swatches = [
-        (None, 0x5288_C1FF),
-        (Some(0x0040_A7E3), 0x40A7_E3FF),
-        (Some(0x004D_B868), 0x4DB8_68FF),
-        (Some(0x00B8_5C7E), 0xB85C_7EFF),
-        (Some(0x00C4_7B38), 0xC47B_38FF),
-        (Some(0x0091_76C9), 0x9176_C9FF),
-        (Some(0x00C7_584A), 0xC758_4AFF),
-        (Some(0x007D_8FA3), 0x7D8F_A3FF),
-        (Some(0x00D4_AF37), 0xD4AF_37FF),
+        (0x0040_A7E3_u32, 0x40A7_E3FF_u32),
+        (0x004D_B868_u32, 0x4DB8_68FF_u32),
+        (0x00B8_5C7E_u32, 0xB85C_7EFF_u32),
+        (0x00C4_7B38_u32, 0xC47B_38FF_u32),
+        (0x0091_76C9_u32, 0x9176_C9FF_u32),
+        (0x00C7_584A_u32, 0xC758_4AFF_u32),
+        (0x007D_8FA3_u32, 0x7D8F_A3FF_u32),
+        (0x00D4_AF37_u32, 0xD4AF_37FF_u32),
     ];
 
     let mut dots_row = div()
         .flex()
+        .flex_wrap()
         .items_center()
-        .justify_between()
-        .w_full()
-        .px(px(22.0))
-        .pt(px(12.0))
-        .pb(px(8.0));
+        .gap(px(10.0))
+        .w_full();
 
     for (ix, (override_rgb, display_rgba)) in swatches.into_iter().enumerate() {
-        let selected = active_rgb == override_rgb;
+        let selected = active_rgb == Some(override_rgb);
         let pick = Rc::clone(on_select);
         let color = rgba(display_rgba);
         dots_row = dots_row.child(
@@ -224,15 +216,15 @@ pub(super) fn render_accent_swatches(
                 .flex()
                 .items_center()
                 .justify_center()
-                .w(px(24.0))
-                .h(px(24.0))
+                .w(px(28.0))
+                .h(px(28.0))
                 .rounded_full()
                 .when(selected, |el| el.border_2().border_color(color))
-                .on_click(move |_, window, cx| pick(override_rgb, window, cx))
+                .on_click(move |_, window, cx| pick(Some(override_rgb), window, cx))
                 .child(
                     div()
-                        .w(px(if selected { 16.0 } else { 20.0 }))
-                        .h(px(if selected { 16.0 } else { 20.0 }))
+                        .w(px(if selected { 18.0 } else { 24.0 }))
+                        .h(px(if selected { 18.0 } else { 24.0 }))
                         .rounded_full()
                         .bg(color),
                 ),
@@ -240,27 +232,46 @@ pub(super) fn render_accent_swatches(
     }
 
     let default_label = match locale {
-        Locale::Ru => "Акцент темы по умолчанию",
-        _ => "Default theme accent",
+        Locale::Ru => "По умолчанию",
+        _ => "Default",
     };
-    let is_default_state = if active_rgb.is_none() {
-        ToggleState::Enabled
-    } else {
-        ToggleState::Disabled
-    };
+    let is_default = active_rgb.is_none();
     let reset_pick = Rc::clone(on_select);
+    let hover_bg = theme.row_hover;
 
-    div()
-        .flex()
-        .flex_col()
-        .child(dots_row)
-        .child(div().pb(px(4.0)).child(checkbox_control(
-            "qs-default-accent-checkbox",
-            default_label,
-            is_default_state,
-            theme,
-            move |_, window, cx| reset_pick(None, window, cx),
-        )))
+    dots_row.child(
+        div()
+            .id("qs-default-accent-checkbox")
+            .cursor_pointer()
+            .px(px(12.0))
+            .py(px(5.0))
+            .rounded(px(14.0))
+            .border_1()
+            .border_color(if is_default {
+                theme.accent
+            } else {
+                theme.border_subtle
+            })
+            .bg(if is_default {
+                with_alpha(theme.accent, 0.16)
+            } else {
+                theme.surface_elevated
+            })
+            .hover(move |s| if is_default { s } else { s.bg(hover_bg) })
+            .text_color(if is_default {
+                theme.accent
+            } else {
+                theme.text_primary
+            })
+            .text_size(px(theme.scaled(12.5)))
+            .font_weight(if is_default {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::MEDIUM
+            })
+            .on_click(move |_, window, cx| reset_pick(None, window, cx))
+            .child(default_label),
+    )
 }
 
 pub(super) fn render_quick_toggle_rows(
@@ -271,8 +282,8 @@ pub(super) fn render_quick_toggle_rows(
 ) -> Div {
     let (tray_label, mica_label, anim_label, folders_label) = match locale {
         Locale::Ru => (
-            "Показывать иконку в трее",
-            "Фон Mica Alt",
+            "Иконка в трее",
+            "Эффект Mica Alt",
             "Анимации интерфейса",
             "Компактные вкладки папок",
         ),
@@ -283,7 +294,7 @@ pub(super) fn render_quick_toggle_rows(
             "Compact folder tabs",
         ),
     };
-    let checkboxes = [
+    let switches = [
         (
             "qs-toggle-tray",
             SharedString::from(tray_label),
@@ -316,8 +327,8 @@ pub(super) fn render_quick_toggle_rows(
         ),
     ];
 
-    let mut col = div().flex().flex_col();
-    for (id, label, bit, is_on) in checkboxes {
+    let mut col = div().flex().flex_col().gap(px(2.0));
+    for (id, label, bit, is_on) in switches {
         let state = if is_on {
             ToggleState::Enabled
         } else {
@@ -326,9 +337,16 @@ pub(super) fn render_quick_toggle_rows(
         let mut next = settings.clone();
         next.general.toggle(bit);
         let emit = Rc::clone(on_command);
-        col = col.child(checkbox_control(id, label, state, theme, move |_, _, _| {
-            emit(CoreCommand::UpdateSettings(next.clone()));
-        }));
+        col = col.child(modern_switch_row(
+            id,
+            label,
+            None,
+            state,
+            theme,
+            move |_, _, _| {
+                emit(CoreCommand::UpdateSettings(next.clone()));
+            },
+        ));
     }
     col
 }

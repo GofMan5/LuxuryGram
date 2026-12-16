@@ -15,6 +15,8 @@ pub mod proxy_settings;
 pub mod quick_settings;
 pub mod quick_settings_popups;
 mod quick_settings_scale;
+mod quick_settings_sections;
+mod quick_settings_sections_extra;
 mod quick_settings_theme;
 pub mod watcher_modal;
 
@@ -31,7 +33,6 @@ use luxurygram_l10n::Locale;
 
 use crate::callbacks::UiVoidCallback;
 use crate::components::tooltips::build_hover_tooltip;
-pub(crate) use crate::components::widgets::tdesktop_section_divider;
 use crate::components::widgets::{glass_card, pill_badge};
 use crate::icons::{UiIconRef, common_icons, render_ui_icon};
 use crate::theme::{LuxuryTheme, MotionSetting, with_alpha};
@@ -246,4 +247,71 @@ pub fn render_message_details_modal(
     }
 
     modal_backdrop("msg-details-backdrop", card, on_close)
+}
+
+/// Sleek rounded-`9px` sidebar navigation row shared between Unified Settings and Control Center.
+pub(crate) fn sleek_sidebar_nav_row(
+    id: impl Into<gpui::ElementId>,
+    icon: UiIconRef,
+    label: impl Into<SharedString>,
+    active: luxurygram_domain::ToggleState,
+    theme: &LuxuryTheme,
+    on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
+) -> Stateful<Div> {
+    let is_active = active.is_enabled();
+    let hover_bg = theme.row_hover;
+    let accent = theme.accent;
+    let fg = if is_active {
+        accent
+    } else {
+        theme.text_primary
+    };
+    let icon_fg = if is_active {
+        accent
+    } else {
+        theme.text_secondary
+    };
+
+    div()
+        .id(id)
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(px(10.0))
+        .w_full()
+        .px(px(10.0))
+        .py(px(8.0))
+        .rounded(px(9.0))
+        .bg(if is_active {
+            with_alpha(accent, 0.14)
+        } else {
+            with_alpha(theme.rail_bg, 0.0)
+        })
+        .hover(move |s| if is_active { s } else { s.bg(hover_bg) })
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(
+            div()
+                .w(px(3.0))
+                .h(px(18.0))
+                .rounded_full()
+                .bg(if is_active {
+                    accent
+                } else {
+                    with_alpha(accent, 0.0)
+                }),
+        )
+        .child(render_ui_icon(icon, icon_fg))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_color(fg)
+                .text_size(px(theme.scaled(13.0)))
+                .font_weight(if is_active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .child(label.into()),
+        )
 }

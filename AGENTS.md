@@ -137,3 +137,9 @@ A release publishes one verified LuxuryGram product version on GitHub Releases. 
 - Confirm every user-visible change of the task has a `CHANGELOG.md` entry under `## Unreleased`.
 - Report exact checks and their outcomes, remaining unverified surfaces, and all changed paths.
 - Leave unrelated files untouched and the task-owned diff reproducible and reversible.
+
+## Luxury Rust & GPUI Skill Learning
+
+- Record every significant, verified finding while working with **GPUI** (`gpui-ce`, text/font loading, DirectWrite/fontique weight matching, fallback chains, `ImageSource::Custom` BGRA8 tinting, `canvas` painting, frameless `WindowControlArea` / Mica Alt chrome, `TestApp` vs live GPU gaps, Win32 DPI/screenshot verification, cross-platform Clippy `#[cfg]`) inside `rust-app/GPUI_FIELD_HISTORY.md` (with concrete file paths and observed fixes — never unverified claims).
+- Distill proven GPUI patterns, pitfalls, and recipes into the **luxury-rust** skill (`https://github.com/GofMan5/luxury-rust`, local skill directory `C:\Users\GofMan3\.gemini\config\skills\luxury-rust` / repo checkout when cloned under `C:\Users\GofMan3\src\luxury-rust`) so future agents reuse them cleanly without repeating trial-and-error.
+- Whenever the **luxury-rust** skill is updated: validate it with the repository checks (`scripts/check_skill.py` and `tests/test_skill_repo.py`), review the diff, commit, and push the changes to `https://github.com/GofMan5/luxury-rust`, keeping the local installed skill directory synchronized.

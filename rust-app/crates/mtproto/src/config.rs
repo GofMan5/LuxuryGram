@@ -19,6 +19,7 @@ pub use crate::dc_topology::{
     builtin_dc_endpoints, builtin_dc_ipv4, builtin_dc_ipv6, is_supported_dc, select_dc_ip,
 };
 pub use crate::device_identity::{detect_device_model, detect_system_version};
+pub use luxurygram_domain::{LUXURY_PRODUCT_NAME, LUXURY_PRODUCT_VERSION};
 
 /// Upstream Telegram protocol compatibility version (`AppVersion = 7_005_001`).
 pub const UPSTREAM_APP_VERSION: &str = "7.5.1";
@@ -26,10 +27,6 @@ pub const UPSTREAM_APP_VERSION: &str = "7.5.1";
 pub const OPEN_DESKTOP_API_ID: i32 = 611_335;
 /// Open-source Telegram Desktop fallback `api_hash` (`.github/workflows/win.yml` / `release.yml`).
 pub const OPEN_DESKTOP_API_HASH: &str = "d524b414d21f4d37f08684c1df41ac9c";
-/// `LuxuryGram` product display name sent in device/client metadata.
-pub const LUXURY_PRODUCT_NAME: &str = "LuxuryGram Desktop";
-/// `LuxuryGram` product version baseline (`LuxuryVersionStr`).
-pub const LUXURY_PRODUCT_VERSION: &str = "1.0.26";
 /// Default Telegram `MTProto` port.
 pub const MTPROTO_PORT: u16 = 443;
 
@@ -372,6 +369,10 @@ mod tests {
         assert_eq!(
             params.app_version, "7.5.1 x64",
             "x86_64 builds must advertise `7.5.1 x64`"
+        );
+        assert_eq!(
+            LUXURY_PRODUCT_VERSION, "0.0.1",
+            "re-exported LUXURY_PRODUCT_VERSION must equal 0.0.1"
         );
         assert!(
             !params.app_version.contains(LUXURY_PRODUCT_VERSION),

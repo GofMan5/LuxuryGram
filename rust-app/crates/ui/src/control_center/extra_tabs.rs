@@ -254,7 +254,10 @@ pub(super) fn render_about_tab(snapshot: &UiSnapshot, theme: &LuxuryTheme) -> Di
                             div()
                                 .text_color(theme.gold_badge)
                                 .text_size(px(12.5))
-                                .child("v1.0.26 · Pure-Rust GPUI Client"),
+                                .child(format!(
+                                    "v{} · Pure-Rust GPUI Client",
+                                    luxurygram_domain::LUXURY_PRODUCT_VERSION
+                                )),
                         ),
                 ),
         )

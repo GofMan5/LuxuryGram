@@ -1,13 +1,14 @@
 //! Exact Telegram Desktop (`tdesktop`) UI primitives: left-aligned checkboxes, borderless text
 //! action buttons, `8px` recessed section dividers, QR module grid, and floating toasts.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ClickEvent, Div, ElementId, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Window, div, ease_out_quint, prelude::FluentBuilder as _,
-    px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Corners, Div, ElementId,
+    FontWeight, InteractiveElement, IntoElement, PaintQuad, ParentElement, Pixels, Rgba,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, canvas, div,
+    ease_out_quint, point, prelude::FluentBuilder as _, px, size,
 };
 use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_domain::ToggleState;
@@ -130,40 +131,126 @@ pub fn render_qr_center_badge(theme: &LuxuryTheme) -> Div {
         )
 }
 
-/// Renders a precomputed QR matrix as a crisp module grid inside an `intro.style` `204x204` frame.
-#[must_use]
-pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryTheme) -> Div {
-    let width_u16 = u16::try_from(matrix.width).unwrap_or(29).max(1);
-    let cell_px = (pixel_size / f32::from(width_u16)).floor().max(2.0);
-    let board_px = cell_px * f32::from(width_u16);
+fn is_qr_finder_cell(row: usize, col: usize, width: usize) -> bool {
+    let top = row < 7;
+    let left = col < 7;
+    let right = col.saturating_add(7) >= width;
+    let bottom = row.saturating_add(7) >= width;
+    (top && (left || right)) || (bottom && left)
+}
 
-    let mut rows_col = div()
-        .flex()
-        .flex_col()
-        .w(px(board_px))
-        .h(px(board_px))
-        .bg(theme.qr_light);
+fn paint_qr_finder_eye(
+    origin: gpui::Point<Pixels>,
+    cell: f32,
+    corner: (usize, usize),
+    colors: (Rgba, Rgba),
+    window: &mut Window,
+) {
+    let fx = f32::from(u16::try_from(corner.0).unwrap_or(0));
+    let fy = f32::from(u16::try_from(corner.1).unwrap_or(0));
+    let (dark, light) = colors;
+    let layers = [
+        (0.0_f32, 7.0_f32, 1.9_f32, dark),
+        (1.0_f32, 5.0_f32, 1.25_f32, light),
+        (2.0_f32, 3.0_f32, 0.85_f32, dark),
+    ];
+    for (inset, span, radius_mul, color) in layers {
+        let rect = Bounds::new(
+            point(
+                origin.x + px((fx + inset) * cell),
+                origin.y + px((fy + inset) * cell),
+            ),
+            size(px(span * cell), px(span * cell)),
+        );
+        window.paint_quad(
+            PaintQuad::new(rect)
+                .corner_radii(Corners::all(px(cell * radius_mul)))
+                .corner_smoothing(SQUIRCLE_CORNER_SMOOTHING)
+                .background(color),
+        );
+    }
+}
 
-    for row_idx in 0..matrix.width {
-        let start = row_idx.saturating_mul(matrix.width);
-        let end = start.saturating_add(matrix.width).min(matrix.modules.len());
-        let mut row_div = div().flex().flex_row().h(px(cell_px));
-        for &is_dark in &matrix.modules[start..end] {
-            let color = if is_dark {
-                theme.qr_dark
-            } else {
-                theme.qr_light
-            };
-            row_div = row_div.child(div().w(px(cell_px)).h(px(cell_px)).bg(color));
+fn paint_qr_modules_and_eyes(
+    bounds: Bounds<Pixels>,
+    width: usize,
+    modules: &[bool],
+    colors: (Rgba, Rgba),
+    window: &mut Window,
+) {
+    let width_u16 = u16::try_from(width.max(1)).unwrap_or(29).max(1);
+    let side = bounds.size.width.as_f32().min(bounds.size.height.as_f32());
+    if side <= 1.0 {
+        return;
+    }
+    let cell = side / f32::from(width_u16);
+    let (dark, light) = colors;
+    let origin_x = bounds.origin.x.as_f32();
+    let origin_y = bounds.origin.y.as_f32();
+    let center_x = origin_x + side * 0.5;
+    let center_y = origin_y + side * 0.5;
+    let hole_r_sq = 24.0_f32 * 24.0_f32;
+    let mod_radius = Corners::all(px(cell * 0.22));
+    let mod_size = size(px(cell), px(cell));
+
+    for row in 0..width {
+        let row_f = f32::from(u16::try_from(row).unwrap_or(0));
+        for col in 0..width {
+            if is_qr_finder_cell(row, col, width) {
+                continue;
+            }
+            let idx = row.saturating_mul(width).saturating_add(col);
+            if !modules.get(idx).copied().unwrap_or(false) {
+                continue;
+            }
+            let col_f = f32::from(u16::try_from(col).unwrap_or(0));
+            let delta_x = origin_x + (col_f + 0.5) * cell - center_x;
+            let delta_y = origin_y + (row_f + 0.5) * cell - center_y;
+            if delta_x * delta_x + delta_y * delta_y < hole_r_sq {
+                continue;
+            }
+            let rect = Bounds::new(
+                point(
+                    bounds.origin.x + px(col_f * cell),
+                    bounds.origin.y + px(row_f * cell),
+                ),
+                mod_size,
+            );
+            window.paint_quad(
+                PaintQuad::new(rect)
+                    .corner_radii(mod_radius)
+                    .background(dark),
+            );
         }
-        rows_col = rows_col.child(row_div);
     }
 
-    let margin_box = if (pixel_size - 180.0).abs() <= 12.0 {
+    let edge = width.saturating_sub(7);
+    for corner in [(0, 0), (edge, 0), (0, edge)] {
+        paint_qr_finder_eye(bounds.origin, cell, corner, (dark, light), window);
+    }
+}
+
+/// Renders a precomputed QR matrix via a crisp `gpui::canvas` inside an `intro.style` `204x204` frame.
+#[must_use]
+pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryTheme) -> Div {
+    let width = matrix.width.max(1);
+    let qr_px = pixel_size.max(64.0);
+    let margin_box = if (qr_px - 180.0).abs() <= 12.0 {
         204.0
     } else {
-        board_px + 24.0
+        qr_px + 24.0
     };
+    let modules: Arc<[bool]> = Arc::from(matrix.modules.as_slice());
+    let colors = (theme.qr_dark, theme.qr_light);
+
+    let qr_canvas = canvas(
+        |bounds, _, _| bounds,
+        move |bounds, _, window, _| {
+            paint_qr_modules_and_eyes(bounds, width, &modules, colors, window);
+        },
+    )
+    .w(px(qr_px))
+    .h(px(qr_px));
 
     div()
         .relative()
@@ -175,7 +262,7 @@ pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryT
         .rounded(px(8.0))
         .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
         .bg(theme.qr_light)
-        .child(rows_col)
+        .child(qr_canvas)
         .child(div().absolute().child(render_qr_center_badge(theme)))
 }
 

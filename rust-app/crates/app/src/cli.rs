@@ -49,7 +49,7 @@ pub(crate) struct LaunchOptions {
 #[derive(Debug, Clone, PartialEq, Eq, Parser)]
 #[command(
     name = "luxurygram",
-    version = "1.0.26",
+    version = env!("CARGO_PKG_VERSION"),
     about = "LuxuryGram Desktop — 100% Safe Rust + GPUI Telegram client"
 )]
 #[expect(
@@ -256,6 +256,6 @@ mod tests {
         assert!(matches!(help, CliOutcome::ExitSuccess(text) if text.contains("LuxuryGram")));
 
         let ver = parse_args_from(["luxurygram", "--version"]).expect("--version must succeed");
-        assert!(matches!(ver, CliOutcome::ExitSuccess(text) if text.contains("1.0.26")));
+        assert!(matches!(ver, CliOutcome::ExitSuccess(text) if text.contains("0.0.1")));
     }
 }

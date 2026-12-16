@@ -35,8 +35,8 @@ pub(crate) fn render_qr_intro(
         .flex()
         .flex_col()
         .items_center()
-        .w(px(340.0))
-        .gap(px(14.0))
+        .w(px(440.0))
+        .gap(px(12.0))
         .child(qr_box)
         .when_some(wait_row, ParentElement::child)
         .child(
@@ -55,7 +55,7 @@ pub(crate) fn render_qr_intro(
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
-                .w(px(340.0))
+                .max_w(px(440.0))
                 .child(render_qr_step(
                     "1.",
                     lookup(locale, LangKey::AuthQrStep1),

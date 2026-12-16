@@ -11,7 +11,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder as _, px,
 };
 use luxurygram_domain::settings::ToggleState;
-use luxurygram_domain::{AuthState, CoreCommand, UiSnapshot};
+use luxurygram_domain::{AuthState, CoreCommand, LUXURY_PRODUCT_VERSION, UiSnapshot};
 use luxurygram_l10n::Locale;
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
@@ -115,7 +115,7 @@ pub fn render_onboarding_workspace(
                 .h(px(36.0))
                 .text_color(theme.text_muted)
                 .text_size(px(11.5))
-                .child("LuxuryGram Desktop v1.0.26 x64"),
+                .child(format!("LuxuryGram Desktop v{LUXURY_PRODUCT_VERSION} x64")),
         )
 }
 
@@ -390,9 +390,16 @@ fn render_phone_intro(
                 )
                 .child(
                     div()
-                        .text_color(theme.accent_hover)
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .text_color(theme.active_text)
                         .text_size(px(12.5))
-                        .child(format!("{country_tag} ▾")),
+                        .child(country_tag)
+                        .child(render_ui_icon(
+                            UiIconRef::new(common_icons::DOWN_ARROW, "▾", 12.0),
+                            theme.active_text,
+                        )),
                 ),
         )
         .child(render_phone_dial_and_field(inputs, theme))
@@ -474,8 +481,7 @@ fn render_phone_dial_and_field(inputs: &OnboardingInputs<'_>, theme: &LuxuryThem
 }
 
 pub(crate) fn extract_dial_prefix(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix('+') {
+    if let Some(rest) = raw.trim().strip_prefix('+') {
         let code: String = rest
             .chars()
             .take_while(char::is_ascii_digit)

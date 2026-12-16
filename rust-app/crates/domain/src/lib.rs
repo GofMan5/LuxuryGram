@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod boundary;
+pub mod config;
 pub mod error;
 pub mod features;
 pub mod ids;
@@ -20,6 +21,7 @@ pub use boundary::{
     DialogRowSnapshot, ForwardAttribution, InspectorSnapshot, MessageRowSnapshot,
     SendSoundOverride, TelemetrySnapshot, UiSnapshot,
 };
+pub use config::{LUXURY_PRODUCT_NAME, LUXURY_PRODUCT_VERSION};
 pub use error::DomainError;
 pub use features::{
     DialogFilterBar, DialogSortMode, DownloadCategory, DownloadItemSnapshot, DownloadScope,
@@ -453,6 +455,23 @@ mod tests {
             restored.home_dc.get(),
             2,
             "RestoredSessionInfo must retain home_dc"
+        );
+    }
+
+    #[test]
+    fn workspace_product_version_is_zero_zero_one() {
+        assert_eq!(
+            LUXURY_PRODUCT_VERSION, "0.0.1",
+            "LUXURY_PRODUCT_VERSION must match Wave 13 0.0.1 release baseline"
+        );
+        assert_eq!(
+            LUXURY_PRODUCT_VERSION,
+            env!("CARGO_PKG_VERSION"),
+            "LUXURY_PRODUCT_VERSION must stay aligned with workspace package version"
+        );
+        assert_eq!(
+            LUXURY_PRODUCT_NAME, "LuxuryGram Desktop",
+            "LUXURY_PRODUCT_NAME must preserve product branding"
         );
     }
 }

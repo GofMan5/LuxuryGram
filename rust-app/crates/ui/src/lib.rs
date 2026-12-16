@@ -75,7 +75,7 @@ pub use bridge::UiBridge;
 pub use error::UiError;
 pub use state::{
     AccountDrawerState, ActiveOverlay, ComposerDrawer, ControlCenterTab, InspectorTab,
-    InspectorVisibility, OnboardingMode, ToastSeverity, UiWorkspaceState,
+    InspectorVisibility, OnboardingMode, QuickSettingsSection, ToastSeverity, UiWorkspaceState,
 };
 pub use theme::{LuxuryTheme, MotionSetting};
 

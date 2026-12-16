@@ -331,7 +331,7 @@ mod tests {
 
         let report = run_headless_smoke(&launch).expect("headless smoke must succeed end-to-end");
         assert_eq!(report.product, "LuxuryGram Desktop");
-        assert_eq!(report.version, "1.0.26");
+        assert_eq!(report.version, "0.0.1");
         assert_eq!(report.profile_key, "smoke_test");
         assert_eq!(report.plugins_enabled, ToggleState::Disabled);
         assert_eq!(report.start_mode, "preview");

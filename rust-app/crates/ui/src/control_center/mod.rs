@@ -20,7 +20,9 @@ use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card, pill_badge};
+use crate::components::widgets::glass_card;
+use crate::icons::{UiIconRef, common_icons, luxury_icons};
+use crate::modals::sleek_sidebar_nav_row;
 use crate::state::{ActiveOverlay, ControlCenterTab};
 use crate::theme::{LuxuryTheme, with_alpha};
 
@@ -111,6 +113,7 @@ pub fn render_control_center(
     let modal = glass_card(theme)
         .w(px(860.0))
         .h(px(620.0))
+        .rounded(px(14.0))
         .bg(theme.surface_glass)
         .overflow_hidden()
         .child(
@@ -118,27 +121,16 @@ pub fn render_control_center(
                 .flex()
                 .items_center()
                 .justify_between()
-                .px(px(18.0))
-                .py(px(12.0))
+                .px(px(20.0))
+                .py(px(14.0))
                 .border_b_1()
                 .border_color(theme.border_subtle)
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.0))
-                        .child(
-                            div()
-                                .text_color(theme.text_primary)
-                                .text_size(px(16.0))
-                                .font_weight(FontWeight::BOLD)
-                                .child(lookup(locale, LangKey::ControlCenterTitle)),
-                        )
-                        .child(pill_badge(
-                            "Control Center",
-                            with_alpha(theme.gold_badge, 0.2),
-                            theme.gold_badge,
-                        )),
+                        .text_color(theme.text_primary)
+                        .text_size(px(17.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(lookup(locale, LangKey::ControlCenterTitle)),
                 )
                 .child(crate::modals::modal_close_icon_button(
                     "cc-close-btn",
@@ -188,8 +180,8 @@ fn render_sidebar_nav(
         .flex()
         .flex_none()
         .flex_col()
-        .gap(px(6.0))
-        .w(px(200.0))
+        .gap(px(4.0))
+        .w(px(210.0))
         .h_full()
         .p(px(12.0))
         .bg(theme.rail_bg)
@@ -198,30 +190,57 @@ fn render_sidebar_nav(
 
     for (ix, tab) in ControlCenterTab::ALL.iter().enumerate() {
         let tab_val = *tab;
-        let label: SharedString = match tab_val {
-            ControlCenterTab::GhostMode => lookup(locale, LangKey::GhostEssentialsHeader).into(),
-            ControlCenterTab::AntiRecall => lookup(locale, LangKey::SpyEssentialsHeader).into(),
-            ControlCenterTab::Filters => lookup(locale, LangKey::CategoryFilters).into(),
-            ControlCenterTab::Appearance => lookup(locale, LangKey::CategoryAppearance).into(),
-            ControlCenterTab::Network => lookup(locale, LangKey::NetworkHeader).into(),
-            ControlCenterTab::StorageAndUpdates => {
-                lookup(locale, LangKey::LocalStorageTitle).into()
-            }
-            ControlCenterTab::FunStat => "FunStat".into(),
-            ControlCenterTab::Hotkeys => "Hotkeys & Vault".into(),
-            ControlCenterTab::About => "About".into(),
+        let (label, icon): (SharedString, UiIconRef) = match tab_val {
+            ControlCenterTab::GhostMode => (
+                lookup(locale, LangKey::GhostEssentialsHeader).into(),
+                UiIconRef::new(luxury_icons::GHOST, "👻", 17.0),
+            ),
+            ControlCenterTab::AntiRecall => (
+                lookup(locale, LangKey::SpyEssentialsHeader).into(),
+                UiIconRef::new(luxury_icons::TRASH_BIN, "🗑", 17.0),
+            ),
+            ControlCenterTab::Filters => (
+                lookup(locale, LangKey::CategoryFilters).into(),
+                UiIconRef::new(common_icons::SEARCH, "🔍", 17.0),
+            ),
+            ControlCenterTab::Appearance => (
+                lookup(locale, LangKey::CategoryAppearance).into(),
+                UiIconRef::new(common_icons::FOLDERS_PALETTE_SVG, "🎨", 17.0),
+            ),
+            ControlCenterTab::Network => (
+                lookup(locale, LangKey::NetworkHeader).into(),
+                UiIconRef::new(common_icons::STEALTH, "🌐", 17.0),
+            ),
+            ControlCenterTab::StorageAndUpdates => (
+                lookup(locale, LangKey::LocalStorageTitle).into(),
+                UiIconRef::new(common_icons::ARCHIVE, "💾", 17.0),
+            ),
+            ControlCenterTab::FunStat => (
+                "FunStat".into(),
+                UiIconRef::new(common_icons::SECTION_NOTIFICATIONS, "📊", 17.0),
+            ),
+            ControlCenterTab::Hotkeys => (
+                "Hotkeys & Vault".into(),
+                UiIconRef::new(common_icons::LOCK, "⌨", 17.0),
+            ),
+            ControlCenterTab::About => (
+                "About".into(),
+                UiIconRef::new(common_icons::SECTION_INFO, "ℹ", 17.0),
+            ),
+        };
+        let state = if tab_val == active {
+            ToggleState::Enabled
+        } else {
+            ToggleState::Disabled
         };
         let select = Rc::clone(on_select);
-        rail = rail.child(action_pill(
+        rail = rail.child(sleek_sidebar_nav_row(
             ("cc-nav", ix),
+            icon,
             label,
-            if tab_val == active {
-                ButtonVariant::Primary
-            } else {
-                ButtonVariant::Ghost
-            },
+            state,
             theme,
-            move |_, window, cx| select(tab_val, window, cx),
+            move |window, cx| select(tab_val, window, cx),
         ));
     }
 

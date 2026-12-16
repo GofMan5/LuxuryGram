@@ -101,6 +101,37 @@ impl ControlCenterTab {
     ];
 }
 
+/// Navigation sections inside the unified two-pane Settings hub (`QuickSettings`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "closed five-section unified settings modal navigation"
+)]
+pub enum QuickSettingsSection {
+    /// Language, UI scale, desktop tray, Mica Alt backdrop, animations, and folder tab layout.
+    #[default]
+    General,
+    /// Curated theme presets, custom accent swatches, and advanced appearance link.
+    Appearance,
+    /// `MTProto` WebSocket transport cards and Proxy configuration trigger.
+    Network,
+    /// Master Ghost Mode, Anti-Recall, Streamer Mode, and `LuxuryGram` tools.
+    Privacy,
+    /// Encrypted `tdata/` local storage summary, backup shortcut, and version details.
+    About,
+}
+
+impl QuickSettingsSection {
+    /// Ordered list of every unified Settings navigation section.
+    pub const ALL: [Self; 5] = [
+        Self::General,
+        Self::Appearance,
+        Self::Network,
+        Self::Privacy,
+        Self::About,
+    ];
+}
+
 /// Visibility state of the collapsible right inspector drawer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[expect(
@@ -308,6 +339,8 @@ pub struct UiWorkspaceState {
     pub accent_override_rgb: Option<u32>,
     /// Staged language choice inside the `LanguagePicker` modal before pressing OK.
     pub pending_locale: Option<Locale>,
+    /// Active left-rail section inside the unified two-pane Settings modal.
+    pub quick_settings_section: QuickSettingsSection,
 }
 
 impl Default for UiWorkspaceState {
@@ -340,6 +373,7 @@ impl Default for UiWorkspaceState {
             ipv6_enabled: ToggleState::Disabled,
             accent_override_rgb: None,
             pending_locale: None,
+            quick_settings_section: QuickSettingsSection::General,
         }
     }
 }

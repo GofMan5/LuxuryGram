@@ -292,6 +292,9 @@ fn render_drawer_footer(theme: &LuxuryTheme, actions: &MainMenuActions) -> State
             div()
                 .text_color(theme.text_muted)
                 .text_size(px(11.5))
-                .child("LuxuryGram Desktop v1.0.26"),
+                .child(format!(
+                    "LuxuryGram Desktop v{}",
+                    luxurygram_domain::LUXURY_PRODUCT_VERSION
+                )),
         )
 }

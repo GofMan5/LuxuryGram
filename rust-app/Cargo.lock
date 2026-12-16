@@ -4533,7 +4533,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "chacha20poly1305",
@@ -4562,7 +4562,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-core"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "arc-swap",
  "argon2",
@@ -4607,11 +4607,11 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-design-tokens"
-version = "1.0.26"
+version = "0.0.1"
 
 [[package]]
 name = "luxurygram-domain"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
@@ -4628,7 +4628,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-l10n"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "compact_str",
  "serde",
@@ -4638,7 +4638,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-mtproto"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "aes 0.9.4",
  "bytes",
@@ -4676,7 +4676,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-storage"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "aes 0.9.4",
  "argon2",
@@ -4710,7 +4710,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-ui"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "arc-swap",
  "bytes",
@@ -4733,7 +4733,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-win-capture-guard"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "raw-window-handle",
  "thiserror 2.0.21",
@@ -4742,7 +4742,7 @@ dependencies = [
 
 [[package]]
 name = "luxurygram-zxcvbn-translit"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "proptest",
 ]
@@ -10519,7 +10519,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "1.0.26"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "blake3",

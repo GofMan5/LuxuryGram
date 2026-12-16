@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use compact_str::CompactString;
-use gpui::TestApp;
+use gpui::{AppContext as _, TestApp};
 use luxurygram_domain::features::DialogSortMode;
 use luxurygram_domain::settings::{GeneralToggles, LuxurySettings, ProxyConfig, ThemePreset};
 use luxurygram_domain::{AuthState, ToggleState, UiSnapshot};
@@ -19,7 +19,7 @@ use crate::components::widgets::{checkbox_control, flat_text_btn, tdesktop_secti
 use crate::icons::{is_tintable_ui_png, tint_rgba_to_bgra_image};
 use crate::modals::country_picker::resolve_phone_country_hint;
 use crate::onboarding::extract_dial_prefix;
-use crate::state::{ActiveOverlay, ControlCenterTab, OnboardingMode};
+use crate::state::{ActiveOverlay, ControlCenterTab, OnboardingMode, QuickSettingsSection};
 use crate::theme::{LuxuryTheme, preset_preview_tokens, scaled_px};
 use crate::{LuxuryGramShell, UiBridge};
 
@@ -148,8 +148,21 @@ fn wave9_quick_settings_popups_onboarding_and_sort_render_cleanly() {
             None
         };
         bridge_ref.store_snapshot(next);
+        for section in QuickSettingsSection::ALL {
+            let actions = window.update(|shell, _, cx| shell.build_quick_settings_actions(cx));
+            let any_win: gpui::AnyWindowHandle = window.handle().into();
+            let _ = app.update(|cx| {
+                cx.update_window(any_win, |_, win, app_cx| {
+                    (actions.on_select_section)(section, win, app_cx);
+                })
+            });
+            window.update(|shell, win, cx| {
+                assert_eq!(shell.state.quick_settings_section, section);
+                shell.open_wave8_overlay(&ActiveOverlay::QuickSettings, win, cx);
+            });
+            window.draw();
+        }
         for overlay in [
-            ActiveOverlay::QuickSettings,
             ActiveOverlay::LanguagePicker,
             ActiveOverlay::CountryPicker,
             ActiveOverlay::ProxySettings,

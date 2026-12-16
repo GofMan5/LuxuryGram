@@ -98,6 +98,8 @@ pub mod common_icons {
     pub const EYE: &str = "icons/ui/common/eye.png";
     /// Eye-off monochrome SVG (`eye_off.svg`).
     pub const EYE_OFF_SVG: &str = "icons/ui/common/eye_off.svg";
+    /// Eyedropper / Appearance palette SVG (`icons/ui/folders/folders_palette.svg`).
+    pub const FOLDERS_PALETTE_SVG: &str = "icons/ui/folders/folders_palette.svg";
     /// Forward action icon (`forward.png`).
     pub const FORWARD: &str = "icons/ui/common/forward.png";
     /// Monochrome QR center paper-plane icon (`intro_qr_plane.png`).

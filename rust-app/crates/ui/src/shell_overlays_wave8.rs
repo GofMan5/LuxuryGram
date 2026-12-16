@@ -39,10 +39,18 @@ impl LuxuryGramShell {
         cx: &mut Context<'_, Self>,
     ) -> QuickSettingsActions {
         let b = Arc::clone(&self.bridge);
+        let w_sec = cx.entity().downgrade();
         let w_ov = cx.entity().downgrade();
         let w_acc = cx.entity().downgrade();
         let w_cls = cx.entity().downgrade();
         QuickSettingsActions {
+            active_section: self.state.quick_settings_section,
+            on_select_section: Rc::new(move |section, _, cx| {
+                let _ = w_sec.update(cx, |shell, cx| {
+                    shell.state.quick_settings_section = section;
+                    cx.notify();
+                });
+            }),
             on_command: Rc::new(move |cmd| b.dispatch(cmd)),
             on_open_overlay: Rc::new(move |ov, window, cx| {
                 let _ = w_ov.update(cx, |shell, cx| {
