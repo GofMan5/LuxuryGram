@@ -40,8 +40,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 2202
-preview_blake3 = "50b7379fa72390f9aaa97fedf467f04bf13b9dfbaaae07bb9db25c2bc1854c60"
+preview_bytes = 2182
+preview_blake3 = "34a6effcbaede68011e5e86eeccf915184bb327ae921883231d169d82d8ecedc"
 ico_path = "alt/app_icon.ico"
 ico_bytes = 25157
 ico_blake3 = "9382f7a0c6eb8bafd9134c6f6dee01b9f0ae93ee09d7b01d3fcbc3de24df35be"
@@ -64,8 +64,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 2210
-preview_blake3 = "37f308565ffc9c9b182d1d330ad57b810cc3bb64dc5378decc45bc0c6520308c"
+preview_bytes = 2190
+preview_blake3 = "55415991814f1dee387ebe36bfac5e2b0a4f5e6c02d9ee9e78bd34fa293bd73d"
 ico_path = "discord/app_icon.ico"
 ico_bytes = 28077
 ico_blake3 = "eab847c6dda57b4dfe79f73883ce6bc7a7cbe1c7ca25f0ead81b7e5257789f11"
@@ -88,8 +88,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 2215
-preview_blake3 = "218464b22208277333ae7e4ab9e600a8ad4bb9ff144ea4202185b1b4afc12143"
+preview_bytes = 2195
+preview_blake3 = "28d86608e03daf98bb3deb8ee71764073866b15010651d9274b2e5e7d3f82bd1"
 ico_path = "spotify/app_icon.ico"
 ico_bytes = 26979
 ico_blake3 = "6a3d1812a5ad06ac3be566d7869ce2ee9e044fa0e47179155478960526a98f36"
@@ -112,8 +112,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 3258
-preview_blake3 = "3151125a2812ffdef57a8a04d909e0a5d9cfcff6d828444bc39c221f5e1506ee"
+preview_bytes = 3222
+preview_blake3 = "7822e94fc02593cb502d084a3b4bfcde6619c3bd42ed5623e69243bec5d0bd4d"
 ico_path = "extera/app_icon.ico"
 ico_bytes = 30147
 ico_blake3 = "87342ec84053ebf388b448d9a9fa832c8e89dc905ca8e638cbef35c7f8ece683"
@@ -136,8 +136,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 2268
-preview_blake3 = "0472a7d4e94947409b7ba6798b51b0969cfa946143aafd51698958ae8f7e0e5b"
+preview_bytes = 2250
+preview_blake3 = "b838bb326e8d1f4b9723cb9d962a4ba4df0a70f47ddfb7175f38f5d95220bc83"
 ico_path = "nothing/app_icon.ico"
 ico_bytes = 26650
 ico_blake3 = "221d49ed1c99ca9000061a6d67825a87a5811e1271978bd397db755c8fa1943d"
@@ -160,8 +160,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 6072
-preview_blake3 = "79699f51f7ed88215f65eedd1e73f4b7bf8f89101dd22692d6b16404b772cd8b"
+preview_bytes = 5990
+preview_blake3 = "c9e874317d22f1b2a8c3df6b3ede94917ec81108a68206b53f7e10c9b225e5b1"
 ico_path = "bard/app_icon.ico"
 ico_bytes = 35965
 ico_blake3 = "d4e0c0825716468c686343da1be8cc19a7c635f92b6fe0e78e89073a830a9eac"
@@ -184,8 +184,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 5337
-preview_blake3 = "75b2a0ba9a208819278c8006186d86ac7a61c59e5749bd8e4af070c48c5e79ef"
+preview_bytes = 5273
+preview_blake3 = "690d25028e4ee5f00f60bcc48fef1978741a8b7be7976476eca66960a642d23c"
 ico_path = "yaplus/app_icon.ico"
 ico_bytes = 27996
 ico_blake3 = "f66a37a1874eec42d0d89255caac8cdb2830c26f7d093087becf2d38a3efcfe7"
@@ -280,8 +280,8 @@ preview_format = "svg"
 width = 1200
 height = 1200
 has_alpha = true
-preview_bytes = 776
-preview_blake3 = "20f671e756d3ccf4a480d995f720780759d23310040465f4d31dc83f9abb9a76"
+preview_bytes = 766
+preview_blake3 = "27719131e40f8d42f3de37420ebc710902f2c58703faf706c7be463384f74420"
 ico_path = "extera2/app_icon.ico"
 ico_bytes = 18905
 ico_blake3 = "837d9d7b431679578c53d7cfd6c6d605248fb08eb6371b5fd2c9609f4b0a77f7"
@@ -373,8 +373,8 @@ format = "svg"
 width = 24
 height = 24
 has_alpha = true
-bytes = 821
-blake3 = "f2017defb83f91d1e07eb4955ea4ffc1464cfaeff4568c5b62e306830b26a92a"
+bytes = 816
+blake3 = "1fb71f1efd7f71f584c4e3aa559a36fe59f06ec1fe6519893ed79a082fc8a37b"
 ico_sizes = []
 
 [[ui_icons]]
@@ -506,8 +506,8 @@ format = "svg"
 width = 24
 height = 24
 has_alpha = true
-bytes = 821
-blake3 = "f2017defb83f91d1e07eb4955ea4ffc1464cfaeff4568c5b62e306830b26a92a"
+bytes = 816
+blake3 = "1fb71f1efd7f71f584c4e3aa559a36fe59f06ec1fe6519893ed79a082fc8a37b"
 
 [[ui_icons]]
 id = "luxury_repeat"
@@ -662,8 +662,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 551
-blake3 = "e40cac91fbcbacb599e4bc7dce9786034c4898d3f43e5a407cda3bc0d567fcf1"
+bytes = 542
+blake3 = "cf7138e4b287795013ffbea7817ddac6baa9fb0349c79cb31ee7f4ffcf672eac"
 
 [[ui_icons]]
 id = "folder_all"
@@ -674,8 +674,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 885
-blake3 = "4aeb2f45a04d31a730535b89daa466dc73cd26f909df38190c9458e5516f7d51"
+bytes = 872
+blake3 = "79f48dfa2d37ffd46867e795363064d550e2e79d26815a01595ae3e1f1e10604"
 
 [[ui_icons]]
 id = "folder_book"
@@ -686,8 +686,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 751
-blake3 = "682cda658a84a81332fe8ff7fa1414eecd5afc8919b922b0e1b824d095e6f48e"
+bytes = 740
+blake3 = "f5cded3e3c1010da9d9f0a317b1b0b496f77d4aab8cf012470325af6470cfa16"
 
 [[ui_icons]]
 id = "folder_bots"
@@ -698,8 +698,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1365
-blake3 = "d35cc9ae67e01268c8175d1a619366f3bed509cfc9ae558b6693849fa67902d7"
+bytes = 1345
+blake3 = "9231fea7f79318ffd0763dff7b4ba2a1721ba7ba2628ba04223602bbe02f1181"
 
 [[ui_icons]]
 id = "folder_cat"
@@ -710,8 +710,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1307
-blake3 = "10d2576554c321697020356f4fb728d4cd0f42c6266e9c4d090167c08d7b56c1"
+bytes = 1288
+blake3 = "59c5ca27c4f4a113d5710e84108658dcc3ab60d3a7214cf16edfa13ec468c1aa"
 
 [[ui_icons]]
 id = "folder_channels"
@@ -722,8 +722,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 830
-blake3 = "25065e0e8d2b38626577bd27f6e86c89e4f3b0284807d9e63a2a25fab2c4c6cd"
+bytes = 817
+blake3 = "6b32b35aa7385cddcf4e71abfa1a42c0acafda0128092765b387be7377c13c91"
 
 [[ui_icons]]
 id = "folder_crown"
@@ -734,8 +734,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1097
-blake3 = "0cfc21dcf232ba99e4eff6d55cdd92a502cb87beb6303ada625f9a34415d908f"
+bytes = 1080
+blake3 = "cb4073c65427f81a9ec2c93fcff1cc7a0248ca76b196c21755d00e28a6621909"
 
 [[ui_icons]]
 id = "folder_custom"
@@ -746,8 +746,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 518
-blake3 = "a1cc9778ab2ed651d0883de090e2ec034887fa9e08eeef6c28a60981f5278f14"
+bytes = 510
+blake3 = "22f86ff21790a051ec3ca649ddc39afcbea5d7cf09f284fd48c9fe05f8bcd73f"
 
 [[ui_icons]]
 id = "folder_edit"
@@ -758,8 +758,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 646
-blake3 = "ba767c22f3f1fb02ca3fd2d21430232249172f4383bc7c85651d84b9ec9a2d40"
+bytes = 637
+blake3 = "964b7c4789801d83e4422e685356b516c820f965225d80730ece729bb63d8c67"
 
 [[ui_icons]]
 id = "folder_favorite"
@@ -770,8 +770,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 801
-blake3 = "592a1ecd40b1b4862c8fd2eddb2e2b8eb992cf4b3feca36be467a37c9a92b9d0"
+bytes = 789
+blake3 = "d328a3709a7c86c13943ac9205207ce62946a350ed504740bfeb8ab52f5646e8"
 
 [[ui_icons]]
 id = "folder_flower"
@@ -782,8 +782,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1163
-blake3 = "8561f9a488ee3fb4088355cab99fc42e908508a099288cdc53f114f8bf675aa2"
+bytes = 1145
+blake3 = "58a2bc4e325c78dd7fe6edf0d1840346979ce02e5869f45fdd7d19425460bb75"
 
 [[ui_icons]]
 id = "folder_game"
@@ -794,8 +794,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1134
-blake3 = "3da4345711cf0e34ecaaaf9ae874f8406a7137d83bcfd7ca154020dd8217c70e"
+bytes = 1117
+blake3 = "208729923c129895fe7905b1d79da917c1de9114d4000cf736f39ea83f786e3c"
 
 [[ui_icons]]
 id = "folder_group"
@@ -806,8 +806,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1010
-blake3 = "fbe55f66d32276820a055577cfe3ff82f82d2e9631305ae0e89aa5a96c249aae"
+bytes = 995
+blake3 = "6a546b410043c5a6547c9ca3981b0e8403b3d510f0877b7057845984e2c043a7"
 
 [[ui_icons]]
 id = "folder_home"
@@ -818,8 +818,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 934
-blake3 = "f9adb4e3e8f0ff6ccb07177f26c9ec424cd7042f2cd707ea2f1f1b2bf40689b1"
+bytes = 920
+blake3 = "4ec27057abf5c8f5b95d110b6e5e18811d0910c8fdc2b44f8aff679fd4ba5ea8"
 
 [[ui_icons]]
 id = "folder_light"
@@ -830,8 +830,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 820
-blake3 = "d0be6164597364d442684c5600042feeddcf7c984e4acf78079ee1e3f2827a91"
+bytes = 807
+blake3 = "ea49ef7a67218de0a128b05e5ff34b4d48b261edf447585101dd928b3fae7e31"
 
 [[ui_icons]]
 id = "folder_like"
@@ -842,8 +842,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 911
-blake3 = "4b502cfbc760aa2be862a99c34df08ba87852522a2ffcdbade9a29762f5deaf7"
+bytes = 898
+blake3 = "b27767b97b4a77974c2ec60ade5b0780fc284adf9c86739cf1104eca35fff83a"
 
 [[ui_icons]]
 id = "folder_love"
@@ -854,8 +854,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 515
-blake3 = "94b4c3b66e7a5f34f6793a961b59264732a7ce04156627419fdfaef18223c93c"
+bytes = 507
+blake3 = "c151f1446828fb05ce5443b1912b5aa20bca0d80beffcb4fd264bc9da7d1f057"
 
 [[ui_icons]]
 id = "folder_mask"
@@ -866,8 +866,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 949
-blake3 = "a9155f2149597379b4537beac484779564b0ced07e3f48b5f6541e574baa3056"
+bytes = 935
+blake3 = "76db7188601bb325f610727b07c1c6046afc77bcc12104635e109d895868571b"
 
 [[ui_icons]]
 id = "folder_money"
@@ -878,8 +878,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1459
-blake3 = "46eca6e39ad33176530eb900fbea7fca689fd95be69a169970e04c34db5b28dc"
+bytes = 1438
+blake3 = "9c87a8e07e3458bf99b4be3c3577d9f03a110325ee72628930c9b17b93428a4f"
 
 [[ui_icons]]
 id = "folder_note"
@@ -890,8 +890,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 659
-blake3 = "f0c0c5f6ef9c62dc89a1390b7344dbbdf03f7d6653decbff6b9ed833a71d54e4"
+bytes = 649
+blake3 = "c4b13e9f3304ba9ff5ab2cc64987a3fcef7c56bd632449f8144ce215f921f0f4"
 
 [[ui_icons]]
 id = "folder_palette"
@@ -902,8 +902,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1002
-blake3 = "aeced7a77f8d77cd982562fe41240014451772ee46a240e1b7a40e325c3745fe"
+bytes = 987
+blake3 = "3b69edf6bf61edbdebfcd72571d272fad4dbd881da0e51b6987e20e2872928e9"
 
 [[ui_icons]]
 id = "folder_party"
@@ -914,8 +914,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 705
-blake3 = "4938320f9cfffeab500b204d914996a13332b37eb6b87f2e339cd4fdcfec1bb9"
+bytes = 694
+blake3 = "cbef8617be6a88360cf03c9a96207784aed868e4df77df56138f634b72c817a7"
 
 [[ui_icons]]
 id = "folder_private"
@@ -926,8 +926,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 861
-blake3 = "f19ed8627da8f03d5971e540c4c4aa2ed9b1b8a6d9307d9fb32dc76933c90410"
+bytes = 848
+blake3 = "1fdd736705078ee677e65e99f641aeb30bac6906e162dac8b243a307227a26be"
 
 [[ui_icons]]
 id = "folder_setup"
@@ -938,8 +938,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 975
-blake3 = "ab7438233343eb557981aef24f7d1b7097519eb4d607822498ef182476b9bb1b"
+bytes = 961
+blake3 = "3a51a7ea6ab48209e7fb5c9ed17c216e246ec89ef2d7ec16d9c51e21e581c5ac"
 
 [[ui_icons]]
 id = "folder_sport"
@@ -950,8 +950,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1416
-blake3 = "72fc3df06f460357797abdd04cabec33b6da9c06ded56841f3084def500cf130"
+bytes = 1396
+blake3 = "502c7279b0255a3b08be4e7a3a1f81cbc7e74c506c49974b2a07dc7bc475ebd2"
 
 [[ui_icons]]
 id = "folder_study"
@@ -962,8 +962,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 834
-blake3 = "a74b4a47076eaca2eda977fcd3f5c4c23e1466a6ba45cd8340197c65f8223c00"
+bytes = 821
+blake3 = "dbb93e97f8c8c33cc72a011840e756d7cd352300b9ace371131f69c2ba5bc989"
 
 [[ui_icons]]
 id = "folder_trade"
@@ -974,8 +974,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1356
-blake3 = "99b68c6860f3540d44bcb9549f657e32b94b02d04dd180325a75f139e2039164"
+bytes = 1336
+blake3 = "88314a8c3950ab5e8cc79a8a78e8cebad85b3ca7a3b6f8261f83c9369a847964"
 
 [[ui_icons]]
 id = "folder_travel"
@@ -986,8 +986,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 831
-blake3 = "3f0fdd1a3c13587ad508a3e633a85ed8bf23a014383fe9ce7abd69104ea30088"
+bytes = 818
+blake3 = "7a2d890351e4d13c9e4b7dbfee6288b906d6b5776161d01c4783d4ef963f287d"
 
 [[ui_icons]]
 id = "folder_unmuted"
@@ -998,8 +998,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 794
-blake3 = "aeb23006c0e8def283bf71b44d4f8223d034dc1423688795cdbe955de7d3218e"
+bytes = 782
+blake3 = "4b75d54413f3071e982a30709b1dc49a1ccdd146cd469a6dc3c414e030ef8749"
 
 [[ui_icons]]
 id = "folder_unread"
@@ -1010,8 +1010,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 741
-blake3 = "fa71925f6d5ea670e2dcd6eb32b3d33c6b8981e75213b742ec4ba6d70dd8cf44"
+bytes = 729
+blake3 = "f855eb571bb127350c8bb9fc496ef3210cdbd2572ba70d31ad6e3958d71df117"
 
 [[ui_icons]]
 id = "folder_work"
@@ -1022,8 +1022,8 @@ format = "svg"
 width = 108
 height = 108
 has_alpha = true
-bytes = 1059
-blake3 = "a1561372b3d350b88c453362a9e407fb540386851fdfd074bb64f31f2d6509b8"
+bytes = 1043
+blake3 = "47d6319943b2b40b9efde1318522c2377d6d885334a2776d0e3a1f5535cc5189"
 
 [[ui_icons]]
 id = "common_chats"
@@ -1130,8 +1130,8 @@ format = "svg"
 width = 24
 height = 24
 has_alpha = true
-bytes = 663
-blake3 = "04713d80368f74704f12ab8b11f294c62cee3290b7455796d4ff60f9c939fddb"
+bytes = 661
+blake3 = "a7b0b10597e4c73f070c41af6d48c6ffa15b5a749c633e94dcdf9e0cdc4f883c"
 
 [[ui_icons]]
 id = "common_unmute"
@@ -1142,8 +1142,8 @@ format = "svg"
 width = 24
 height = 24
 has_alpha = true
-bytes = 912
-blake3 = "cad657570797fb64c385e8729b48830c30a9b1777986fd68d0668a32aed860e1"
+bytes = 910
+blake3 = "71b01e559c85d0f8c01100fffcaa1f7b9ba0154db35dcce30cb392202815e00e"
 
 [[ui_icons]]
 id = "common_lock"
@@ -1262,8 +1262,8 @@ format = "svg"
 width = 24
 height = 24
 has_alpha = true
-bytes = 1844
-blake3 = "64d2cea473c30d745ff6c07870a5af5dce7d0ad82926f7af7a9f8bd0186b7124"
+bytes = 1841
+blake3 = "f04ffed37479bf9427cc166740b439342453fe6ee17d607a47a86cadbe5a30cc"
 
 [[ui_icons]]
 id = "common_check"
@@ -1274,8 +1274,8 @@ format = "svg"
 width = 1608
 height = 1608
 has_alpha = true
-bytes = 1120
-blake3 = "26f6d0208f70b49c28f3a22224d3c7d38ebb52327e9ea6203b4d2def355eb7c7"
+bytes = 1114
+blake3 = "936f3e33fa130364cdebdcf581004f0c1a37eccc01630e0f3e8414c57d59a3e2"
 
 [[ui_icons]]
 id = "common_check_sent"
@@ -1310,8 +1310,8 @@ format = "svg"
 width = 16
 height = 16
 has_alpha = true
-bytes = 581
-blake3 = "c9da091b08a80195957dd219dd67cf140fd3dcf71af5535070bf470651cd6a95"
+bytes = 573
+blake3 = "433259d5a44d9dfc6582efe9e6ebabb5bce426636a9107ae101e723678db99ec"
 
 [[ui_icons]]
 id = "common_back"
@@ -1334,8 +1334,8 @@ format = "svg"
 width = 24
 height = 24
 has_alpha = true
-bytes = 451
-blake3 = "025fb0d4a1dc2bb13c22b7d689b721edfb075cb312acd2eaba604ceec4fb4c12"
+bytes = 444
+blake3 = "d708b6e1d94c816fc804684a451eab2ba83584a0ec49ca52a08fa20d445d8378"
 
 [[ui_icons]]
 id = "common_send"

@@ -57,7 +57,7 @@ xtask (verification scanner, asset sync, theme/l10n/UI-icon parity checker, PGO 
 | GPUI shell, `ClassicDark` tdesktop theme, `28px` titlebar, `68px` rail + animated `main_menu` drawer, zero-overlap `68px` `dialogs_row`, clean bubbles + inline `media_bytes`, `46px` composer, Issue #2/#4/#6 | `crates/ui`: 8 unit/GPUI `TestApp` tests (`tests::*` + `tests_wave5::*`) | PASS (`8/8`) |
 | Win32 `SetWindowDisplayAffinity` `WDA_EXCLUDEFROMCAPTURE` / `WDA_MONITOR` fallback & non-Win32 rejection | `crates/win-capture-guard`: 2 unit tests | PASS (`2/2`) |
 | CLI switches, panic secret redaction, 126-asset `LuxuryAssetSource` + `gpui::AssetRegistry` `"icons/..."` lookup, Streamer guard mapping, end-to-end `CoreEngine`+`UiBridge` headless smoke | `crates/app`: 9 unit tests + release `--version` & live/preview `--headless-smoke` | PASS (`9/9`) |
-| Source hygiene scanner (`forbid(unsafe_code)`, `win-capture-guard` exemption, zero stubs), asset sync, token/l10n parity, PGO dry-run | `crates/xtask`: 11 unit tests + `xtask verify` + `xtask check-parity` | PASS (`11/11`) |
+| Source hygiene scanner (`forbid(unsafe_code)`, `win-capture-guard` exemption, zero stubs), asset sync (CRLF/LF text normalization), token/l10n parity, PGO dry-run | `crates/xtask`: 12 unit tests + `xtask verify` + `xtask check-parity` | PASS (`12/12`) |
 
 ---
 
@@ -83,9 +83,9 @@ xtask (verification scanner, asset sync, theme/l10n/UI-icon parity checker, PGO 
 All commands executed cleanly (`target\debug` cleaned prior to verification & release) with `rustc 1.99.0` (`x86_64-pc-windows-msvc`) and `CARGO_INCREMENTAL=0` in `d:\Projects\LuxuryGram\rust-app` (automated in CI via `.github/workflows/rust.yml` for `rust` branch pushes/PRs, with `branches-ignore: [rust]` / `'!rust'` isolating C++/Qt workflows):
 
 - `cargo run -p xtask -- check-parity` -> **PASS** (`4 theme presets, 8 peer colors, 318 EN+RU l10n keys, 12 app icons, 6 brand assets, 96 UI icons`)
-- `cargo run -p xtask -- verify` -> **PASS** (`11 crates, 177 files, 0 violations`, `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace` `143 passed, 0 failed`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`)
-- `cargo test --workspace --all-features` -> **PASS** (**`144 passed, 0 failed, 0 ignored`**)
-- `cargo build --release -p luxurygram` -> **PASS** (`target\release\luxurygram.exe`, `36,904,448` bytes, SHA-256 `EE29FC6D6547CC5C1C3AC01BDD6C8B01F969F1BE76FC6E2A17C8551EFC0560F7`, fat LTO + `codegen-units = 1` + `panic = "abort"`)
+- `cargo run -p xtask -- verify` -> **PASS** (`11 crates, 177 files, 0 violations`, `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace` `144 passed, 0 failed`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`)
+- `cargo test --workspace --all-features` -> **PASS** (**`145 passed, 0 failed, 0 ignored`**)
+- `cargo build --release -p luxurygram` -> **PASS** (`target\release\luxurygram.exe`, `36,998,656` bytes, SHA-256 `18A76220DA62876B4919E5D62B86225AD22D5B8D16A421044AA3087A41673A3F`, fat LTO + `codegen-units = 1` + `panic = "abort"`)
 - `.\target\release\luxurygram.exe --version` -> **PASS** (`luxurygram 1.0.26`)
 - `.\target\release\luxurygram.exe --headless-smoke` -> **PASS** (exit `0`, `snapshot_generation: 2`, `dialog_count: 0`, `icon_dimensions: [256, 256]`, `icon_bytes: 128880`, `brand_clean: true`)
 - `.\target\release\luxurygram.exe --preview -ghost -scale 125 --headless-smoke` -> **PASS** (exit `0`, `cli_ghost_forced: "Enabled"`, `ui_scale_percent: 125`, `effective_ghost_suppressed: "Enabled"`, `snapshot_generation: 3`, `dialog_count: 6`, `brand_clean: true`)

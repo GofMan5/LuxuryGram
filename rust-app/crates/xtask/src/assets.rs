@@ -1,5 +1,6 @@
 //! Asset synchronization, validation, and manifest generation for `LuxuryGram` icons and branding.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,6 +39,50 @@ enum BrandAssetFormat {
 enum UiIconFormat {
     Png,
     Svg,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ByteComparison {
+    ExactBinary,
+    NormalizeTextLineEndings,
+}
+
+impl ByteComparison {
+    fn for_path(path: &Path) -> Self {
+        let Some(ext) = path.extension().and_then(|value| value.to_str()) else {
+            return Self::ExactBinary;
+        };
+        if ext.eq_ignore_ascii_case("toml") || ext.eq_ignore_ascii_case("svg") {
+            Self::NormalizeTextLineEndings
+        } else {
+            Self::ExactBinary
+        }
+    }
+}
+
+fn normalize_crlf_to_lf(bytes: &[u8]) -> Cow<'_, [u8]> {
+    if !bytes.windows(2).any(|pair| pair == b"\r\n") {
+        return Cow::Borrowed(bytes);
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while let Some((&first, tail)) = rest.split_first() {
+        if first == b'\r' && tail.first() == Some(&b'\n') {
+            out.push(b'\n');
+            rest = tail.get(1..).unwrap_or_default();
+        } else {
+            out.push(first);
+            rest = tail;
+        }
+    }
+    Cow::Owned(out)
+}
+
+fn canonical_bytes<'a>(path: &Path, bytes: &'a [u8]) -> Cow<'a, [u8]> {
+    match ByteComparison::for_path(path) {
+        ByteComparison::ExactBinary => Cow::Borrowed(bytes),
+        ByteComparison::NormalizeTextLineEndings => normalize_crlf_to_lf(bytes),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1194,8 +1239,9 @@ fn read_and_validate_preview(
             Ok(("app.png", "png", bytes, meta))
         }
         (false, true) => {
-            let bytes = fs::read(&svg_src)
+            let raw = fs::read(&svg_src)
                 .with_context(|| format!("failed reading {}", svg_src.display()))?;
+            let bytes = canonical_bytes(&svg_src, &raw).into_owned();
             let meta = validate_svg(&svg_src, &bytes, AspectPolicy::Square)?;
             Ok(("app.svg", "svg", bytes, meta))
         }
@@ -1227,8 +1273,9 @@ fn sync_brand_assets(
             BrandSourceRoot::SharedArt => paths.shared_art_root.join(spec.source_rel),
             BrandSourceRoot::LuxuryUiIcons => paths.luxury_ui_icons_root.join(spec.source_rel),
         };
-        let bytes = fs::read(&src_path)
+        let raw = fs::read(&src_path)
             .with_context(|| format!("failed reading brand asset {}", src_path.display()))?;
+        let bytes = canonical_bytes(&src_path, &raw);
 
         let (format_str, meta, ico_sizes) = match spec.format {
             BrandAssetFormat::Png => (
@@ -1290,8 +1337,9 @@ fn sync_ui_icons(
     let mut ui_icons = Vec::with_capacity(UI_ICON_SPECS.len());
     for spec in UI_ICON_SPECS {
         let src_path = paths.shared_ui_icons_root.join(spec.source_rel);
-        let bytes = fs::read(&src_path)
+        let raw = fs::read(&src_path)
             .with_context(|| format!("failed reading UI icon {}", src_path.display()))?;
+        let bytes = canonical_bytes(&src_path, &raw);
 
         let (format_str, meta) = match spec.format {
             UiIconFormat::Png => (
@@ -1413,8 +1461,8 @@ pub(crate) fn verify_synced_assets(paths: &WorkspacePaths) -> Result<AssetManife
 }
 
 fn verify_manifest_file_hash(path: &Path, expected_len: usize, expected_hash: &str) -> Result<()> {
-    let bytes =
-        fs::read(path).with_context(|| format!("missing synced asset {}", path.display()))?;
+    let raw = fs::read(path).with_context(|| format!("missing synced asset {}", path.display()))?;
+    let bytes = canonical_bytes(path, &raw);
     if bytes.len() != expected_len {
         bail!(
             "asset size mismatch for {}: expected {expected_len}, found {}",
@@ -1422,7 +1470,7 @@ fn verify_manifest_file_hash(path: &Path, expected_len: usize, expected_hash: &s
             bytes.len()
         );
     }
-    let actual_hash = blake3::hash(&bytes).to_hex().to_string();
+    let actual_hash = blake3::hash(bytes.as_ref()).to_hex().to_string();
     if actual_hash != expected_hash {
         bail!(
             "asset BLAKE3 mismatch for {}: expected {expected_hash}, found {actual_hash}",
@@ -1439,10 +1487,11 @@ fn sync_single_file(
     written: &mut usize,
     unchanged: &mut usize,
 ) -> Result<()> {
+    let canonical_expected = canonical_bytes(dest, expected_bytes);
     if dest.is_file() {
         let existing =
             fs::read(dest).with_context(|| format!("failed reading {}", dest.display()))?;
-        if existing == expected_bytes {
+        if canonical_bytes(dest, &existing).as_ref() == canonical_expected.as_ref() {
             *unchanged += 1;
             return Ok(());
         }
@@ -1463,7 +1512,7 @@ fn sync_single_file(
         fs::create_dir_all(parent)
             .with_context(|| format!("failed creating directory {}", parent.display()))?;
     }
-    fs::write(dest, expected_bytes)
+    fs::write(dest, canonical_expected.as_ref())
         .with_context(|| format!("failed writing {}", dest.display()))?;
     *written += 1;
     Ok(())
@@ -1743,13 +1792,13 @@ pub(crate) fn has_legacy_brand_leak(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        APP_ICON_SPECS, AspectPolicy, BRAND_ASSET_SPECS, SyncMode, UI_ICON_SPECS, domain_icon_id,
-        has_legacy_brand_leak, sync_assets, validate_svg, verify_synced_assets,
+        APP_ICON_SPECS, AspectPolicy, BRAND_ASSET_SPECS, SyncMode, UI_ICON_SPECS, canonical_bytes,
+        domain_icon_id, has_legacy_brand_leak, sync_assets, validate_svg, verify_synced_assets,
     };
     use crate::workspace::WorkspacePaths;
     use luxurygram_domain::AppIconKind;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_temp_dir(label: &str) -> PathBuf {
@@ -1881,6 +1930,28 @@ mod tests {
             "manifest must contain 96 UI icons"
         );
 
+        // Simulate Windows Git core.autocrlf=true checkout by converting text assets to CRLF.
+        let manifest_path = isolated.assets_icons_dir.join("manifest.toml");
+        let manifest_crlf = fs::read_to_string(&manifest_path)
+            .expect("read manifest.toml")
+            .replace("\r\n", "\n")
+            .replace('\n', "\r\n");
+        fs::write(&manifest_path, manifest_crlf.as_bytes()).expect("write CRLF manifest.toml");
+
+        let svg_path = isolated.assets_icons_dir.join("alt").join("app.svg");
+        let svg_crlf = fs::read_to_string(&svg_path)
+            .expect("read alt/app.svg")
+            .replace("\r\n", "\n")
+            .replace('\n', "\r\n");
+        fs::write(&svg_path, svg_crlf.as_bytes()).expect("write CRLF alt/app.svg");
+
+        assert!(
+            sync_assets(&isolated, SyncMode::Check).is_ok(),
+            "check mode must tolerate CRLF line endings on manifest.toml and SVG files"
+        );
+        verify_synced_assets(&isolated)
+            .expect("verify_synced_assets must tolerate CRLF line endings on text files");
+
         // Corrupt one synced icon in Check mode -> must fail.
         let corrupted = isolated.assets_icons_dir.join("alt").join("app.svg");
         fs::write(&corrupted, b"<svg/>").expect("corrupt synced file");
@@ -1900,5 +1971,32 @@ mod tests {
         );
 
         fs::remove_dir_all(&tmp_rust).expect("cleanup temp dir");
+    }
+
+    #[test]
+    fn canonical_bytes_normalizes_text_but_preserves_binary_assets() {
+        let crlf_text = b"key = \"value\"\r\nline2\rsolo\r\n";
+        assert_eq!(
+            canonical_bytes(Path::new("manifest.toml"), crlf_text).as_ref(),
+            b"key = \"value\"\nline2\rsolo\n",
+            "TOML text comparison must normalize CRLF to LF without altering bare CR"
+        );
+        assert_eq!(
+            canonical_bytes(Path::new("alt/app.svg"), crlf_text).as_ref(),
+            b"key = \"value\"\nline2\rsolo\n",
+            "SVG text comparison must normalize CRLF to LF"
+        );
+
+        let binary_with_crlf = b"\x89PNG\r\n\x1a\npayload\r\n";
+        assert_eq!(
+            canonical_bytes(Path::new("default/app.png"), binary_with_crlf).as_ref(),
+            binary_with_crlf,
+            "PNG comparison must remain byte-exact"
+        );
+        assert_eq!(
+            canonical_bytes(Path::new("default/app_icon.ico"), binary_with_crlf).as_ref(),
+            binary_with_crlf,
+            "ICO comparison must remain byte-exact"
+        );
     }
 }
