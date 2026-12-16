@@ -24,6 +24,7 @@ use crate::watcher::AntiRecallAndWatcher;
 /// Rich pre-login seed output injected into [`crate::engine::CoreEngine`] preview mode.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PreviewSeedData {
+    pub(crate) active_account: Option<AccountId>,
     pub(crate) active_chat: Option<PeerId>,
     pub(crate) avatars: HashMap<PeerId, Bytes>,
     pub(crate) downloads: Vec<DownloadItemSnapshot>,
@@ -111,6 +112,7 @@ pub(crate) fn seed_preview_workspace(
     };
 
     Ok(PreviewSeedData {
+        active_account: Some(acc_id),
         active_chat: Some(peers.alice),
         avatars: seed_preview_avatars(&peers),
         downloads: seed_downloads(acc_id, acc_alt, &peers),

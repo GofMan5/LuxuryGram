@@ -101,6 +101,10 @@ fn core_engine_preview_workspace_and_command_roundtrip() {
 
     let initial = engine.load_snapshot();
     assert!(
+        matches!(initial.auth, AuthState::Authorized { .. }),
+        "preview workspace boots directly authorized into chat workspace"
+    );
+    assert!(
         !initial.accounts.is_empty() && !initial.dialogs.is_empty() && !initial.messages.is_empty(),
         "preview seeded"
     );

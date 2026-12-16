@@ -153,6 +153,7 @@ impl EntityInputHandler for LuxuryTextInput {
             map_byte_index_for_mask(&self.text, &display, self.mask_mode, start_utf8);
         let mapped_end = map_byte_index_for_mask(&self.text, &display, self.mask_mode, end_utf8);
 
+        let font_size = input_font_size(self.chrome_mode);
         let run = TextRun {
             len: display.len(),
             font: luxury_ui_font(),
@@ -161,7 +162,7 @@ impl EntityInputHandler for LuxuryTextInput {
         };
         let shaped = window
             .text_system()
-            .shape_text(SharedString::from(display), px(13.5), &[run], None, None)
+            .shape_text(SharedString::from(display), font_size, &[run], None, None)
             .ok()?;
         let start_pos = shaped
             .visual_position_for_byte_index(mapped_start, line_height)
@@ -188,6 +189,7 @@ impl EntityInputHandler for LuxuryTextInput {
             (point_pos.x - self.last_bounds.origin.x).max(px(0.0)),
             px(4.0),
         );
+        let font_size = input_font_size(self.chrome_mode);
         let run = TextRun {
             len: display.len(),
             font: luxury_ui_font(),
@@ -196,7 +198,7 @@ impl EntityInputHandler for LuxuryTextInput {
         };
         let shaped = window
             .text_system()
-            .shape_text(SharedString::from(display), px(13.5), &[run], None, None)
+            .shape_text(SharedString::from(display), font_size, &[run], None, None)
             .ok()?;
         let byte_ix = shaped
             .closest_byte_index_for_pixel_point(local, px(20.0))
@@ -210,6 +212,7 @@ impl EntityInputHandler for LuxuryTextInput {
 
 struct PaintInputSpec {
     shown_text: SharedString,
+    font_size_px: f32,
     text_color: Rgba,
     caret_color: Rgba,
     selection_bg: Rgba,
@@ -218,6 +221,80 @@ struct PaintInputSpec {
     empty_state: ActiveFlag,
     focused_state: ActiveFlag,
     marked_state: ActiveFlag,
+}
+
+const fn input_font_size_px(chrome_mode: InputChromeMode) -> f32 {
+    match chrome_mode {
+        InputChromeMode::Underline => 15.0,
+        _ => 13.5,
+    }
+}
+
+fn input_font_size(chrome_mode: InputChromeMode) -> Pixels {
+    px(input_font_size_px(chrome_mode))
+}
+
+struct InputChromeMetrics {
+    min_h: f32,
+    bg: Rgba,
+    border_col: Rgba,
+    radius_px: f32,
+    horiz_pad: f32,
+    vert_pad: f32,
+}
+
+fn input_chrome_metrics(
+    chrome_mode: InputChromeMode,
+    line_mode: InputLineMode,
+    focused: ActiveFlag,
+    theme: &LuxuryTheme,
+) -> InputChromeMetrics {
+    let border = if focused.is_active() {
+        theme.accent
+    } else {
+        theme.border_subtle
+    };
+    match chrome_mode {
+        InputChromeMode::SearchPill => InputChromeMetrics {
+            min_h: 34.0,
+            bg: theme.input_bg,
+            border_col: with_alpha(theme.border_subtle, 0.0),
+            radius_px: 17.0,
+            horiz_pad: 14.0,
+            vert_pad: 4.0,
+        },
+        InputChromeMode::Borderless => InputChromeMetrics {
+            min_h: 28.0,
+            bg: with_alpha(theme.input_bg, 0.0),
+            border_col: with_alpha(theme.border_subtle, 0.0),
+            radius_px: 0.0,
+            horiz_pad: 4.0,
+            vert_pad: 2.0,
+        },
+        InputChromeMode::Underline => InputChromeMetrics {
+            min_h: 40.0,
+            bg: with_alpha(theme.input_bg, 0.0),
+            border_col: if focused.is_active() {
+                theme.accent_hover
+            } else {
+                with_alpha(theme.text_muted, 0.45)
+            },
+            radius_px: 0.0,
+            horiz_pad: 2.0,
+            vert_pad: 6.0,
+        },
+        _ => InputChromeMetrics {
+            min_h: match line_mode {
+                InputLineMode::SingleLine => 34.0,
+                InputLineMode::MultiLine => 44.0,
+            },
+            bg: theme.input_bg,
+            border_col: border,
+            radius_px: theme.menu_radius,
+            horiz_pad: 12.0,
+            vert_pad: 6.0,
+        },
+    }
 }
 
 impl Render for LuxuryTextInput {
@@ -236,39 +313,11 @@ impl Render for LuxuryTextInput {
         } else {
             theme.text_primary
         };
-        let border = if focused.is_active() {
-            theme.accent
-        } else {
-            theme.border_subtle
-        };
-        let min_h = match self.chrome_mode {
-            InputChromeMode::SearchPill => 34.0,
-            InputChromeMode::Borderless => 28.0,
-            _ => match self.line_mode {
-                InputLineMode::SingleLine => 34.0,
-                InputLineMode::MultiLine => 44.0,
-            },
-        };
-        let (bg, border_col, radius_px, horiz_pad, vert_pad) = match self.chrome_mode {
-            InputChromeMode::SearchPill => (
-                theme.input_bg,
-                with_alpha(theme.border_subtle, 0.0),
-                17.0,
-                14.0,
-                4.0,
-            ),
-            InputChromeMode::Borderless => (
-                with_alpha(theme.input_bg, 0.0),
-                with_alpha(theme.border_subtle, 0.0),
-                0.0,
-                4.0,
-                2.0,
-            ),
-            _ => (theme.input_bg, border, theme.menu_radius, 12.0, 6.0),
-        };
+        let metrics = input_chrome_metrics(self.chrome_mode, self.line_mode, focused, &theme);
 
         let spec = PaintInputSpec {
             shown_text,
+            font_size_px: input_font_size_px(self.chrome_mode),
             text_color,
             caret_color: theme.accent,
             selection_bg: with_alpha(theme.accent, 0.25),
@@ -293,7 +342,7 @@ impl Render for LuxuryTextInput {
         let focus_for_canvas = self.focus_handle.clone();
         let focus_for_click = self.focus_handle.clone();
 
-        div()
+        let base = div()
             .id(self.id.clone())
             .track_focus(&self.focus_handle)
             .on_mouse_down(
@@ -307,15 +356,27 @@ impl Render for LuxuryTextInput {
             .flex()
             .items_center()
             .w_full()
-            .min_h(px(min_h))
-            .px(px(horiz_pad))
-            .py(px(vert_pad))
-            .rounded(px(radius_px))
-            .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-            .bg(bg)
-            .border_1()
-            .border_color(border_col)
-            .child(build_input_canvas(view, focus_for_canvas, spec))
+            .min_h(px(metrics.min_h))
+            .px(px(metrics.horiz_pad))
+            .py(px(metrics.vert_pad))
+            .bg(metrics.bg);
+
+        let container = match self.chrome_mode {
+            InputChromeMode::Underline => {
+                if focused.is_active() {
+                    base.border_b_2().border_color(metrics.border_col)
+                } else {
+                    base.border_b_1().border_color(metrics.border_col)
+                }
+            }
+            _ => base
+                .rounded(px(metrics.radius_px))
+                .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
+                .border_1()
+                .border_color(metrics.border_col),
+        };
+
+        container.child(build_input_canvas(view, focus_for_canvas, spec))
     }
 }
 
@@ -351,7 +412,7 @@ fn paint_input_text(
     window: &mut Window,
     cx: &mut gpui::App,
 ) {
-    let font_size = px(13.5);
+    let font_size = px(spec.font_size_px);
     let line_height = px(20.0);
     let run = TextRun {
         len: spec.shown_text.len(),

@@ -2,15 +2,15 @@
 
 ## Executive Summary
 
-The Rust + GPUI rewrite of **LuxuryGram Desktop (`v1.0.26`)** inside `d:\Projects\LuxuryGram\rust-app` cleanly passes all source hygiene, formatting, strict lint (`-D warnings`), documentation, asset/token/localization parity, unit/integration, and release `--headless-smoke` verification gates across **11 crates**, **`177` `.rs` files**, and **`62,744` lines of code**. Ten crates strictly enforce `#![forbid(unsafe_code)]`, while `crates/win-capture-guard` provides the sole audited, `// SAFETY:`-documented Win32 `SetWindowDisplayAffinity` boundary for OS-level Streamer Mode capture protection.
+The Rust + GPUI rewrite of **LuxuryGram Desktop (`v1.0.26`)** inside `d:\Projects\LuxuryGram\rust-app` cleanly passes all source hygiene, formatting, strict lint (`-D warnings`), documentation, asset/token/localization parity, unit/integration, and release `--headless-smoke` verification gates across **11 crates**, **`179` `.rs` files**, and **`63,630` lines of code**. Ten crates strictly enforce `#![forbid(unsafe_code)]`, while `crates/win-capture-guard` provides the sole audited, `// SAFETY:`-documented Win32 `SetWindowDisplayAffinity` boundary for OS-level Streamer Mode capture protection.
 
 - **Clean Workspace Verification (`rustc 1.99.0`, `CARGO_INCREMENTAL=0`, clean `target\debug`):**
-  - `xtask verify`: **11 crates, 177 files, 0 violations**, `0` clippy/doc warnings, **`144 passed, 0 failed, 0 ignored`** (`--workspace`).
-  - `cargo test --workspace --all-features`: **`145 passed, 0 failed, 0 ignored`** (including optional `legacy-import`).
+  - `xtask verify`: **11 crates, 179 files, 0 violations**, `0` clippy/doc warnings, **`147 passed, 0 failed, 0 ignored`** (`--workspace`).
+  - `cargo test --workspace --all-features`: **`148 passed, 0 failed, 0 ignored`** (including optional `legacy-import`).
 - **Release Binary (`--release`, fat LTO + `codegen-units = 1` + `panic = "abort"`):**
   - Path: `d:\Projects\LuxuryGram\rust-app\target\release\luxurygram.exe`
-  - Size: **`36,998,656` bytes** (`35.28 MiB`)
-  - SHA-256: `18A76220DA62876B4919E5D62B86225AD22D5B8D16A421044AA3087A41673A3F`
+  - Size: **`37,005,312` bytes** (`35.29 MiB`)
+  - SHA-256: `AF4E8ED7FDAAD7D171B78CBED473B2152B087EBB943F2BB05E07DF6859C3F2D5`
   - Verified live & preview `--headless-smoke` runs (`exit 0`, **`6` rich preview dialogs**, `126` embedded app/brand/UI icons via `gpui::AssetRegistry`, `brand_clean: true`).
 
 ---
@@ -19,20 +19,20 @@ The Rust + GPUI rewrite of **LuxuryGram Desktop (`v1.0.26`)** inside `d:\Project
 
 The workspace maintains a strict Clean/Hexagonal boundary: pure models, `SoA` timeline columns, and `dyn`-safe async port traits reside in `crates/domain`; `MTProto`/network and `redb`/`Tantivy` encrypted persistence adapters live in `crates/mtproto` and `crates/storage`; `crates/core` orchestrates executors and snapshots; `crates/ui` renders GPUI views; `crates/win-capture-guard` isolates OS window capture affinity; and `crates/app` composes all adapters, `126` compiled-in assets, CLI switches, and panic sanitization.
 
-| Crate | Package Name | `.rs` Files | Lines | Tests Passed | Responsibility & Key Wave 5/6 Surfaces |
+| Crate | Package Name | `.rs` Files | Lines | Tests Passed | Responsibility & Key Wave 5–7 Surfaces |
 |---|---|---:|---:|---:|---|
-| `crates/domain` | `luxurygram-domain` | 10 | 3,823 | 17 | Pure newtypes, `LuxurySettings` (`ClassicDark` default, `avatar_corners = 23`, `ShowPeerIdMode::Hidden`), `GhostConfig`, `SoA` `TimelineColumns`, tracking/URL safety, `features.rs` (`MediaMeta`, `DownloadsSnapshot`, `PlayerSnapshot`, `FunStatSnapshot`, `DialogSortMode`/`FilterBar`, `HiddenEntry`, `HotkeyBinding`), `DialogFilterFlags`, `DialogRowFlags`, `avatar_bytes`/`media_bytes`, `updates.rs` (`TransportUpdate`), `UiSnapshot`, `TransportPort` (23 async methods) |
+| `crates/domain` | `luxurygram-domain` | 10 | 3,837 | 17 | Pure newtypes, `LuxurySettings` (`ClassicDark` default, `avatar_corners = 23`, `ShowPeerIdMode::Hidden`), `DomainError::{Protocol, Transport}`, `GhostConfig`, `SoA` `TimelineColumns`, tracking/URL safety, `features.rs` (`MediaMeta`, `DownloadsSnapshot`, `PlayerSnapshot`, `FunStatSnapshot`, `DialogSortMode`/`FilterBar`, `HiddenEntry`, `HotkeyBinding`), `DialogFilterFlags`, `DialogRowFlags`, `avatar_bytes`/`media_bytes`, `updates.rs` (`TransportUpdate`), `UiSnapshot`, `TransportPort` (23 async methods) |
 | `crates/design-tokens` | `luxurygram-design-tokens` | 1 | 1,014 | 3 | 51 scalar UI tokens (`luxury*.style`), 8-color peer palette, 4 curated theme palettes (`Classic Dark`, `Obsidian Gold`, `Tinted Blue`, `Daylight`), WCAG contrast checks |
 | `crates/zxcvbn-translit` | `luxurygram-zxcvbn-translit` | 1 | 452 | 13 | Pure-Rust Cyrillic/Latin dictionary transliterator & strict UTF-8 decoder (zero C++ FFI) |
 | `crates/l10n` | `luxurygram-l10n` | 11 | 2,894 | 7 | `318` `LangKey` variants (100% EN+RU), East Slavic CLDR pluralizer, parameterized formatters, `sanitize_branding` |
-| `crates/mtproto` | `luxurygram-mtproto` | 9 | 9,102 | 25 | Layer 233 `grammers-client`/`grammers-mtsender`/`grammers-mtproto` (`libsql` disabled) `TransportPort`, open credentials fallback (`17349`), live `updates_pump`, full `DialogFilterFlags`/`pinned_peers`/`color_id`, `status_label` & single-line previews, `expand_stripped_jpeg` avatar + inline media thumbs, `12s` QR login timeout, `ReceiveOnlyMode` block, `WsRouteTable`, SOCKS5/HTTP/`dd`/`ee` fake-TLS, `vmess://`/`vless://` loopback bridge |
+| `crates/mtproto` | `luxurygram-mtproto` | 9 | 9,162 | 26 | Layer 233 `grammers-client`/`grammers-mtsender`/`grammers-mtproto` (`libsql` disabled, `transport::Full::new()`), open credentials fallback (`611_335`), rich RPC/transport errors, phone normalization, live `updates_pump`, full `DialogFilterFlags`/`pinned_peers`/`color_id`, `status_label` & single-line previews, `expand_stripped_jpeg` avatar + inline media thumbs, `12s` QR login timeout, `ReceiveOnlyMode` block, `WsRouteTable`, SOCKS5/HTTP/`dd`/`ee` fake-TLS, `vmess://`/`vless://` loopback bridge |
 | `crates/storage` | `luxurygram-storage` | 11 | 4,324 | 8 / 9 (`--all-features`) | `RedbSessionVault` (`Argon2id` + `ChaCha20-Poly1305`), `RedbArchiveRepository` (`rkyv` + `LZ4` incl. `StoredMediaMeta`), `TantivySearchIndex` (`NgramTokenizer(3,3,false)` + 2-char Rayon fallback), `DiskMediaCache` (`blake3`), atomic `JsonSettingsRepository` (`.broken` rescue), `--features legacy-import` (`ayudata.db`) |
-| `crates/core` | `luxurygram-core` | 58 | 17,982 | 40 | `ComputeBudget` executors, `CoreEngine`, live `TransportUpdate` loop, `matches_folder` + `folder_tags` + unread totals, bounded async avatar (`6`) & inline media (`4`) prefetch, auto-QR + honest `ConnectionPhase` (no fake `42ms`), Ru locale auto-detect, Ghost + `LuxuryWorker`, Anti-Recall + Watcher + `PresenceTracker`, `FilterEngine` + Zalgo + `ShadowBanSet`, `ForwardPlanner` + Message Shot PNG, `DownloadsManager`, `PlayerController`, `MultiTranslator`, `FunStatClient`, loopback DPI `webapp_proxy`, `RodioSymphoniaAudio`, palette quantizer, rich 6-dialog `--preview` seed |
-| `crates/ui` | `luxurygram-ui` | 61 | 17,672 | 8 | GPUI-CE `0.3.0` shell (`ClassicDark` default tdesktop Night palette), clean `28px` titlebar, `68px` rail + animated `276px` `main_menu` drawer, zero-overlap `68px` `dialogs_row` (`avatar_bytes`, `folder_tags`), clean bubbles (`33px` sender avatar, inline `media_bytes` preview, floating Ghost/scroll buttons), `46px` composer, `icons.rs` (`96` UI PNG/SVG + `12` app icons), Windows 11 `MicaAltBackdrop`, `FIT_ALL_FOLDER_TABS`, Issue #2/#4 (`𖠋`, `𐙚`, `ᨠᩧ`)/#6, 6 visual modals (`media_viewer`, `message_shot`, `expanded_player`, `watcher_modal`, `funstat_modal`, `downloads_modal`) |
+| `crates/core` | `luxurygram-core` | 58 | 18,013 | 41 | `ComputeBudget` executors, `CoreEngine`, `--preview` `AuthState::Authorized` boot, Windows/POSIX Ru locale auto-detect (`locate-locale`), live `TransportUpdate` loop, `matches_folder` + `folder_tags` + unread totals, bounded async avatar (`6`) & inline media (`4`) prefetch, auto-QR + honest `ConnectionPhase`, Ghost + `LuxuryWorker`, Anti-Recall + Watcher + `PresenceTracker`, `FilterEngine` + Zalgo + `ShadowBanSet`, `ForwardPlanner` + Message Shot PNG, `DownloadsManager`, `PlayerController`, `MultiTranslator`, `FunStatClient`, loopback DPI `webapp_proxy`, `RodioSymphoniaAudio`, palette quantizer, rich 6-dialog `--preview` seed |
+| `crates/ui` | `luxurygram-ui` | 63 | 18,364 | 9 | GPUI-CE `0.3.0` shell (`ClassicDark` default tdesktop Night palette), borderless `#17212B` `intro.style` onboarding + `InputChromeMode::Underline` + Ru/En toggle + `Settings / Proxy` overlay, localized dynamic placeholders, toast `.overflow_hidden()` wrap, clean `28px` titlebar, `68px` rail + animated `276px` `main_menu` drawer, zero-overlap `68px` `dialogs_row` (`avatar_bytes`, `folder_tags`), clean bubbles (`33px` sender avatar, inline `media_bytes` preview, floating Ghost/scroll buttons), `46px` composer, `icons.rs` (`96` UI PNG/SVG + `12` app icons), Windows 11 `MicaAltBackdrop`, `FIT_ALL_FOLDER_TABS`, Issue #2/#4 (`𖠋`, `𐙚`, `ᨠᩧ`)/#6, 6 visual modals |
 | `crates/win-capture-guard` | `luxurygram-win-capture-guard` | 1 | 231 | 2 | Isolated Win32 `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` -> `WDA_MONITOR` fallback on `ERROR_INVALID_PARAMETER`, `WDA_NONE`) crate with 1 audited `unsafe` block + safe non-Windows no-op |
 | `crates/app` | `luxurygram` | 7 | 1,766 | 9 | `mimalloc`, `rustls::crypto::ring`, `tracing_subscriber` + redacting panic hook, `clap` CLI, `asset_catalog.rs` embedding all `126` icons/brand assets with `LuxuryAssetSource::list("")` emitting `"icons/..."` + normalized keys for `gpui::AssetRegistry`, `HasWindowHandle` + `window.observe` -> `win-capture-guard` wiring |
-| `crates/xtask` | `xtask` | 7 | 3,484 | 12 | Source hygiene scanner (enforcing `#![forbid(unsafe_code)]` on 10 crates + single-block `win-capture-guard` rule), `sync-assets` (`127` manifest-verified files with CRLF/LF text normalization), `check-parity`, `verify`, `pgo-build` |
-| **Total** | **11 crates** | **177** | **62,744** | **144 / 145** | **Zero warnings (`-D warnings`), zero scanner violations, zero ignored/failed tests** |
+| `crates/xtask` | `xtask` | 7 | 3,573 | 12 | Source hygiene scanner (enforcing `#![forbid(unsafe_code)]` on 10 crates + single-block `win-capture-guard` rule), `sync-assets` (`127` manifest-verified files with CRLF/LF text normalization), `check-parity`, `verify`, `pgo-build` |
+| **Total** | **11 crates** | **179** | **63,630** | **147 / 148** | **Zero warnings (`-D warnings`), zero scanner violations, zero ignored/failed tests** |
 
 ---
 
@@ -44,16 +44,16 @@ The workspace maintains a strict Clean/Hexagonal boundary: pure models, `SoA` ti
 
 ---
 
-## Observed Wave 6 Verification Results (Clean `target\debug` Rebuild)
+## Observed Wave 7 Verification Results (Clean `target\debug` Before `--release`)
 
 Executed sequentially in `d:\Projects\LuxuryGram\rust-app` (`rustc 1.99.0`, `CARGO_INCREMENTAL=0`) with CI automation configured in `d:\Projects\LuxuryGram\.github\workflows\rust.yml`:
 
 | Check / Artifact | Configuration / Command | Observed Result |
 |---|---|---|
 | Asset, Token & L10n Parity | `cargo run -p xtask -- check-parity` | **PASS** — `4 theme presets, 8 peer colors, 318 EN+RU l10n keys, 12 app icons, 6 brand assets, 96 UI icons` |
-| Workspace Hygiene, Lint, Tests, Docs | `cargo run -p xtask -- verify` | **PASS** — `11 crates, 177 files, 0 violations`, `fmt --check` OK, `clippy --all-targets --all-features -- -D warnings` OK, `cargo test --workspace` **`144 passed, 0 failed, 0 ignored`**, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` OK |
-| Full Feature Test Matrix | `cargo test --workspace --all-features` | **PASS** — **`145 passed, 0 failed, 0 ignored`** |
-| Release Fat-LTO Build | `cargo build --release -p luxurygram` | **PASS** (`11m 24s`) — `target\release\luxurygram.exe` (`36,998,656` bytes / `35.28 MiB`), SHA-256 `18A76220DA62876B4919E5D62B86225AD22D5B8D16A421044AA3087A41673A3F` |
+| Workspace Hygiene, Lint, Tests, Docs | `cargo run -p xtask -- verify` | **PASS** — `11 crates, 179 files, 0 violations`, `fmt --check` OK, `clippy --all-targets --all-features -- -D warnings` OK, `cargo test --workspace` **`147 passed, 0 failed, 0 ignored`**, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` OK |
+| Full Feature Test Matrix | `cargo test --workspace --all-features` | **PASS** — **`148 passed, 0 failed, 0 ignored`** |
+| Release Fat-LTO Build | `cargo build --release -p luxurygram` | **PASS** (`6m 46s`) — `target\release\luxurygram.exe` (`37,005,312` bytes / `35.29 MiB`), SHA-256 `AF4E8ED7FDAAD7D171B78CBED473B2152B087EBB943F2BB05E07DF6859C3F2D5` |
 | Release Version | `.\target\release\luxurygram.exe --version` | **PASS** (`exit 0`) — `luxurygram 1.0.26` |
 | Release Headless Smoke (Live) | `.\target\release\luxurygram.exe --headless-smoke` | **PASS** (`exit 0`) — `start_mode: "live"`, `snapshot_generation: 2`, `dialog_count: 0`, `icon_dimensions: [256, 256]`, `icon_bytes: 128880`, `brand_clean: true` |
 | Release Headless Smoke (Preview) | `.\target\release\luxurygram.exe --preview -ghost -scale 125 --headless-smoke` | **PASS** (`exit 0`) — `start_mode: "preview"`, `cli_ghost_forced: "Enabled"`, `ui_scale_percent: 125`, `effective_ghost_suppressed: "Enabled"`, `snapshot_generation: 3`, `dialog_count: 6`, `icon_bytes: 128880`, `brand_clean: true` |
@@ -90,7 +90,7 @@ Observed and reported by `@core-engine` (`#46` prior to Wave 5B `engine*` extens
 
 ## Release Binary & Run Guide
 
-- **Executable:** `d:\Projects\LuxuryGram\rust-app\target\release\luxurygram.exe` (`36,998,656` bytes, SHA-256 `18A76220DA62876B4919E5D62B86225AD22D5B8D16A421044AA3087A41673A3F`).
+- **Executable:** `d:\Projects\LuxuryGram\rust-app\target\release\luxurygram.exe` (`37,005,312` bytes, SHA-256 `AF4E8ED7FDAAD7D171B78CBED473B2152B087EBB943F2BB05E07DF6859C3F2D5`).
 - **Interactive Preview Launch (renders full 6-dialog workspace, all modals, icons & Rare Unicode samples without login):**
   ```powershell
   .\target\release\luxurygram.exe --preview -scale 125
@@ -108,7 +108,7 @@ Observed and reported by `@core-engine` (`#46` prior to Wave 5B `engine*` extens
 ## Honest Scope & Unverified Runtime Surfaces
 
 1. **Live Telegram Server & FunStat Network Calls:** All 23 `TransportPort` methods (`export_qr_login`, `poll_qr_login`, `request_login_code`, `verify_auth_code`, `verify_2fa_password`, `import_bot_token`, `subscribe_updates`, `fetch_dialogs`, `fetch_folders`, `fetch_history_page`, `send_text_message`, `send_media_file`, `edit_message`, `delete_messages`, `forward_messages`, `mark_history_read`, `download_media_file`, `fetch_peer_avatar`, `set_offline_status`, `set_receive_only_mode`, `probe_dc_rtt_ms`, etc.) and `FunStatClient` endpoints are implemented in `crates/mtproto` / `crates/core` and tested offline against unit/mock contracts, but **no live Telegram DC session or external FunStat/proxy tunnel executed in this offline environment**.
-2. **Interactive Desktop GPU Window Session:** `gpui::TestApp` checks, asset compilation, and `win-capture-guard` wiring passed (`144/144`, `145/145` `--all-features`), and `--headless-smoke` booted cleanly on the release binary, while **interactive desktop window rendering (Mica Alt visual appearance, live mouse/IME input, and live `SetWindowDisplayAffinity` screen-capture test) was not visually inspected interactively**.
+2. **Interactive Desktop GPU Window Session:** `gpui::TestApp` checks, asset compilation, and `win-capture-guard` wiring passed (`147/147`, `148/148` `--all-features`), and `--headless-smoke` booted cleanly on the release binary, while **interactive desktop window rendering (Mica Alt visual appearance, live mouse/IME input, and live `SetWindowDisplayAffinity` screen-capture test) was not visually inspected interactively**.
 3. **Remote GitHub Actions CI & Remaining Deferred Surfaces:**
    - `.github/workflows/rust.yml` was authored & verified locally against equivalent Windows Cargo steps (`pyyaml` / remote GitHub Actions runner execution unverified offline).
    - Live microphone/camera voice & round-video capture remains pending (`RodioSymphoniaAudio` playback/decoding/cover-art/position-memory/`Clear Cache` are implemented).

@@ -54,6 +54,8 @@ pub enum InputChromeMode {
     SearchPill,
     /// Flat borderless input embedded cleanly inside the `46px` composer bar.
     Borderless,
+    /// Flat Telegram Desktop bottom-border field (`border_b_1` / accent `border_b_2`) for intro forms.
+    Underline,
 }
 
 /// Strength classification for 2FA passwords and passcodes powered by `zxcvbn-translit`.
@@ -188,6 +190,12 @@ impl LuxuryTextInput {
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// Returns the active placeholder copy displayed when the field is empty.
+    #[must_use]
+    pub fn placeholder(&self) -> &str {
+        self.placeholder.as_ref()
     }
 
     /// Returns the current UTF-8 byte selection range.

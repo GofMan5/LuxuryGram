@@ -1,30 +1,40 @@
-//! Full-screen onboarding and authentication flow: QR scan matrix, phone input,
-//! OTP verification, Cloud 2FA password with `zxcvbn-translit` feedback, and local lock.
+//! Full-screen 1:1 Telegram Desktop (`intro.style`) onboarding and authentication flow:
+//! borderless `#17212B` canvas, `216x216` rounded-`14px` QR screen, underline Phone/OTP/2FA inputs,
+//! and pre-login Proxy/Language header controls.
 
 use core::fmt;
 use std::rc::Rc;
 
 use compact_str::CompactString;
-use gpui::{Div, Entity, FontWeight, ParentElement, Styled, div, prelude::FluentBuilder as _, px};
+use gpui::{
+    Div, Entity, FontWeight, InteractiveElement as _, ParentElement,
+    StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder as _, px,
+};
 use luxurygram_domain::{AuthState, CoreCommand, UiSnapshot};
-use luxurygram_l10n::{LangKey, Locale, lookup};
+use luxurygram_l10n::Locale;
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card, render_qr_matrix};
-use crate::onboarding_cards::{render_bot_token_card, render_lock_card, render_password_card};
-use crate::state::{OnboardingMode, QrMatrixCache};
+use crate::icons::{UiIconRef, common_icons, render_ui_icon};
+use crate::onboarding_cards::{
+    render_bot_token_card, render_code_intro, render_intro_error, render_intro_link_btn,
+    render_intro_primary_btn, render_lock_card, render_password_card, resolve_phone_country_hint,
+};
+use crate::onboarding_qr::render_qr_intro;
+use crate::state::{ActiveOverlay, ControlCenterTab, OnboardingMode, QrMatrixCache};
 use crate::theme::{LuxuryTheme, with_alpha};
 
 /// Interactive callbacks dispatched by the authentication workspace.
 #[derive(Clone)]
 pub struct OnboardingActions {
-    /// Sends [`CoreCommand`] payloads (`StartQrLogin`, `SubmitPhone`, etc.).
+    /// Sends [`CoreCommand`] payloads (`StartQrLogin`, `SubmitPhone`, `UpdateSettings`, etc.).
     pub on_command: CommandCallback,
-    /// Switches between [`OnboardingMode::QrCode`] and [`OnboardingMode::PhoneNumber`].
+    /// Switches between [`OnboardingMode`] steps cleanly.
     pub on_switch_mode: UiValueCallback<OnboardingMode>,
     /// Submits current phone/OTP/2FA input entity value.
     pub on_submit_active_field: UiVoidCallback,
+    /// Opens modal overlays (`ControlCenter(ControlCenterTab::Network)` for pre-auth Proxy setup).
+    pub on_open_overlay: UiValueCallback<ActiveOverlay>,
 }
 
 impl fmt::Debug for OnboardingActions {
@@ -36,23 +46,25 @@ impl fmt::Debug for OnboardingActions {
 /// Entity handles and view state passed into [`render_onboarding_workspace`].
 #[derive(Debug, Clone)]
 pub struct OnboardingInputs<'a> {
-    /// Phone number input (`SingleLine`, `Plain`).
+    /// Phone number input (`SingleLine`, `Plain`, `Underline`).
     pub phone: &'a Entity<LuxuryTextInput>,
-    /// OTP code input (`SingleLine`, `Plain`).
+    /// OTP code input (`SingleLine`, `Plain`, `Underline`).
     pub otp: &'a Entity<LuxuryTextInput>,
-    /// Cloud 2FA / lock passcode input (`SingleLine`, `Password`).
+    /// Cloud 2FA / lock passcode input (`SingleLine`, `Password`, `Underline`).
     pub password: &'a Entity<LuxuryTextInput>,
-    /// `@BotFather` bot token input (`SingleLine`, `Password`).
+    /// `@BotFather` bot token input (`SingleLine`, `Password`, `Underline`).
     pub bot_token: &'a Entity<LuxuryTextInput>,
+    /// Active phone string snapshot used solely for client-side country hint labeling.
+    pub phone_preview: &'a str,
     /// Active password snapshot text used solely for live client-side strength feedback.
     pub password_preview: &'a str,
     /// Precomputed QR matrix for `AuthState::QrTokenPending`.
     pub qr_cache: Option<&'a QrMatrixCache>,
-    /// Inline status/error message.
+    /// Inline wrapped validation/RPC notice rendered directly below the active field.
     pub inline_notice: Option<&'a CompactString>,
 }
 
-/// Renders the centered glassmorphic authentication card matching the active [`AuthState`].
+/// Renders the borderless 1:1 Telegram Desktop authentication screen on `#17212B`.
 #[must_use]
 pub fn render_onboarding_workspace(
     snapshot: &UiSnapshot,
@@ -62,55 +74,174 @@ pub fn render_onboarding_workspace(
     theme: &LuxuryTheme,
     actions: &OnboardingActions,
 ) -> Div {
-    let is_entry_stage = matches!(
-        snapshot.auth,
-        AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone
-    );
-    let card_body = render_onboarding_card_body(snapshot, locale, mode, inputs, theme, actions);
-
-    let notice_banner = inputs.inline_notice.map(|msg| {
-        div()
-            .w_full()
-            .p(px(10.0))
-            .rounded(px(theme.menu_radius))
-            .bg(with_alpha(theme.danger, 0.16))
-            .border_1()
-            .border_color(theme.danger)
-            .text_color(theme.danger)
-            .text_size(px(12.5))
-            .child(msg.to_string())
-    });
-
-    let mode_switcher = if is_entry_stage {
-        Some(render_entry_mode_tabs(mode, theme, &actions.on_switch_mode))
-    } else {
-        None
-    };
-
-    let card = glass_card(theme)
-        .w(px(440.0))
-        .p(px(28.0))
-        .gap(px(16.0))
-        .bg(theme.sidebar_bg)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .child(render_onboarding_header(locale, theme))
-        .when_some(mode_switcher, ParentElement::child)
-        .when_some(notice_banner, ParentElement::child)
-        .child(card_body);
+    let top_bar = render_intro_top_bar(snapshot, locale, mode, theme, actions);
+    let stage = render_onboarding_stage(snapshot, locale, mode, inputs, theme, actions);
 
     div()
         .flex()
-        .flex_1()
-        .items_center()
-        .justify_center()
+        .flex_col()
         .w_full()
         .h_full()
-        .bg(theme.window_bg)
-        .child(card)
+        .bg(theme.sidebar_bg)
+        .child(top_bar)
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .w_full()
+                .px(px(24.0))
+                .pb(px(28.0))
+                .child(stage),
+        )
 }
 
-fn render_onboarding_card_body(
+fn render_intro_top_bar(
+    snapshot: &UiSnapshot,
+    locale: Locale,
+    mode: OnboardingMode,
+    theme: &LuxuryTheme,
+    actions: &OnboardingActions,
+) -> Div {
+    let back_el = render_intro_back_btn(&snapshot.auth, mode, theme, actions);
+    let mut next_settings = snapshot.control_center.settings.clone();
+    next_settings.locale_code = CompactString::from(match locale {
+        Locale::Ru => "en",
+        _ => "ru",
+    });
+    let locale_label = match locale {
+        Locale::Ru => "English",
+        _ => "Русский",
+    };
+    let proxy_label = match locale {
+        Locale::Ru => "Настройки / Прокси",
+        _ => "Settings / Proxy",
+    };
+    let emit_locale = Rc::clone(&actions.on_command);
+    let open_proxy = Rc::clone(&actions.on_open_overlay);
+    let hover_bg = theme.row_hover;
+
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .h(px(52.0))
+        .px(px(16.0))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .when_some(back_el, ParentElement::child),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .id("onboarding-locale-toggle")
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .rounded(px(6.0))
+                        .hover(move |s| s.bg(hover_bg))
+                        .text_color(theme.accent_hover)
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .on_click(move |_, _, _| {
+                            emit_locale(CoreCommand::UpdateSettings(next_settings.clone()));
+                        })
+                        .child(render_ui_icon(
+                            UiIconRef::new(common_icons::SECTION_LANGUAGE, "🌐", 15.0),
+                            theme.accent_hover,
+                        ))
+                        .child(locale_label),
+                )
+                .child(
+                    div()
+                        .id("onboarding-proxy-settings")
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .rounded(px(6.0))
+                        .hover(move |s| s.bg(hover_bg))
+                        .text_color(theme.text_secondary)
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .on_click(move |_, window, cx| {
+                            open_proxy(
+                                ActiveOverlay::ControlCenter(ControlCenterTab::Network),
+                                window,
+                                cx,
+                            );
+                        })
+                        .child(render_ui_icon(
+                            UiIconRef::new(common_icons::SETTINGS, "⚙", 15.0),
+                            theme.text_secondary,
+                        ))
+                        .child(proxy_label),
+                ),
+        )
+}
+
+fn render_intro_back_btn(
+    auth: &AuthState,
+    mode: OnboardingMode,
+    theme: &LuxuryTheme,
+    actions: &OnboardingActions,
+) -> Option<gpui::Stateful<Div>> {
+    let is_entry_stage = matches!(
+        auth,
+        AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone
+    );
+    let can_go_back = (is_entry_stage && mode != OnboardingMode::QrCode)
+        || matches!(
+            auth,
+            AuthState::AwaitingCode { .. } | AuthState::AwaitingPassword { .. }
+        );
+    if !can_go_back {
+        return None;
+    }
+    let on_switch = Rc::clone(&actions.on_switch_mode);
+    let on_cmd = Rc::clone(&actions.on_command);
+    let hover_bg = theme.row_hover;
+    Some(
+        div()
+            .id("onboarding-top-back")
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(px(36.0))
+            .h(px(36.0))
+            .rounded_full()
+            .hover(move |s| s.bg(hover_bg))
+            .on_click(move |_, window, cx| {
+                if is_entry_stage {
+                    on_switch(OnboardingMode::QrCode, window, cx);
+                } else {
+                    on_switch(OnboardingMode::PhoneNumber, window, cx);
+                    on_cmd(CoreCommand::StartQrLogin);
+                }
+            })
+            .child(render_ui_icon(
+                UiIconRef::new(common_icons::BACK, "←", 18.0),
+                theme.text_secondary,
+            )),
+    )
+}
+
+fn render_onboarding_stage(
     snapshot: &UiSnapshot,
     locale: Locale,
     mode: OnboardingMode,
@@ -119,12 +250,13 @@ fn render_onboarding_card_body(
     actions: &OnboardingActions,
 ) -> Div {
     match &snapshot.auth {
-        AuthState::LoggedOut | AuthState::QrTokenPending { .. }
+        AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone
             if mode == OnboardingMode::QrCode =>
         {
-            render_qr_card(
+            render_qr_intro(
                 &snapshot.auth,
                 inputs.qr_cache,
+                inputs.inline_notice,
                 locale,
                 theme,
                 &actions.on_command,
@@ -136,6 +268,7 @@ fn render_onboarding_card_body(
         {
             render_bot_token_card(
                 inputs.bot_token,
+                inputs.inline_notice,
                 locale,
                 theme,
                 &actions.on_switch_mode,
@@ -143,8 +276,10 @@ fn render_onboarding_card_body(
             )
         }
         AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone => {
-            render_phone_card(
+            render_phone_intro(
                 inputs.phone,
+                inputs.phone_preview,
+                inputs.inline_notice,
                 locale,
                 theme,
                 &actions.on_switch_mode,
@@ -154,10 +289,11 @@ fn render_onboarding_card_body(
         AuthState::AwaitingCode {
             phone_masked,
             code_length,
-        } => render_code_card(
+        } => render_code_intro(
             inputs.otp,
             phone_masked,
             *code_length,
+            inputs.inline_notice,
             locale,
             theme,
             &actions.on_submit_active_field,
@@ -166,12 +302,14 @@ fn render_onboarding_card_body(
             inputs.password,
             hint.as_deref(),
             inputs.password_preview,
+            inputs.inline_notice,
             locale,
             theme,
             &actions.on_submit_active_field,
         ),
         AuthState::Locked => render_lock_card(
             inputs.password,
+            inputs.inline_notice,
             locale,
             theme,
             &actions.on_submit_active_field,
@@ -180,120 +318,10 @@ fn render_onboarding_card_body(
     }
 }
 
-fn render_onboarding_header(locale: Locale, theme: &LuxuryTheme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .child(crate::icons::app_icon_emblem(
-            luxurygram_domain::settings::AppIconKind::Default,
-            40.0,
-            theme,
-        ))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(3.0))
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
-                        .text_size(px(20.0))
-                        .font_weight(FontWeight::BOLD)
-                        .child(lookup(locale, LangKey::AuthWelcomeTitle)),
-                )
-                .child(
-                    div()
-                        .text_color(theme.text_secondary)
-                        .text_size(px(12.5))
-                        .child(lookup(locale, LangKey::AuthWelcomeSubtitle)),
-                ),
-        )
-}
-
-fn render_qr_card(
-    auth: &AuthState,
-    qr_cache: Option<&QrMatrixCache>,
-    locale: Locale,
-    theme: &LuxuryTheme,
-    on_command: &CommandCallback,
-    on_switch_phone: &UiValueCallback<OnboardingMode>,
-) -> Div {
-    let emit = Rc::clone(on_command);
-    let switch_phone = Rc::clone(on_switch_phone);
-    let loading_label = match locale {
-        Locale::Ru => "Загрузка QR-кода…",
-        _ => "Loading QR code…",
-    };
-    let qr_widget = match (auth, qr_cache) {
-        (AuthState::QrTokenPending { .. }, Some(matrix)) => render_qr_matrix(matrix, 200.0, theme),
-        _ => div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(10.0))
-            .w(px(224.0))
-            .h(px(224.0))
-            .rounded(px(16.0))
-            .bg(theme.input_bg)
-            .border_1()
-            .border_color(theme.border_subtle)
-            .text_color(theme.text_secondary)
-            .text_size(px(12.5))
-            .child(crate::icons::app_icon_emblem(
-                luxurygram_domain::settings::AppIconKind::Default,
-                36.0,
-                theme,
-            ))
-            .child(loading_label),
-    };
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(14.0))
-        .child(qr_widget)
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .w_full()
-                .text_color(theme.text_secondary)
-                .text_size(px(12.5))
-                .child(lookup(locale, LangKey::AuthQrTitle))
-                .child(lookup(locale, LangKey::AuthQrStep1))
-                .child(lookup(locale, LangKey::AuthQrStep2))
-                .child(lookup(locale, LangKey::AuthQrStep3)),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .w_full()
-                .gap(px(8.0))
-                .child(action_pill(
-                    "onboarding-refresh-qr",
-                    lookup(locale, LangKey::ActionRefresh),
-                    ButtonVariant::Secondary,
-                    theme,
-                    move |_, _, _| emit(CoreCommand::StartQrLogin),
-                ))
-                .child(action_pill(
-                    "onboarding-use-phone",
-                    lookup(locale, LangKey::AuthQrUsePhone),
-                    ButtonVariant::Primary,
-                    theme,
-                    move |_, window, cx| switch_phone(OnboardingMode::PhoneNumber, window, cx),
-                )),
-        )
-}
-
-fn render_phone_card(
+fn render_phone_intro(
     phone_input: &Entity<LuxuryTextInput>,
+    phone_preview: &str,
+    inline_notice: Option<&CompactString>,
     locale: Locale,
     theme: &LuxuryTheme,
     on_switch_qr: &UiValueCallback<OnboardingMode>,
@@ -301,103 +329,90 @@ fn render_phone_card(
 ) -> Div {
     let switch_qr = Rc::clone(on_switch_qr);
     let submit = Rc::clone(on_submit);
+    let (title, desc, cta_label, qr_link) = match locale {
+        Locale::Ru => (
+            "Ваш номер телефона",
+            "Проверьте код страны и введите номер телефона.",
+            "ПРОДОЛЖИТЬ",
+            "Быстрый вход по QR-коду",
+        ),
+        _ => (
+            "Your Phone Number",
+            "Please confirm your country code and enter your phone number.",
+            "NEXT",
+            "Quick login using QR code",
+        ),
+    };
+    let (country_name, country_tag) = resolve_phone_country_hint(phone_preview, locale);
+
     div()
         .flex()
         .flex_col()
+        .items_start()
+        .w(px(300.0))
         .gap(px(12.0))
         .child(
             div()
-                .text_color(theme.text_secondary)
-                .text_size(px(12.5))
-                .child("+1 555 010 2030"),
+                .w_full()
+                .min_w_0()
+                .text_color(theme.text_primary)
+                .text_size(px(20.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
         )
-        .child(phone_input.clone())
+        .child(
+            div()
+                .w_full()
+                .min_w_0()
+                .text_color(theme.text_secondary)
+                .text_size(px(13.0))
+                .child(desc),
+        )
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(8.0))
-                .child(action_pill(
+                .w_full()
+                .py(px(8.0))
+                .border_b_1()
+                .border_color(with_alpha(theme.text_muted, 0.35))
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .text_size(px(14.0))
+                        .child(country_name),
+                )
+                .child(
+                    div()
+                        .text_color(theme.text_muted)
+                        .text_size(px(12.5))
+                        .child(country_tag),
+                ),
+        )
+        .child(div().w_full().child(phone_input.clone()))
+        .when_some(
+            render_intro_error(inline_notice, theme),
+            ParentElement::child,
+        )
+        .child(div().h(px(4.0)))
+        .child(render_intro_primary_btn(
+            "onboarding-submit-phone",
+            cta_label,
+            theme,
+            move |window, cx| submit(window, cx),
+        ))
+        .child(
+            div()
+                .flex()
+                .justify_center()
+                .w_full()
+                .child(render_intro_link_btn(
                     "onboarding-back-to-qr",
-                    lookup(locale, LangKey::AuthQrTitle),
-                    ButtonVariant::Secondary,
-                    theme,
-                    move |_, window, cx| switch_qr(OnboardingMode::QrCode, window, cx),
-                ))
-                .child(action_pill(
-                    "onboarding-submit-phone",
-                    lookup(locale, LangKey::AuthNext),
-                    ButtonVariant::Primary,
-                    theme,
-                    move |_, window, cx| submit(window, cx),
+                    qr_link,
+                    theme.accent_hover,
+                    theme.row_hover,
+                    move |window, cx| switch_qr(OnboardingMode::QrCode, window, cx),
                 )),
         )
-}
-
-fn render_code_card(
-    otp_input: &Entity<LuxuryTextInput>,
-    phone_masked: &CompactString,
-    code_length: u8,
-    locale: Locale,
-    theme: &LuxuryTheme,
-    on_submit: &UiVoidCallback,
-) -> Div {
-    let submit = Rc::clone(on_submit);
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(12.0))
-        .child(
-            div()
-                .text_color(theme.text_primary)
-                .text_size(px(13.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(format!("{phone_masked} · {code_length} digits")),
-        )
-        .child(
-            div()
-                .text_color(theme.text_secondary)
-                .text_size(px(12.0))
-                .child(lookup(locale, LangKey::AuthCodeDescription)),
-        )
-        .child(otp_input.clone())
-        .child(action_pill(
-            "onboarding-submit-otp",
-            lookup(locale, LangKey::AuthSubmit),
-            ButtonVariant::Primary,
-            theme,
-            move |_, window, cx| submit(window, cx),
-        ))
-}
-
-fn render_entry_mode_tabs(
-    active: OnboardingMode,
-    theme: &LuxuryTheme,
-    on_switch: &UiValueCallback<OnboardingMode>,
-) -> Div {
-    let tabs = [
-        ("mode-qr", OnboardingMode::QrCode, "QR Code"),
-        ("mode-phone", OnboardingMode::PhoneNumber, "Phone"),
-        ("mode-bot", OnboardingMode::BotToken, "Bot Token"),
-    ];
-    let mut row = div().flex().items_center().gap(px(6.0));
-    for (id, mode_val, label) in tabs {
-        let cb = Rc::clone(on_switch);
-        let variant = if active == mode_val {
-            ButtonVariant::Primary
-        } else {
-            ButtonVariant::Secondary
-        };
-        row = row.child(action_pill(
-            id,
-            label,
-            variant,
-            theme,
-            move |_, window, cx| {
-                cb(mode_val, window, cx);
-            },
-        ));
-    }
-    row
 }

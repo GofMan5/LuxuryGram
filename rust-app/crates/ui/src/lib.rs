@@ -42,6 +42,7 @@ pub mod modal_state;
 pub mod modals;
 pub mod onboarding;
 mod onboarding_cards;
+mod onboarding_qr;
 pub mod rail;
 mod shell_actions;
 mod shell_events;
@@ -60,6 +61,8 @@ pub mod titlebar;
 mod tests;
 #[cfg(test)]
 mod tests_wave5;
+#[cfg(test)]
+mod tests_wave7;
 
 pub use bridge::UiBridge;
 pub use error::UiError;
@@ -112,6 +115,7 @@ pub struct LuxuryGramShell {
     last_message_count: usize,
     last_active_chat: Option<(PeerId, TopicId)>,
     last_streamer_mode: ToggleState,
+    pub(crate) last_placeholder_locale: Option<luxurygram_l10n::Locale>,
     pub(crate) resize_drag_anchor: Option<(f32, f32)>,
     pub(crate) search_input: Entity<LuxuryTextInput>,
     pub(crate) composer_input: Entity<LuxuryTextInput>,
@@ -159,6 +163,7 @@ impl LuxuryGramShell {
 
         let mut state = UiWorkspaceState::default();
         state.sync_from_snapshot(&initial);
+        let initial_locale = state.locale;
 
         if let Some(rx) = event_rx {
             cx.spawn(async move |weak, cx| {
@@ -188,6 +193,7 @@ impl LuxuryGramShell {
             last_message_count: msg_count,
             last_active_chat: active_pair,
             last_streamer_mode: ToggleState::Disabled,
+            last_placeholder_locale: Some(initial_locale),
             resize_drag_anchor: None,
             search_input: inputs.search,
             composer_input: inputs.composer,
@@ -226,9 +232,17 @@ impl LuxuryGramShell {
                 self.state.inline_notice = Some(summary.clone());
                 self.state.push_toast(summary, ToastSeverity::Error);
             }
-            CoreEvent::AuthChanged(_) => {
+            CoreEvent::AuthChanged(auth) => {
                 let snap = self.bridge.snapshot();
                 self.state.sync_from_snapshot(&snap);
+                if matches!(
+                    auth,
+                    luxurygram_domain::AuthState::AwaitingCode { .. }
+                        | luxurygram_domain::AuthState::AwaitingPassword { .. }
+                        | luxurygram_domain::AuthState::Authorized { .. }
+                ) {
+                    self.state.inline_notice = None;
+                }
             }
             CoreEvent::MediaViewerReady {
                 id,
@@ -270,15 +284,7 @@ impl LuxuryGramShell {
 
     fn sync_snapshot_derived(&mut self, snap: &UiSnapshot, cx: &mut Context<'_, Self>) {
         self.state.sync_from_snapshot(snap);
-        let locale = self.state.locale;
-        let (search_ph, composer_ph) = match locale {
-            luxurygram_l10n::Locale::Ru => ("Поиск", "Сообщение..."),
-            _ => ("Search", "Message..."),
-        };
-        self.search_input
-            .update(cx, |input, _| input.set_placeholder(search_ph));
-        self.composer_input
-            .update(cx, |input, _| input.set_placeholder(composer_ph));
+        self.sync_localized_placeholders(self.state.locale, cx);
         cx.update_global::<LuxuryTheme, _>(|theme, _| {
             theme.sync_from_settings(&snap.control_center.settings);
         });

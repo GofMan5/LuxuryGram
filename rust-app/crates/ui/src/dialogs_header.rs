@@ -52,7 +52,7 @@ pub(crate) fn render_dialogs_header(
         .relative()
         .flex()
         .flex_1()
-        .min_w_0()
+        .min_w(px(150.0))
         .items_center()
         .child(search_input.clone());
 
@@ -62,7 +62,7 @@ pub(crate) fn render_dialogs_header(
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(6.0))
+        .gap(px(4.0))
         .w_full()
         .h(px(52.0))
         .px(px(10.0))
@@ -128,7 +128,7 @@ fn render_compact_account_avatars(
     theme: &LuxuryTheme,
     on_open_overlay: crate::callbacks::UiValueCallback<ActiveOverlay>,
 ) -> Option<gpui::Stateful<Div>> {
-    if snapshot.accounts.is_empty() {
+    if snapshot.accounts.len() <= 1 {
         return None;
     }
     let mut stack = div()
@@ -173,8 +173,8 @@ fn header_mini_icon_btn(
         .flex_none()
         .items_center()
         .justify_center()
-        .w(px(26.0))
-        .h(px(26.0))
+        .w(px(24.0))
+        .h(px(24.0))
         .rounded_full()
         .hover(move |s| s.bg(hover_bg))
         .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))

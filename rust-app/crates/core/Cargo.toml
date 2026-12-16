@@ -19,6 +19,7 @@ foldhash.workspace = true
 icu_casemap.workspace = true
 image.workspace = true
 indexmap.workspace = true
+locate-locale = "0.2"
 luxurygram-design-tokens.workspace = true
 luxurygram-domain.workspace = true
 luxurygram-l10n.workspace = true

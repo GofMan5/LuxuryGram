@@ -1454,12 +1454,13 @@ impl TransportPort for LuxuryMtprotoAdapter {
         phone: &str,
     ) -> BoxFuture<'_, Result<AuthState, DomainError>> {
         let key = session_key.clone();
-        let phone = phone.trim().to_owned();
+        let phone = normalize_phone_number(phone);
         Box::pin(async move {
-            if phone.is_empty() {
+            let digits_len = phone.trim_start_matches('+').len();
+            if digits_len < 4 || phone.len() > 32 {
                 return Err(DomainError::InvalidLength {
                     field: "phone",
-                    actual: 0,
+                    actual: digits_len,
                     min: 4,
                     max: 32,
                 });
@@ -1473,7 +1474,10 @@ impl TransportPort for LuxuryMtprotoAdapter {
             let token = client
                 .request_login_code(&phone, &api_hash)
                 .await
-                .map_err(|err| DomainError::from(map_invocation_error(err)))?;
+                .map_err(|err| {
+                    warn!(%err, "auth.sendCode RPC failed");
+                    DomainError::from(map_invocation_error(err))
+                })?;
             self.pending_logins.write().insert(key, Arc::new(token));
             Ok(AuthState::AwaitingCode {
                 phone_masked: mask_phone(&phone),
@@ -2230,6 +2234,19 @@ fn current_unix_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// Normalizes user phone input by removing spaces, hyphens, and parentheses and ensuring leading `+`.
+pub fn normalize_phone_number(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|&c| !c.is_whitespace() && !matches!(c, '-' | '(' | ')'))
+        .collect();
+    if cleaned.is_empty() || cleaned.starts_with('+') {
+        cleaned
+    } else {
+        format!("+{cleaned}")
+    }
+}
+
 fn mask_phone(phone: &str) -> CompactString {
     let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
     if digits.len() <= 4 {
@@ -2514,11 +2531,11 @@ mod tests {
     #[test]
     fn open_desktop_fallback_credentials_match_upstream_config() {
         let fallback = crate::config::ApiCredentials::open_desktop_fallback();
-        assert_eq!(fallback.api_id, 17_349, "open ApiId must be 17349");
+        assert_eq!(fallback.api_id, 611_335, "open ApiId must be 611335");
         assert_eq!(
             fallback.api_hash.as_str(),
-            "344583e45741c457fe1862106095a5eb",
-            "open ApiHash must match Telegram/SourceFiles/config.h"
+            "d524b414d21f4d37f08684c1df41ac9c",
+            "open ApiHash must match open workflow key"
         );
         let cfg = MtprotoConfig::default().with_open_fallback();
         assert!(
@@ -2529,6 +2546,54 @@ mod tests {
         assert!(
             env_cfg.require_credentials().is_ok(),
             "from_env_optional must resolve env or open fallback"
+        );
+        let _params = cfg.to_connection_params();
+    }
+
+    #[test]
+    fn preserves_rpc_and_transport_diagnostics_and_normalizes_phones() {
+        assert_eq!(
+            normalize_phone_number(" (999) 123-45-67 "),
+            "+9991234567",
+            "phone normalizer must strip separators and add leading +"
+        );
+        assert_eq!(
+            normalize_phone_number("+7 999 000-00-00"),
+            "+79990000000",
+            "phone normalizer must preserve existing leading +"
+        );
+        assert_eq!(normalize_phone_number("   "), "", "blank stays blank");
+
+        let rpc = DomainError::from(MtprotoError::Rpc {
+            code: 400,
+            name: "PHONE_NUMBER_INVALID".to_owned(),
+        });
+        assert_eq!(
+            rpc.to_string(),
+            "Telegram RPC 400: PHONE_NUMBER_INVALID",
+            "RPC error code and name must reach UI intact"
+        );
+
+        let flood = DomainError::from(MtprotoError::FloodWait { seconds: 17 });
+        assert_eq!(
+            flood.to_string(),
+            "Telegram RPC 420: FLOOD_WAIT_17",
+            "FloodWait error must surface exact seconds"
+        );
+
+        let timeout_err = DomainError::from(MtprotoError::Timeout {
+            operation: "QR login token export",
+        });
+        assert!(
+            timeout_err.to_string().contains("QR login token export"),
+            "timeout operation label must surface intact"
+        );
+
+        let transport_err = DomainError::from(MtprotoError::Transport("bad status".to_owned()));
+        assert_eq!(
+            transport_err.to_string(),
+            "bad status",
+            "transport reason must surface intact"
         );
     }
 

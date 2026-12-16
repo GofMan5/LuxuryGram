@@ -64,12 +64,17 @@ impl LuxuryGramShell {
 
     pub(super) fn submit_active_auth_field(&mut self, cx: &mut Context<'_, Self>) {
         let snap = self.bridge.snapshot();
+        let locale = self.state.locale;
         match &snap.auth {
             AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone => {
                 if self.state.onboarding_mode == OnboardingMode::BotToken {
                     let token = self.bot_token_input.read(cx).text().trim().to_owned();
                     if token.is_empty() {
-                        self.state.inline_notice = Some("Enter a @BotFather bot token".into());
+                        let err = match locale {
+                            luxurygram_l10n::Locale::Ru => "Введите токен бота от @BotFather",
+                            _ => "Enter a @BotFather bot token",
+                        };
+                        self.state.inline_notice = Some(err.into());
                     } else {
                         self.state.inline_notice = None;
                         self.bridge.dispatch(CoreCommand::SubmitBotToken {
@@ -79,7 +84,11 @@ impl LuxuryGramShell {
                 } else {
                     let phone = self.phone_input.read(cx).text().trim().to_owned();
                     if phone.is_empty() {
-                        self.state.inline_notice = Some("Enter a valid phone number".into());
+                        let err = match locale {
+                            luxurygram_l10n::Locale::Ru => "Введите корректный номер телефона",
+                            _ => "Enter a valid phone number",
+                        };
+                        self.state.inline_notice = Some(err.into());
                     } else {
                         self.state.inline_notice = None;
                         self.bridge.dispatch(CoreCommand::SubmitPhone {
@@ -91,6 +100,7 @@ impl LuxuryGramShell {
             AuthState::AwaitingCode { .. } => {
                 let code = self.otp_input.read(cx).text().trim().to_owned();
                 if !code.is_empty() {
+                    self.state.inline_notice = None;
                     self.bridge.dispatch(CoreCommand::SubmitAuthCode {
                         code: compact_str::CompactString::from(code),
                     });
@@ -99,6 +109,7 @@ impl LuxuryGramShell {
             AuthState::AwaitingPassword { .. } | AuthState::Locked => {
                 let password = self.password_input.read(cx).text().to_owned();
                 if !password.is_empty() {
+                    self.state.inline_notice = None;
                     self.bridge.dispatch(CoreCommand::SubmitPassword {
                         password: compact_str::CompactString::from(password),
                     });

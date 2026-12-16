@@ -164,32 +164,33 @@ impl From<MtprotoError> for DomainError {
                 reason: "ReceiveOnlyMode blocked outgoing request",
             },
             MtprotoError::Unsupported { reason } => Self::Unsupported { reason },
-            MtprotoError::FloodWait { .. } => Self::Unsupported {
-                reason: "Telegram RPC rate limit (FLOOD_WAIT)",
+            MtprotoError::FloodWait { seconds } => Self::Protocol {
+                code: 420,
+                name: format!("FLOOD_WAIT_{seconds}"),
             },
-            MtprotoError::Timeout { .. } => Self::Unsupported {
-                reason: "MTProto request timed out",
+            MtprotoError::Timeout { operation } => Self::Transport {
+                reason: format!("{operation} timed out"),
             },
-            MtprotoError::WebSocketHandshake(_) => Self::Unsupported {
-                reason: "WebSocket MTProto handshake failed",
+            MtprotoError::WebSocketHandshake(msg) => Self::Transport {
+                reason: format!("WebSocket MTProto error: {msg}"),
             },
-            MtprotoError::Socks5(_) => Self::Unsupported {
-                reason: "SOCKS5 proxy connection failed",
+            MtprotoError::Socks5(msg) => Self::Transport {
+                reason: format!("SOCKS5 proxy error: {msg}"),
             },
-            MtprotoError::Dns(_) => Self::Unsupported {
-                reason: "DNS lookup failed for Telegram endpoint",
+            MtprotoError::Dns(msg) => Self::Transport {
+                reason: format!("DNS lookup error: {msg}"),
             },
-            MtprotoError::Rpc { .. } => Self::Unsupported {
-                reason: "Telegram RPC rejected request",
+            MtprotoError::Rpc { code, name } => Self::Protocol { code, name },
+            MtprotoError::Session(msg) => Self::Transport {
+                reason: format!("Session error: {msg}"),
             },
-            MtprotoError::Session(_) => Self::Unsupported {
-                reason: "Session vault or peer reference failed",
+            MtprotoError::Crypto(msg) => Self::Transport {
+                reason: format!("Crypto error: {msg}"),
             },
-            MtprotoError::Crypto(_) | MtprotoError::Transport(_) | MtprotoError::Io(_) => {
-                Self::Unsupported {
-                    reason: "MTProto transport connection failed",
-                }
-            }
+            MtprotoError::Transport(reason) => Self::Transport { reason },
+            MtprotoError::Io(err) => Self::Transport {
+                reason: format!("Network I/O error: {err}"),
+            },
         }
     }
 }

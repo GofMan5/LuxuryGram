@@ -4577,6 +4577,7 @@ dependencies = [
  "icu_casemap",
  "image",
  "indexmap 2.15.0",
+ "locate-locale",
  "luxurygram-design-tokens",
  "luxurygram-domain",
  "luxurygram-l10n",

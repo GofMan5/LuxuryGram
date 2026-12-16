@@ -160,17 +160,28 @@ pub(crate) fn sanitize_single_line(text: &str) -> CompactString {
     CompactString::from(out)
 }
 
-/// Checks POSIX/Windows environment locale variables for Russian (`ru*`).
+/// Checks POSIX/Windows environment locale variables and OS locale for Russian (`ru*`).
 #[must_use]
 pub(crate) fn detect_system_russian_locale() -> bool {
     for var in ["LC_ALL", "LC_MESSAGES", "LANG", "USERLOCALE"] {
         if let Ok(val) = std::env::var(var)
-            && val.trim().to_ascii_lowercase().starts_with("ru")
+            && is_russian_locale_tag(&val)
         {
             return true;
         }
     }
-    false
+    let user_locale = locate_locale::user();
+    if is_russian_locale_tag(&user_locale) {
+        return true;
+    }
+    let system_locale = locate_locale::system();
+    is_russian_locale_tag(&system_locale)
+}
+
+#[must_use]
+fn is_russian_locale_tag(tag: &str) -> bool {
+    let clean = tag.trim().to_ascii_lowercase();
+    clean == "ru" || clean.starts_with("ru-") || clean.starts_with("ru_")
 }
 
 /// Returns `true` when fetched dialog or folder titles contain Russian Cyrillic script.
@@ -313,6 +324,18 @@ mod tests {
             sanitize_single_line(dirty),
             "First line Second line Third line",
             "preview text collapses line breaks cleanly"
+        );
+    }
+
+    #[test]
+    fn russian_locale_tag_matches_windows_and_posix_variants() {
+        assert!(is_russian_locale_tag("ru"), "bare ru matches");
+        assert!(is_russian_locale_tag("ru-RU"), "Windows ru-RU matches");
+        assert!(is_russian_locale_tag("ru_RU.UTF-8"), "POSIX ru_RU matches");
+        assert!(!is_russian_locale_tag("en-US"), "en-US does not match");
+        assert!(
+            !is_russian_locale_tag("ro-RO"),
+            "Romanian ro-RO does not match"
         );
     }
 }

@@ -140,27 +140,48 @@ impl LuxuryGramShell {
     ) -> Div {
         let weak_mode = cx.entity().downgrade();
         let weak_submit = cx.entity().downgrade();
+        let weak_ov = cx.entity().downgrade();
         let bridge = Arc::clone(&self.bridge);
+        let phone_text = self.phone_input.read(cx).text().to_owned();
         let pass_text = self.password_input.read(cx).text().to_owned();
         let inputs = OnboardingInputs {
             phone: &self.phone_input,
             otp: &self.otp_input,
             password: &self.password_input,
             bot_token: &self.bot_token_input,
+            phone_preview: &phone_text,
             password_preview: &pass_text,
             qr_cache: self.state.qr_cache.as_ref(),
             inline_notice: self.state.inline_notice.as_ref(),
         };
         let actions = OnboardingActions {
             on_command: Rc::new(move |cmd| bridge.dispatch(cmd)),
-            on_switch_mode: Rc::new(move |mode, _, cx| {
+            on_switch_mode: Rc::new(move |mode, window, cx| {
                 let _ = weak_mode.update(cx, |shell, cx| {
                     shell.state.onboarding_mode = mode;
+                    shell.state.inline_notice = None;
+                    match mode {
+                        crate::state::OnboardingMode::PhoneNumber => {
+                            let fh = shell.phone_input.read(cx).focus_handle(cx);
+                            window.focus(&fh, cx);
+                        }
+                        crate::state::OnboardingMode::BotToken => {
+                            let fh = shell.bot_token_input.read(cx).focus_handle(cx);
+                            window.focus(&fh, cx);
+                        }
+                        _ => {}
+                    }
                     cx.notify();
                 });
             }),
             on_submit_active_field: Rc::new(move |_, cx| {
                 let _ = weak_submit.update(cx, Self::submit_active_auth_field);
+            }),
+            on_open_overlay: Rc::new(move |overlay, _, cx| {
+                let _ = weak_ov.update(cx, |shell, cx| {
+                    shell.state.overlay = overlay.clone();
+                    cx.notify();
+                });
             }),
         };
         render_onboarding_workspace(

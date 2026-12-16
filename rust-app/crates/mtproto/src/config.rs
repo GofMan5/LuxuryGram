@@ -14,10 +14,10 @@ use crate::MtprotoError;
 
 /// Upstream Telegram protocol compatibility version (`AppVersion = 7_005_001`).
 pub const UPSTREAM_APP_VERSION: &str = "7.5.1";
-/// Open-source Telegram Desktop fallback `api_id` (`Telegram/SourceFiles/config.h:93`).
-pub const OPEN_DESKTOP_API_ID: i32 = 17_349;
-/// Open-source Telegram Desktop fallback `api_hash` (`Telegram/SourceFiles/config.h:94`).
-pub const OPEN_DESKTOP_API_HASH: &str = "344583e45741c457fe1862106095a5eb";
+/// Open-source Telegram Desktop fallback `api_id` (`.github/workflows/win.yml` / `release.yml`).
+pub const OPEN_DESKTOP_API_ID: i32 = 611_335;
+/// Open-source Telegram Desktop fallback `api_hash` (`.github/workflows/win.yml` / `release.yml`).
+pub const OPEN_DESKTOP_API_HASH: &str = "d524b414d21f4d37f08684c1df41ac9c";
 /// `LuxuryGram` product display name sent in device/client metadata.
 pub const LUXURY_PRODUCT_NAME: &str = "LuxuryGram Desktop";
 /// `LuxuryGram` product version baseline (`LuxuryVersionStr`).
@@ -339,7 +339,7 @@ impl MtprotoConfig {
             use_ipv6: matches!(self.ip_family, IpProtocolFamily::PreferIpv6),
             proxy_url,
             updates_channel_capacity: NonZeroUsize::new(512).unwrap_or(NonZeroUsize::MIN),
-            transport: Box::new(|| Box::new(transport::Abridged::new())),
+            transport: Box::new(|| Box::new(transport::Full::new())),
             ..ConnectionParams::default()
         }
     }

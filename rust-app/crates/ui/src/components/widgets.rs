@@ -388,17 +388,22 @@ pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryT
         rows_col = rows_col.child(row_div);
     }
 
+    let margin_box = if (pixel_size - 188.0).abs() <= 12.0 {
+        216.0
+    } else {
+        board_px + 28.0
+    };
+
     div()
         .relative()
         .flex()
         .items_center()
         .justify_center()
-        .p(px(16.0))
-        .rounded(px(16.0))
+        .w(px(margin_box))
+        .h(px(margin_box))
+        .rounded(px(14.0))
         .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
         .bg(theme.qr_light)
-        .border_1()
-        .border_color(theme.border_subtle)
         .child(rows_col)
         .child(
             div()
@@ -407,9 +412,14 @@ pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryT
                 .items_center()
                 .justify_center()
                 .p(px(4.0))
-                .rounded(px(12.0))
+                .rounded_full()
                 .bg(theme.qr_light)
-                .child(app_icon_emblem(AppIconKind::Default, 32.0, theme)),
+                .child(
+                    div()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .child(app_icon_emblem(AppIconKind::Default, 36.0, theme)),
+                ),
         )
 }
 
@@ -431,7 +441,7 @@ pub fn render_toast_host(
         .flex()
         .flex_col()
         .gap(px(8.0))
-        .w(px(340.0));
+        .w(px(360.0));
 
     for toast in toasts {
         let toast_id = toast.id;
@@ -446,6 +456,8 @@ pub fn render_toast_host(
             .flex()
             .items_center()
             .gap(px(10.0))
+            .w_full()
+            .overflow_hidden()
             .px(px(12.0))
             .py(px(10.0))
             .rounded(px(theme.menu_radius + 2.0))
@@ -455,8 +467,21 @@ pub fn render_toast_host(
             .text_color(theme.text_primary)
             .text_size(px(12.5))
             .on_click(move |_, window, cx| dismiss(toast_id, window, cx))
-            .child(div().w(px(4.0)).h(px(20.0)).rounded_full().bg(stripe_color))
-            .child(div().flex_1().child(toast.message.to_string()));
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(4.0))
+                    .h(px(20.0))
+                    .rounded_full()
+                    .bg(stripe_color),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(toast.message.to_string()),
+            );
         let row_el = if theme.motion == MotionSetting::Normal {
             row.with_animation(
                 ("toast-enter", toast_id),

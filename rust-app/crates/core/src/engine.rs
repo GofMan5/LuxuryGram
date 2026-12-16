@@ -302,6 +302,10 @@ fn build_initial_engine_state(
     };
     let luxury_worker = Arc::new(LuxuryWorker::new());
     spawn_luxury_worker(&pools, &luxury_worker, &ports.transport, &settings);
+    let auth = match (mode, seed_data.active_account) {
+        (EngineStartMode::PreviewWorkspace, Some(account)) => AuthState::Authorized { account },
+        _ => AuthState::LoggedOut,
+    };
     Ok(EngineState {
         ports,
         pools,
@@ -325,7 +329,7 @@ fn build_initial_engine_state(
         funstat_client: FunStatClient::default(),
         hidden_entries_revealed: ToggleState::Disabled,
         selected_messages: Vec::new(),
-        auth: AuthState::LoggedOut,
+        auth,
         accounts,
         ghost,
         timeline,

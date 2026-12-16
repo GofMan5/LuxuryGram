@@ -46,15 +46,23 @@ fn make_shell_text_input(
     })
 }
 
+fn locale_placeholders(locale: Locale) -> (&'static str, &'static str, &'static str) {
+    match locale {
+        Locale::Ru => ("Поиск", "Сообщение...", "+7 999 000 00 00"),
+        _ => ("Search", "Write a message...", "+1 555 010 2030"),
+    }
+}
+
 pub(crate) fn create_shell_inputs(
     initial: &UiSnapshot,
     shared_bridge: &Arc<UiBridge>,
     cx: &mut Context<'_, LuxuryGramShell>,
 ) -> ShellInputEntities {
-    let en = Locale::En;
+    let locale = Locale::from_code_or_default(&initial.control_center.settings.locale_code);
+    let (search_ph, composer_ph, phone_ph) = locale_placeholders(locale);
     let search = make_shell_text_input(
         "dialogs-search-input",
-        lookup(en, LangKey::TitlebarSearchPlaceholder),
+        search_ph,
         InputLineMode::SingleLine,
         InputMaskMode::Plain,
         "",
@@ -74,7 +82,7 @@ pub(crate) fn create_shell_inputs(
     let shell_weak = cx.entity().downgrade();
     let composer = make_shell_text_input(
         "chat-composer-input",
-        "Message...",
+        composer_ph,
         InputLineMode::MultiLine,
         InputMaskMode::Plain,
         "",
@@ -90,59 +98,72 @@ pub(crate) fn create_shell_inputs(
         });
     });
 
-    create_remaining_inputs(search, composer, initial, cx)
+    create_remaining_inputs(search, composer, initial, locale, phone_ph, cx)
+}
+
+fn make_underline_input(
+    id: &'static str,
+    placeholder: impl Into<SharedString>,
+    mask_mode: InputMaskMode,
+    cx: &mut Context<'_, LuxuryGramShell>,
+) -> Entity<LuxuryTextInput> {
+    let entity = make_shell_text_input(
+        id,
+        placeholder,
+        InputLineMode::SingleLine,
+        mask_mode,
+        "",
+        cx,
+    );
+    entity.update(cx, |input, _| {
+        input.set_chrome_mode(InputChromeMode::Underline);
+    });
+    entity
 }
 
 fn create_remaining_inputs(
     search: Entity<LuxuryTextInput>,
     composer: Entity<LuxuryTextInput>,
     initial: &UiSnapshot,
+    locale: Locale,
+    phone_ph: &'static str,
     cx: &mut Context<'_, LuxuryGramShell>,
 ) -> ShellInputEntities {
-    let en = Locale::En;
+    let phone = make_underline_input("onboarding-phone-input", phone_ph, InputMaskMode::Plain, cx);
+    let otp = make_underline_input(
+        "onboarding-otp-input",
+        lookup(locale, LangKey::AuthCodePlaceholder),
+        InputMaskMode::Plain,
+        cx,
+    );
+    let password = make_underline_input(
+        "onboarding-password-input",
+        lookup(locale, LangKey::AuthPasswordPlaceholder),
+        InputMaskMode::Password,
+        cx,
+    );
+    let bot_token = make_underline_input(
+        "onboarding-bot-token-input",
+        "123456:ABC-DEF...",
+        InputMaskMode::Password,
+        cx,
+    );
+
     ShellInputEntities {
         search,
         composer,
         palette: make_shell_text_input(
             "command-palette-input",
-            lookup(en, LangKey::CommandPalettePlaceholder),
+            lookup(locale, LangKey::CommandPalettePlaceholder),
             InputLineMode::SingleLine,
             InputMaskMode::Plain,
             "",
             cx,
         ),
-        phone: make_shell_text_input(
-            "onboarding-phone-input",
-            "+1 555 010 2030",
-            InputLineMode::SingleLine,
-            InputMaskMode::Plain,
-            "",
-            cx,
-        ),
-        otp: make_shell_text_input(
-            "onboarding-otp-input",
-            lookup(en, LangKey::AuthCodePlaceholder),
-            InputLineMode::SingleLine,
-            InputMaskMode::Plain,
-            "",
-            cx,
-        ),
-        password: make_shell_text_input(
-            "onboarding-password-input",
-            lookup(en, LangKey::AuthPasswordPlaceholder),
-            InputLineMode::SingleLine,
-            InputMaskMode::Password,
-            "",
-            cx,
-        ),
-        bot_token: make_shell_text_input(
-            "onboarding-bot-token-input",
-            "123456:ABC-DEF...",
-            InputLineMode::SingleLine,
-            InputMaskMode::Password,
-            "",
-            cx,
-        ),
+        phone,
+        otp,
+        password,
+        bot_token,
         theme_source: make_shell_text_input(
             "cc-theme-source-input",
             "windowBg: #0A0B0FFF;",
@@ -191,5 +212,34 @@ fn create_remaining_inputs(
             "",
             cx,
         ),
+    }
+}
+
+impl LuxuryGramShell {
+    pub(crate) fn sync_localized_placeholders(
+        &mut self,
+        locale: Locale,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.last_placeholder_locale == Some(locale) {
+            return;
+        }
+        self.last_placeholder_locale = Some(locale);
+        let (search_ph, composer_ph, phone_ph) = locale_placeholders(locale);
+        self.search_input
+            .update(cx, |input, _| input.set_placeholder(search_ph));
+        self.composer_input
+            .update(cx, |input, _| input.set_placeholder(composer_ph));
+        self.phone_input
+            .update(cx, |input, _| input.set_placeholder(phone_ph));
+        self.palette_input.update(cx, |input, _| {
+            input.set_placeholder(lookup(locale, LangKey::CommandPalettePlaceholder));
+        });
+        self.otp_input.update(cx, |input, _| {
+            input.set_placeholder(lookup(locale, LangKey::AuthCodePlaceholder));
+        });
+        self.password_input.update(cx, |input, _| {
+            input.set_placeholder(lookup(locale, LangKey::AuthPasswordPlaceholder));
+        });
     }
 }

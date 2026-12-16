@@ -68,4 +68,20 @@ pub enum DomainError {
         /// Explanation of why the operation cannot proceed.
         reason: &'static str,
     },
+
+    /// Telegram `MTProto` server returned an explicit RPC error code and identifier.
+    #[error("Telegram RPC {code}: {name}")]
+    Protocol {
+        /// Numeric RPC status code (e.g., `400`, `420`, `500`).
+        code: i32,
+        /// Screaming-snake RPC error identifier (e.g., `"PHONE_NUMBER_INVALID"`).
+        name: String,
+    },
+
+    /// Transport, socket, proxy, DNS, or session failure carrying full diagnostic context.
+    #[error("{reason}")]
+    Transport {
+        /// Diagnostic message safe for logs and UI error toasts.
+        reason: String,
+    },
 }
