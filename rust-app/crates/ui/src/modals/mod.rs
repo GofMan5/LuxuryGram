@@ -2,6 +2,7 @@
 //! Expanded Audio Player, Watcher Sessions/Events, `FunStat` analytics, Downloads Manager,
 //! Hidden Vault, and Message Details.
 
+pub mod country_picker;
 pub mod downloads_modal;
 pub mod expanded_player;
 pub mod funstat_modal;
@@ -10,21 +11,28 @@ pub mod main_menu;
 mod main_menu_sections;
 pub mod media_viewer;
 pub mod message_shot;
+pub mod proxy_settings;
+pub mod quick_settings;
+pub mod quick_settings_popups;
+mod quick_settings_theme;
 pub mod watcher_modal;
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
-    Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, div, px,
+    Animation, AnimationExt as _, AnyElement, Div, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, div,
+    ease_out_quint, px,
 };
 use luxurygram_domain::{FullMsgId, MsgFlags, UiSnapshot};
 use luxurygram_l10n::Locale;
 
 use crate::callbacks::UiVoidCallback;
 use crate::components::widgets::{ButtonVariant, action_pill, glass_card, pill_badge};
-use crate::theme::{LuxuryTheme, with_alpha};
+use crate::theme::{LuxuryTheme, MotionSetting, with_alpha};
 
+pub use country_picker::render_country_picker_modal;
 pub use downloads_modal::{DownloadsActions, render_downloads_modal};
 pub use expanded_player::{ExpandedPlayerActions, render_expanded_player};
 pub use funstat_modal::{FunStatActions, render_funstat_modal, render_funstat_profile_card};
@@ -32,6 +40,9 @@ pub use hidden_vault::render_hidden_vault_modal;
 pub use main_menu::{MainMenuActions, render_main_menu_drawer};
 pub use media_viewer::{MediaViewerActions, render_media_viewer};
 pub use message_shot::{MessageShotActions, render_message_shot_modal};
+pub use proxy_settings::render_proxy_settings_modal;
+pub use quick_settings::{QuickSettingsActions, render_quick_settings_modal};
+pub use quick_settings_popups::{QuickPopupActions, render_language_picker_modal};
 pub use watcher_modal::{WatcherActions, render_watcher_modal};
 
 /// Shared centered glass backdrop that dismisses the overlay on outside left-click.
@@ -58,6 +69,46 @@ pub(super) fn modal_backdrop(
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(modal),
         )
+}
+
+/// Animated modal backdrop pairing subtle dark scrim fade with gentle dialog entrance.
+#[must_use]
+pub(super) fn animated_modal_backdrop(
+    id: &'static str,
+    modal: Div,
+    theme: &LuxuryTheme,
+    on_close: &UiVoidCallback,
+) -> AnyElement {
+    let animate = theme.motion == MotionSetting::Normal;
+    let backdrop_close = Rc::clone(on_close);
+    let inner = div()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(modal);
+    let animated_card = if animate {
+        inner
+            .with_animation(
+                (id, 1_u64),
+                Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+                |el, delta| el.opacity(delta).mt(px(8.0 * (1.0 - delta))),
+            )
+            .into_any_element()
+    } else {
+        inner.into_any_element()
+    };
+
+    div()
+        .id(id)
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(with_alpha(gpui::rgba(0x0000_00FF), 0.58))
+        .on_click(move |_, window, cx| backdrop_close(window, cx))
+        .child(animated_card)
+        .into_any_element()
 }
 
 /// Renders an inspected message's technical metadata modal (`Message Details` menu item).

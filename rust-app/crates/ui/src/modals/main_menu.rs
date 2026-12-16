@@ -74,8 +74,9 @@ pub fn render_main_menu_drawer(
         .child(render_drawer_header(
             snapshot,
             accounts_expanded,
+            locale,
             theme,
-            &actions.on_toggle_accounts,
+            actions,
         ))
         .when(accounts_expanded.is_enabled(), |el| {
             el.child(render_accounts_accordion(snapshot, locale, theme, actions))
@@ -135,8 +136,9 @@ pub fn render_main_menu_drawer(
 fn render_drawer_header(
     snapshot: &UiSnapshot,
     accounts_expanded: ToggleState,
+    locale: Locale,
     theme: &LuxuryTheme,
-    on_toggle_accounts: &UiVoidCallback,
+    actions: &MainMenuActions,
 ) -> Div {
     let active = snapshot
         .accounts
@@ -154,7 +156,11 @@ fn render_drawer_header(
             (acct.id.get(), acct.display_name.to_string(), phone)
         },
     );
-    let toggle = Rc::clone(on_toggle_accounts);
+    let toggle = Rc::clone(&actions.on_toggle_accounts);
+    let prefs_label = match locale {
+        Locale::Ru => "Настройки LuxuryGram",
+        _ => "LuxuryGram Preferences",
+    };
     let hover_bg = theme.row_hover;
 
     div()
@@ -201,26 +207,60 @@ fn render_drawer_header(
                         }),
                 ),
         )
+        .child(render_drawer_identity_labels(
+            name,
+            subline,
+            prefs_label,
+            theme,
+            actions,
+        ))
+}
+
+fn render_drawer_identity_labels(
+    name: String,
+    subline: String,
+    prefs_label: &'static str,
+    theme: &LuxuryTheme,
+    actions: &MainMenuActions,
+) -> Div {
+    let open_prefs = Rc::clone(&actions.on_open_overlay);
+    let close_prefs = Rc::clone(&actions.on_close);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
         .child(
             div()
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
-                        .text_size(px(14.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .truncate()
-                        .child(name),
-                )
-                .child(
-                    div()
-                        .text_color(theme.text_secondary)
-                        .text_size(px(12.0))
-                        .truncate()
-                        .child(subline),
-                ),
+                .text_color(theme.text_primary)
+                .text_size(px(14.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .truncate()
+                .child(name),
+        )
+        .child(
+            div()
+                .text_color(theme.text_secondary)
+                .text_size(px(12.0))
+                .truncate()
+                .child(subline),
+        )
+        .child(
+            div()
+                .id("drawer-header-luxury-prefs")
+                .cursor_pointer()
+                .pt(px(4.0))
+                .text_color(theme.accent_hover)
+                .text_size(px(12.0))
+                .font_weight(FontWeight::MEDIUM)
+                .on_click(move |_, window, cx| {
+                    open_prefs(
+                        ActiveOverlay::ControlCenter(ControlCenterTab::GhostMode),
+                        window,
+                        cx,
+                    );
+                    close_prefs(window, cx);
+                })
+                .child(prefs_label),
         )
 }
 

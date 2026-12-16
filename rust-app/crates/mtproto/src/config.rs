@@ -1,7 +1,7 @@
 //! `MTProto` configuration, DC topology, credential injection, and transfer tuning.
 
 use core::fmt;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+use std::net::{SocketAddrV4, SocketAddrV6};
 use std::num::NonZeroUsize;
 
 use compact_str::CompactString;
@@ -11,6 +11,14 @@ use luxurygram_domain::{DcCluster, DcId, ProxyConfig, WsTransportMode};
 use serde::{Deserialize, Serialize};
 
 use crate::MtprotoError;
+use crate::device_identity::{
+    detect_system_lang_code, detect_user_lang_code, format_init_app_version,
+};
+
+pub use crate::dc_topology::{
+    builtin_dc_endpoints, builtin_dc_ipv4, builtin_dc_ipv6, is_supported_dc, select_dc_ip,
+};
+pub use crate::device_identity::{detect_device_model, detect_system_version};
 
 /// Upstream Telegram protocol compatibility version (`AppVersion = 7_005_001`).
 pub const UPSTREAM_APP_VERSION: &str = "7.5.1";
@@ -245,14 +253,10 @@ impl Default for MtprotoConfig {
             credentials: None,
             environment: Environment::Prod,
             app_version: CompactString::const_new(UPSTREAM_APP_VERSION),
-            device_model: CompactString::from(format!(
-                "{LUXURY_PRODUCT_NAME} ({} {})",
-                std::env::consts::OS,
-                std::env::consts::ARCH
-            )),
-            system_version: CompactString::from(std::env::consts::OS),
-            system_lang_code: CompactString::const_new("en"),
-            lang_code: CompactString::const_new("en"),
+            device_model: detect_device_model(),
+            system_version: detect_system_version(),
+            system_lang_code: detect_system_lang_code(),
+            lang_code: detect_user_lang_code(),
             ip_family: IpProtocolFamily::Ipv4Only,
             ws_mode: WsTransportMode::Auto,
             proxy: ProxyConfig::Disabled,
@@ -333,7 +337,7 @@ impl MtprotoConfig {
         ConnectionParams {
             device_model: self.device_model.to_string(),
             system_version: self.system_version.to_string(),
-            app_version: format!("{} ({LUXURY_PRODUCT_VERSION})", self.app_version),
+            app_version: format_init_app_version(&self.app_version),
             system_lang_code: self.system_lang_code.to_string(),
             lang_code: self.lang_code.to_string(),
             use_ipv6: matches!(self.ip_family, IpProtocolFamily::PreferIpv6),
@@ -345,99 +349,126 @@ impl MtprotoConfig {
     }
 }
 
-/// Built-in default IPv4 addresses matching `Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp`.
-pub const fn builtin_dc_ipv4(dc: u16, env: Environment) -> Option<Ipv4Addr> {
-    match env {
-        Environment::Test => match dc {
-            1 => Some(Ipv4Addr::new(149, 154, 175, 10)),
-            2 => Some(Ipv4Addr::new(149, 154, 167, 40)),
-            3 => Some(Ipv4Addr::new(149, 154, 175, 117)),
-            _ => None,
-        },
-        Environment::Prod => match dc {
-            1 => Some(Ipv4Addr::new(149, 154, 175, 50)),
-            2 => Some(Ipv4Addr::new(149, 154, 167, 51)),
-            3 => Some(Ipv4Addr::new(149, 154, 175, 100)),
-            4 => Some(Ipv4Addr::new(149, 154, 167, 91)),
-            5 => Some(Ipv4Addr::new(149, 154, 171, 5)),
-            203 => Some(Ipv4Addr::new(91, 105, 192, 100)),
-            _ => None,
-        },
-    }
-}
-
-/// Built-in default IPv6 addresses matching `Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp`.
-pub const fn builtin_dc_ipv6(dc: u16, env: Environment) -> Option<Ipv6Addr> {
-    match env {
-        Environment::Test => match dc {
-            1 => Some(Ipv6Addr::new(
-                0x2001, 0x0b28, 0xf23d, 0xf001, 0, 0, 0, 0x000e,
-            )),
-            2 => Some(Ipv6Addr::new(
-                0x2001, 0x067c, 0x04e8, 0xf002, 0, 0, 0, 0x000e,
-            )),
-            3 => Some(Ipv6Addr::new(
-                0x2001, 0x0b28, 0xf23d, 0xf003, 0, 0, 0, 0x000e,
-            )),
-            _ => None,
-        },
-        Environment::Prod => match dc {
-            1 => Some(Ipv6Addr::new(
-                0x2001, 0x0b28, 0xf23d, 0xf001, 0, 0, 0, 0x000a,
-            )),
-            2 => Some(Ipv6Addr::new(
-                0x2001, 0x067c, 0x04e8, 0xf002, 0, 0, 0, 0x000a,
-            )),
-            3 => Some(Ipv6Addr::new(
-                0x2001, 0x0b28, 0xf23d, 0xf003, 0, 0, 0, 0x000a,
-            )),
-            4 => Some(Ipv6Addr::new(
-                0x2001, 0x067c, 0x04e8, 0xf004, 0, 0, 0, 0x000a,
-            )),
-            5 => Some(Ipv6Addr::new(
-                0x2001, 0x0b28, 0xf23f, 0xf005, 0, 0, 0, 0x000a,
-            )),
-            _ => None,
-        },
-    }
-}
-
-/// Returns whether `(dc, env)` is part of Telegram's built-in topology.
-pub const fn is_supported_dc(dc: u16, env: Environment) -> bool {
-    match env {
-        Environment::Test => matches!(dc, 1..=3),
-        Environment::Prod => matches!(dc, 1..=5 | 203),
-    }
-}
-
-/// Enumerates all built-in DC endpoints for `env` and `cluster`.
-pub fn builtin_dc_endpoints(env: Environment, cluster: DcCluster) -> Vec<DcEndpoint> {
-    let ids: &[u16] = match env {
-        Environment::Prod => &[1, 2, 3, 4, 5, 203],
-        Environment::Test => &[1, 2, 3],
+#[cfg(test)]
+mod tests {
+    use super::{
+        LUXURY_PRODUCT_NAME, LUXURY_PRODUCT_VERSION, MtprotoConfig, UPSTREAM_APP_VERSION,
+        detect_device_model, detect_system_version,
+    };
+    use crate::device_identity::{
+        format_windows_system_version, primary_locale_subtag, sanitize_device_model,
+        target_arch_label,
     };
 
-    ids.iter()
-        .filter_map(|&raw_dc| {
-            let dc = DcId::try_new(raw_dc).ok()?;
-            Some(DcEndpoint {
-                dc,
-                cluster,
-                environment: env,
-                ipv4: builtin_dc_ipv4(raw_dc, env).map(|ip| SocketAddrV4::new(ip, MTPROTO_PORT)),
-                ipv6: builtin_dc_ipv6(raw_dc, env)
-                    .map(|ip| SocketAddrV6::new(ip, MTPROTO_PORT, 0, 0)),
-            })
-        })
-        .collect()
-}
+    #[test]
+    fn init_connection_app_version_matches_tdesktop_format() {
+        let params = MtprotoConfig::default().to_connection_params();
+        let expected = format!("{UPSTREAM_APP_VERSION} {}", target_arch_label());
+        assert_eq!(
+            params.app_version, expected,
+            "initConnection app_version must follow `<UPSTREAM_APP_VERSION> <arch>`"
+        );
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(
+            params.app_version, "7.5.1 x64",
+            "x86_64 builds must advertise `7.5.1 x64`"
+        );
+        assert!(
+            !params.app_version.contains(LUXURY_PRODUCT_VERSION),
+            "initConnection app_version must not append product version"
+        );
+    }
 
-/// Selects preferred socket IP according to [`IpProtocolFamily`].
-pub fn select_dc_ip(dc: DcId, env: Environment, family: IpProtocolFamily) -> Option<IpAddr> {
-    match family {
-        IpProtocolFamily::PreferIpv6 => builtin_dc_ipv6(dc.get(), env)
-            .map(IpAddr::V6)
-            .or_else(|| builtin_dc_ipv4(dc.get(), env).map(IpAddr::V4)),
-        IpProtocolFamily::Ipv4Only => builtin_dc_ipv4(dc.get(), env).map(IpAddr::V4),
+    #[test]
+    fn detect_system_version_formats_windows_releases_and_avoids_raw_os_literal() {
+        let detected = detect_system_version();
+        assert!(!detected.is_empty(), "system_version must be non-empty");
+        assert_ne!(
+            detected.as_str(),
+            "windows",
+            "system_version must never be raw `windows`"
+        );
+        assert_eq!(
+            format_windows_system_version(
+                &os_info::Version::Semantic(10, 0, 22_631),
+                Some(22_631),
+                "x64"
+            ),
+            "Windows 11 x64",
+            "build >= 22000 must format as Windows 11"
+        );
+        assert_eq!(
+            format_windows_system_version(
+                &os_info::Version::Semantic(10, 0, 19_045),
+                Some(26_100),
+                "x64"
+            ),
+            "Windows 11 x64",
+            "registry CurrentBuildNumber >= 22000 must upgrade Win 11 detection"
+        );
+        assert_eq!(
+            format_windows_system_version(
+                &os_info::Version::Semantic(10, 0, 19_045),
+                Some(19_045),
+                "x64"
+            ),
+            "Windows 10 x64",
+            "build < 22000 must format as Windows 10"
+        );
+    }
+
+    #[test]
+    fn device_model_rejects_oem_placeholders_and_uses_board_or_pc_fallback() {
+        assert_eq!(
+            sanitize_device_model(Some("To be filled by O.E.M."), Some("H510M H")),
+            "H510M H",
+            "generic OEM system product must fall back to real BaseBoardProduct"
+        );
+        assert_eq!(
+            sanitize_device_model(Some("System Product Name"), Some("ROG STRIX B650E")),
+            "ROG STRIX B650E",
+            "generic System Product Name must fall back to motherboard product"
+        );
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(
+            sanitize_device_model(Some("Default string"), Some("All Series")),
+            "PC 64bit",
+            "when both DMI fields are generic placeholders, 64-bit host falls back to PC 64bit"
+        );
+        let detected = detect_device_model();
+        assert!(
+            !detected.contains(LUXURY_PRODUCT_NAME),
+            "device_model must never leak app product branding"
+        );
+        assert_ne!(
+            detected.to_ascii_lowercase(),
+            "to be filled by o.e.m.",
+            "detected device_model must reject O.E.M. placeholders"
+        );
+    }
+
+    #[test]
+    fn locale_detection_populates_primary_iso_subtags() {
+        assert_eq!(primary_locale_subtag("ru-RU"), "ru", "BCP-47 ru-RU -> ru");
+        assert_eq!(
+            primary_locale_subtag("ru_RU.UTF-8"),
+            "ru",
+            "POSIX ru_RU.UTF-8 -> ru"
+        );
+        assert_eq!(primary_locale_subtag("en-US"), "en", "en-US -> en");
+        assert_eq!(primary_locale_subtag("C.UTF-8"), "en", "C.UTF-8 -> en");
+        assert_eq!(primary_locale_subtag(""), "en", "empty locale -> en");
+
+        let cfg = MtprotoConfig::default();
+        assert!(
+            matches!(cfg.system_lang_code.len(), 2 | 3),
+            "system_lang_code must be compact ISO language code: {}",
+            cfg.system_lang_code
+        );
+        assert!(
+            matches!(cfg.lang_code.len(), 2 | 3),
+            "lang_code must be compact ISO language code: {}",
+            cfg.lang_code
+        );
     }
 }

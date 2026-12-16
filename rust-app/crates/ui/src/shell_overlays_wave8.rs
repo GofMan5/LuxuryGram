@@ -1,0 +1,211 @@
+//! Wave 8 overlay builder helpers for [`LuxuryGramShell`]: Quick Settings,
+//! Language Picker, Proxy Settings, and Country Dial-Code Picker.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{AnyElement, Context, Focusable as _, IntoElement as _};
+use luxurygram_domain::UiSnapshot;
+
+use crate::LuxuryGramShell;
+use crate::callbacks::{UiValueCallback, UiVoidCallback};
+use crate::components::text_input::LuxuryTextInput;
+use crate::modals::{
+    QuickPopupActions, QuickSettingsActions, render_country_picker_modal,
+    render_language_picker_modal, render_proxy_settings_modal, render_quick_settings_modal,
+};
+use crate::state::ActiveOverlay;
+use crate::theme::LuxuryTheme;
+
+impl LuxuryGramShell {
+    pub(super) fn build_quick_settings_overlay(
+        &self,
+        snap: &UiSnapshot,
+        theme: &LuxuryTheme,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let b = Arc::clone(&self.bridge);
+        let w_ov = cx.entity().downgrade();
+        let w_acc = cx.entity().downgrade();
+        let w_cls = cx.entity().downgrade();
+        let actions = QuickSettingsActions {
+            on_command: Rc::new(move |cmd| b.dispatch(cmd)),
+            on_open_overlay: Rc::new(move |ov, window, cx| {
+                let _ = w_ov.update(cx, |shell, cx| {
+                    shell.open_wave8_overlay(&ov, window, cx);
+                });
+            }),
+            on_select_accent: Rc::new(move |rgb_opt, _, cx| {
+                let _ = w_acc.update(cx, |shell, cx| {
+                    shell.state.accent_override_rgb = rgb_opt;
+                    cx.notify();
+                });
+            }),
+            on_close: Rc::new(move |_, cx| {
+                let _ = w_cls.update(cx, |shell, cx| {
+                    shell.state.overlay = ActiveOverlay::None;
+                    cx.notify();
+                });
+            }),
+        };
+        render_quick_settings_modal(
+            snap,
+            self.state.accent_override_rgb,
+            self.state.locale,
+            theme,
+            &actions,
+        )
+        .into_any_element()
+    }
+
+    pub(super) fn build_language_picker_overlay(
+        &self,
+        snap: &UiSnapshot,
+        theme: &LuxuryTheme,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let query = self.language_search_input.read(cx).text().to_owned();
+        let actions = self.build_quick_popup_actions(cx);
+        render_language_picker_modal(
+            snap,
+            self.state.locale,
+            self.state.pending_locale,
+            &self.language_search_input,
+            &query,
+            theme,
+            &actions,
+        )
+        .into_any_element()
+    }
+
+    pub(super) fn build_proxy_settings_overlay(
+        &self,
+        snap: &UiSnapshot,
+        theme: &LuxuryTheme,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let actions = self.build_quick_popup_actions(cx);
+        render_proxy_settings_modal(
+            snap,
+            &self.proxy_uri_input,
+            self.state.ipv6_enabled,
+            self.state.inline_notice.as_ref(),
+            self.state.locale,
+            theme,
+            &actions,
+        )
+        .into_any_element()
+    }
+
+    pub(super) fn build_country_picker_overlay(
+        &self,
+        theme: &LuxuryTheme,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let query = self.country_search_input.read(cx).text().to_owned();
+        let w_pick = cx.entity().downgrade();
+        let w_cls = cx.entity().downgrade();
+        let on_select_code: UiValueCallback<&'static str> =
+            Rc::new(move |dial_code, window, cx| {
+                let _ = w_pick.update(cx, |shell, cx| {
+                    let existing = shell.phone_input.read(cx).text().trim().to_owned();
+                    let next_val = if existing.is_empty() || existing.starts_with('+') {
+                        format!("{dial_code} ")
+                    } else {
+                        format!("{dial_code} {existing}")
+                    };
+                    shell
+                        .phone_input
+                        .update(cx, |inp, cx| inp.set_text(&next_val, cx));
+                    shell
+                        .country_search_input
+                        .update(cx, LuxuryTextInput::clear);
+                    shell.state.inline_notice = None;
+                    shell.state.overlay = ActiveOverlay::None;
+                    let fh = shell.phone_input.read(cx).focus_handle(cx);
+                    window.focus(&fh, cx);
+                    cx.notify();
+                });
+            });
+        let on_close: UiVoidCallback = Rc::new(move |_, cx| {
+            let _ = w_cls.update(cx, |shell, cx| {
+                shell.state.overlay = ActiveOverlay::None;
+                cx.notify();
+            });
+        });
+        render_country_picker_modal(
+            &self.country_search_input,
+            &query,
+            self.state.locale,
+            theme,
+            &on_select_code,
+            &on_close,
+        )
+        .into_any_element()
+    }
+
+    fn build_quick_popup_actions(&self, cx: &mut Context<'_, Self>) -> QuickPopupActions {
+        let b = Arc::clone(&self.bridge);
+        let w_ov = cx.entity().downgrade();
+        let w_lang = cx.entity().downgrade();
+        let w_uri = cx.entity().downgrade();
+        let w_ipv6 = cx.entity().downgrade();
+        let w_cls = cx.entity().downgrade();
+        QuickPopupActions {
+            on_command: Rc::new(move |cmd| b.dispatch(cmd)),
+            on_open_overlay: Rc::new(move |ov, window, cx| {
+                let _ = w_ov.update(cx, |shell, cx| {
+                    shell.open_wave8_overlay(&ov, window, cx);
+                });
+            }),
+            on_stage_locale: Rc::new(move |loc, _, cx| {
+                let _ = w_lang.update(cx, |shell, cx| {
+                    shell.state.pending_locale = Some(loc);
+                    cx.notify();
+                });
+            }),
+            on_apply_proxy_uri: Rc::new(move |_, cx| {
+                let _ = w_uri.update(cx, Self::apply_proxy_uri_from_input);
+            }),
+            on_toggle_ipv6: Rc::new(move |_, cx| {
+                let _ = w_ipv6.update(cx, |shell, cx| {
+                    shell.state.ipv6_enabled = if shell.state.ipv6_enabled.is_enabled() {
+                        luxurygram_domain::ToggleState::Disabled
+                    } else {
+                        luxurygram_domain::ToggleState::Enabled
+                    };
+                    cx.notify();
+                });
+            }),
+            on_close: Rc::new(move |_, cx| {
+                let _ = w_cls.update(cx, |shell, cx| {
+                    shell.state.pending_locale = None;
+                    shell.state.overlay = ActiveOverlay::None;
+                    cx.notify();
+                });
+            }),
+        }
+    }
+
+    pub(crate) fn open_wave8_overlay(
+        &mut self,
+        ov: &ActiveOverlay,
+        window: &mut gpui::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.state.overlay = ov.clone();
+        match ov {
+            ActiveOverlay::LanguagePicker => {
+                self.state.pending_locale = Some(self.state.locale);
+                let fh = self.language_search_input.read(cx).focus_handle(cx);
+                window.focus(&fh, cx);
+            }
+            ActiveOverlay::CountryPicker => {
+                let fh = self.country_search_input.read(cx).focus_handle(cx);
+                window.focus(&fh, cx);
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+}

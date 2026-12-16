@@ -27,7 +27,7 @@ use crate::engine_prefetch::{spawn_auto_qr_login, spawn_luxury_worker, stop_qr_p
 use crate::engine_preview::{
     DialogEntry, SnapshotInputs, build_ui_snapshot, proxy_to_webapp_config, resolve_locale,
 };
-use crate::engine_seed::{PreviewSeedData, seed_preview_workspace};
+use crate::engine_seed::{PreviewSeedData, PreviewWorkspaceSeed, seed_preview_workspace};
 use crate::engine_updates::{EngineAsyncMsg, apply_async_msg, spawn_account_update_listener};
 use crate::error::CoreError;
 use crate::filters::FilterEngine;
@@ -269,13 +269,16 @@ fn build_initial_engine_state(
     let mut revision_counts = HashMap::new();
     let seed_data = if mode == EngineStartMode::PreviewWorkspace {
         seed_preview_workspace(
-            &mut accounts,
-            &mut timeline,
-            &mut watcher,
-            &mut filters,
-            &mut folders,
-            &mut dialogs,
-            &mut revision_counts,
+            PreviewWorkspaceSeed {
+                accounts: &mut accounts,
+                timeline: &mut timeline,
+                watcher: &mut watcher,
+                filters: &mut filters,
+                folders: &mut folders,
+                dialogs: &mut dialogs,
+                revision_counts: &mut revision_counts,
+            },
+            resolve_locale(&settings),
         )?
     } else {
         PreviewSeedData::default()

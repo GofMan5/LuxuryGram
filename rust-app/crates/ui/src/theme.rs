@@ -202,6 +202,19 @@ impl LuxuryTheme {
         self.recompute_colors();
     }
 
+    /// Applies or clears a custom 24-bit RGB accent swatch override on top of the active preset.
+    pub fn apply_accent_override(&mut self, accent_rgb: Option<u32>) {
+        if let Some(rgb24) = accent_rgb {
+            let color = rgba((rgb24 << 8) | 0xFF);
+            self.accent = color;
+            self.accent_hover = color;
+            self.accent_subtle = with_alpha(color, 0.24);
+            self.gold_badge = color;
+        } else {
+            self.recompute_colors();
+        }
+    }
+
     /// Computes WCAG 2.x contrast ratio between primary text and window background.
     #[must_use]
     pub fn primary_text_contrast(&self) -> f64 {
@@ -322,6 +335,12 @@ pub const fn to_design_preset(preset: ThemePreset) -> DesignThemePreset {
         ThemePreset::Daylight => DesignThemePreset::Daylight,
         _ => DesignThemePreset::ObsidianGold,
     }
+}
+
+/// Resolves the static [`ThemePaletteTokens`] for `preset` (used by theme preview cards).
+#[must_use]
+pub const fn preset_preview_tokens(preset: ThemePreset) -> &'static ThemePaletteTokens {
+    palette_for_domain_preset(preset)
 }
 
 const CLASSIC_DARK_TDESKTOP: ThemePaletteTokens = ThemePaletteTokens {

@@ -19,7 +19,9 @@ grammers-mtsender.workspace = true
 grammers-session.workspace = true
 grammers-tl-types.workspace = true
 hickory-resolver.workspace = true
+locate-locale = "0.2"
 luxurygram-domain.workspace = true
+os_info = { version = "3.15", default-features = false }
 parking_lot.workspace = true
 rustls.workspace = true
 serde.workspace = true
@@ -34,6 +36,9 @@ tokio-tungstenite.workspace = true
 tracing.workspace = true
 url.workspace = true
 zeroize.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.56"
 
 [dev-dependencies]
 proptest.workspace = true

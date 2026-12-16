@@ -1,6 +1,7 @@
 //! Collapsible right inspector drawer: chat profile, Anti-Recall deleted history,
 //! message edit-revision inspection timeline, and Watcher online session audit log.
 
+mod history_tabs;
 mod tabs;
 
 use core::fmt;
@@ -17,7 +18,8 @@ use crate::components::widgets::{ButtonVariant, action_pill};
 use crate::state::{ActiveOverlay, InspectorTab, InspectorVisibility};
 use crate::theme::LuxuryTheme;
 
-use tabs::{render_deleted_tab, render_edits_tab, render_profile_tab, render_watcher_tab};
+use history_tabs::{render_deleted_tab, render_edits_tab, render_watcher_tab};
+use tabs::render_profile_tab;
 
 /// Interactive callbacks dispatched by [`render_inspector_drawer`].
 #[derive(Clone)]

@@ -26,6 +26,8 @@ pub(crate) struct ShellInputEntities {
     pub proxy_uri: Entity<LuxuryTextInput>,
     pub funstat_filter: Entity<LuxuryTextInput>,
     pub settings_import: Entity<LuxuryTextInput>,
+    pub language_search: Entity<LuxuryTextInput>,
+    pub country_search: Entity<LuxuryTextInput>,
 }
 
 fn make_shell_text_input(
@@ -149,6 +151,25 @@ fn create_remaining_inputs(
         cx,
     );
 
+    let settings_import = make_shell_text_input(
+        "cc-settings-import-input",
+        "Paste exported LuxurySettings JSON...",
+        InputLineMode::MultiLine,
+        InputMaskMode::Plain,
+        "",
+        cx,
+    );
+    let language_search = make_picker_search_input(
+        "lang-picker-search",
+        lookup(locale, LangKey::TitlebarSearchPlaceholder),
+        cx,
+    );
+    let country_search = make_picker_search_input(
+        "country-picker-search",
+        lookup(locale, LangKey::TitlebarSearchPlaceholder),
+        cx,
+    );
+
     ShellInputEntities {
         search,
         composer,
@@ -204,15 +225,33 @@ fn create_remaining_inputs(
             "",
             cx,
         ),
-        settings_import: make_shell_text_input(
-            "cc-settings-import-input",
-            "Paste exported LuxurySettings JSON...",
-            InputLineMode::MultiLine,
-            InputMaskMode::Plain,
-            "",
-            cx,
-        ),
+        settings_import,
+        language_search,
+        country_search,
     }
+}
+
+fn make_picker_search_input(
+    id: &'static str,
+    placeholder: impl Into<SharedString>,
+    cx: &mut Context<'_, LuxuryGramShell>,
+) -> Entity<LuxuryTextInput> {
+    let weak = cx.entity().downgrade();
+    let entity = make_shell_text_input(
+        id,
+        placeholder,
+        InputLineMode::SingleLine,
+        InputMaskMode::Plain,
+        "",
+        cx,
+    );
+    entity.update(cx, |input, _| {
+        input.set_chrome_mode(InputChromeMode::SearchPill);
+        input.set_on_change(move |_, _, cx| {
+            let _ = weak.update(cx, |_, cx| cx.notify());
+        });
+    });
+    entity
 }
 
 impl LuxuryGramShell {
@@ -241,5 +280,9 @@ impl LuxuryGramShell {
         self.password_input.update(cx, |input, _| {
             input.set_placeholder(lookup(locale, LangKey::AuthPasswordPlaceholder));
         });
+        self.language_search_input
+            .update(cx, |input, _| input.set_placeholder(search_ph));
+        self.country_search_input
+            .update(cx, |input, _| input.set_placeholder(search_ph));
     }
 }

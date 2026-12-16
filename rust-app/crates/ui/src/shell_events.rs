@@ -287,6 +287,8 @@ impl LuxuryGramShell {
             &self.proxy_uri_input,
             &self.funstat_filter_input,
             &self.settings_import_input,
+            &self.language_search_input,
+            &self.country_search_input,
         ]
         .iter()
         .any(|entity| entity.read(cx).focus_handle(cx).is_focused(window))
@@ -298,6 +300,7 @@ impl LuxuryGramShell {
             self.state.main_menu_accounts_expanded = luxurygram_domain::ToggleState::Disabled;
             cx.notify();
         } else if self.state.overlay != ActiveOverlay::None {
+            self.state.pending_locale = None;
             self.state.overlay = ActiveOverlay::None;
             cx.notify();
         } else if !self.state.composer.selected_messages.is_empty() {

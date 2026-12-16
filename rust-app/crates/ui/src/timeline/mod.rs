@@ -6,6 +6,7 @@ mod bubble_entities;
 mod bubble_hover;
 mod bubble_media;
 mod header;
+mod mini_player;
 mod selection_bar;
 
 use core::fmt;

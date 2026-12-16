@@ -1,25 +1,24 @@
-//! Sub-tab views inside the right inspector drawer (`Profile`, `Deleted`, `Edits`, `Watcher`).
+//! Profile tab renderer inside the right inspector drawer: `72px` circular avatar,
+//! centered identity + online status, 3 sleek rounded icon action tiles, and detail rows.
 
 use std::rc::Rc;
 
 use gpui::{
-    Div, FontWeight, ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _, px,
+    Div, FontWeight, InteractiveElement as _, ParentElement, StatefulInteractiveElement as _,
+    Styled, div, prelude::FluentBuilder as _, px,
 };
-use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
-use luxurygram_domain::models::{OnlineSession, WatcherEvent, WatcherEventKind};
 use luxurygram_domain::settings::{GeneralToggles, SpyToggles};
 use luxurygram_domain::{
-    CoreCommand, DialogRowFlags, FullMsgId, MessageRowSnapshot, MsgFlags, PeerId, ToggleState,
-    UiSnapshot,
+    CoreCommand, DialogRowFlags, DialogRowSnapshot, PeerId, ToggleState, UiSnapshot,
 };
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use super::InspectorActions;
 use crate::callbacks::UiValueCallback;
 use crate::components::widgets::{
-    AvatarWatchRing, ButtonVariant, PeerStatusDot, action_pill, glass_card, pill_badge,
-    squircle_avatar,
+    AvatarWatchRing, ButtonVariant, PeerStatusDot, action_pill, glass_card, peer_avatar, pill_badge,
 };
+use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
 use crate::modals::render_funstat_profile_card;
 use crate::state::ActiveOverlay;
 use crate::theme::{LuxuryTheme, with_alpha};
@@ -115,113 +114,55 @@ fn render_profile_identity_card(
         .settings
         .spy
         .contains(SpyToggles::STREAMER_MODE);
-    let watched = snapshot.active_chat.is_some_and(|peer| {
-        snapshot
-            .dialogs
-            .iter()
-            .find(|d| d.peer == peer)
-            .is_some_and(|d| d.flags.contains(DialogRowFlags::WATCHED))
-    });
-
-    let emit = Rc::clone(&actions.on_command);
-    let watch_btn = info.peer.map(|peer| {
-        let next_state = if watched {
-            ToggleState::Disabled
-        } else {
-            ToggleState::Enabled
-        };
-        let label = if watched {
-            lookup(locale, LangKey::WatcherStopWatchingMedia)
-        } else {
-            lookup(locale, LangKey::WatcherWatchMedia)
-        };
-        action_pill(
-            "inspector-toggle-watch",
-            label,
-            if watched {
-                ButtonVariant::Primary
-            } else {
-                ButtonVariant::Secondary
-            },
-            theme,
-            move |_, _, _| {
-                emit(CoreCommand::SetWatchChat {
-                    peer,
-                    state: next_state,
-                });
-            },
-        )
-    });
+    let dialog: Option<&DialogRowSnapshot> = snapshot
+        .active_chat
+        .and_then(|peer| snapshot.dialogs.iter().find(|d| d.peer == peer));
+    let watched = dialog.is_some_and(|d| d.flags.contains(DialogRowFlags::WATCHED));
+    let is_online = dialog.is_some_and(|d| d.flags.contains(DialogRowFlags::ONLINE));
+    let privacy = if streamer_mode {
+        ToggleState::Enabled
+    } else {
+        ToggleState::Disabled
+    };
+    let watch_state = if watched {
+        ToggleState::Enabled
+    } else {
+        ToggleState::Disabled
+    };
+    let status_sub = resolve_inspector_status(dialog, privacy, locale);
 
     let watch_ring = if watched {
         AvatarWatchRing::Watched
     } else {
         AvatarWatchRing::Inactive
     };
+    let status_dot = if is_online && !streamer_mode {
+        PeerStatusDot::Online
+    } else {
+        PeerStatusDot::Offline
+    };
     let display_title = if streamer_mode {
         "Hidden in Streamer Mode"
     } else {
         info.title.as_str()
     };
-    let display_username = if streamer_mode {
+    let avatar_bytes = if streamer_mode {
         None
     } else {
-        info.username.as_deref()
+        dialog.and_then(|d| d.avatar_bytes.as_deref())
     };
+    let tiles = render_profile_action_tiles(info.peer, watch_state, locale, theme, actions);
 
-    glass_card(theme)
+    let mut card = glass_card(theme)
+        .items_center()
         .p(px(14.0))
         .gap(px(10.0))
-        .child(render_profile_header_row(
+        .child(peer_avatar(
             peer_raw,
             display_title,
-            display_username,
-            watch_ring,
-            theme,
-        ))
-        .when(info.formatted_peer_id.is_some() && !streamer_mode, |el| {
-            let pid = info.formatted_peer_id.as_deref().unwrap_or("");
-            el.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(pill_badge("ID", theme.surface_elevated, theme.text_muted))
-                    .child(
-                        div()
-                            .text_color(theme.text_primary)
-                            .text_size(px(12.0))
-                            .child(pid.to_owned()),
-                    ),
-            )
-        })
-        .when(!info.bio.is_empty() && !streamer_mode, |el| {
-            el.child(
-                div()
-                    .text_color(theme.text_secondary)
-                    .text_size(px(12.5))
-                    .child(info.bio.to_string()),
-            )
-        })
-        .when_some(watch_btn, ParentElement::child)
-}
-
-fn render_profile_header_row(
-    peer_raw: i64,
-    display_title: &str,
-    display_username: Option<&str>,
-    watch_ring: AvatarWatchRing,
-    theme: &LuxuryTheme,
-) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .child(squircle_avatar(
-            peer_raw,
-            display_title,
-            52.0,
-            PeerStatusDot::Online,
+            avatar_bytes,
+            72.0,
+            status_dot,
             watch_ring,
             theme,
         ))
@@ -229,258 +170,208 @@ fn render_profile_header_row(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(3.0))
+                .items_center()
+                .gap(px(2.0))
+                .w_full()
                 .child(
                     div()
+                        .max_w_full()
+                        .truncate()
                         .text_color(theme.text_primary)
-                        .text_size(px(15.0))
+                        .text_size(px(16.0))
                         .font_weight(FontWeight::BOLD)
                         .child(display_title.to_owned()),
                 )
-                .when_some(display_username, |el, uname| {
-                    el.child(
-                        div()
-                            .text_color(theme.accent)
-                            .text_size(px(12.5))
-                            .child(format!("@{uname}")),
-                    )
-                }),
-        )
-}
-
-pub(super) fn render_deleted_tab(
-    snapshot: &UiSnapshot,
-    locale: Locale,
-    theme: &LuxuryTheme,
-) -> Div {
-    let deleted = &snapshot.inspector.deleted_history;
-    if deleted.is_empty() {
-        return glass_card(theme).p(px(18.0)).items_center().child(
-            div()
-                .text_color(theme.text_muted)
-                .text_size(px(12.5))
-                .child(lookup(locale, LangKey::DeletedHistoryEmptyTitle)),
-        );
-    }
-
-    let mark = snapshot.control_center.settings.deleted_mark.as_str();
-    let mut list = div().flex().flex_col().gap(px(8.0));
-    for msg in deleted.iter() {
-        list = list.child(render_archived_msg_card(msg, mark, theme));
-    }
-    list
-}
-
-pub(super) fn render_edits_tab(
-    snapshot: &UiSnapshot,
-    inspected_msg: Option<FullMsgId>,
-    locale: Locale,
-    theme: &LuxuryTheme,
-) -> Div {
-    let edited_msgs: Vec<&MessageRowSnapshot> = snapshot
-        .messages
-        .iter()
-        .filter(|m| {
-            m.flags.contains(MsgFlags::EDITED)
-                || m.revision_count > 0
-                || Some(m.id) == inspected_msg
-        })
-        .collect();
-    let edit_events: Vec<&WatcherEvent> = snapshot
-        .inspector
-        .watcher_events
-        .iter()
-        .filter(|ev| ev.kind == WatcherEventKind::MessageEdited)
-        .collect();
-
-    if edited_msgs.is_empty() && edit_events.is_empty() {
-        return glass_card(theme).p(px(18.0)).items_center().child(
-            div()
-                .text_color(theme.text_muted)
-                .text_size(px(12.5))
-                .child(lookup(locale, LangKey::EditsHistoryEmptyTitle)),
-        );
-    }
-
-    let mut col = div().flex().flex_col().gap(px(8.0));
-    for ev in edit_events {
-        col = col.child(
-            glass_card(theme)
-                .p(px(10.0))
-                .gap(px(4.0))
-                .child(pill_badge(
-                    SharedString::from(format!("Edit #{}", ev.sequence_id)),
-                    with_alpha(theme.accent, 0.16),
-                    theme.accent,
-                ))
                 .child(
                     div()
-                        .text_color(theme.text_muted)
-                        .text_size(px(11.5))
-                        .child(format!("Before: {}", ev.old_value)),
-                )
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
+                        .text_color(if is_online && !streamer_mode {
+                            theme.accent_hover
+                        } else {
+                            theme.text_muted
+                        })
                         .text_size(px(12.0))
-                        .child(format!("After: {}", ev.new_value)),
+                        .child(status_sub),
                 ),
-        );
-    }
+        )
+        .child(tiles);
 
-    for msg in edited_msgs {
-        let rev_label = format!("{} · {} rev", msg.time_label, msg.revision_count.max(1));
-        col = col.child(render_archived_msg_card(msg, &rev_label, theme));
+    if !streamer_mode {
+        if let Some(pid) = info.formatted_peer_id.as_deref() {
+            card = card.child(profile_detail_row("ID", pid, theme));
+        }
+        if let Some(uname) = info.username.as_deref() {
+            card = card.child(profile_detail_row("Username", &format!("@{uname}"), theme));
+        }
+        if !info.bio.is_empty() {
+            card = card.child(profile_detail_row("Bio", info.bio.as_str(), theme));
+        }
     }
-
-    col
+    card
 }
 
-pub(super) fn render_watcher_tab(
-    snapshot: &UiSnapshot,
+fn resolve_inspector_status(
+    dialog: Option<&DialogRowSnapshot>,
+    streamer_hidden: ToggleState,
+    locale: Locale,
+) -> String {
+    if streamer_hidden.is_enabled() {
+        return match locale {
+            Locale::Ru => "скрыт (Streamer Mode)".to_owned(),
+            _ => "hidden (Streamer Mode)".to_owned(),
+        };
+    }
+    if let Some(d) = dialog {
+        if !d.status_label.trim().is_empty() {
+            return d.status_label.to_string();
+        }
+        if d.flags.contains(DialogRowFlags::ONLINE) {
+            return match locale {
+                Locale::Ru => "в сети".to_owned(),
+                _ => "online".to_owned(),
+            };
+        }
+    }
+    match locale {
+        Locale::Ru => "был(а) недавно".to_owned(),
+        _ => "last seen recently".to_owned(),
+    }
+}
+
+fn render_profile_action_tiles(
+    peer: Option<PeerId>,
+    watch_state: ToggleState,
     locale: Locale,
     theme: &LuxuryTheme,
+    actions: &InspectorActions,
 ) -> Div {
-    let sessions = &snapshot.inspector.online_sessions;
-    let events = &snapshot.inspector.watcher_events;
-
-    let mut col = div().flex().flex_col().gap(px(8.0)).child(
-        div()
-            .text_color(theme.text_muted)
-            .text_size(px(11.0))
-            .child(lookup(locale, LangKey::WatcherTrackingHint)),
-    );
-
-    if sessions.is_empty() && events.is_empty() {
-        return col.child(
-            glass_card(theme).p(px(16.0)).items_center().child(
-                div()
-                    .text_color(theme.text_muted)
-                    .text_size(px(12.5))
-                    .child(lookup(locale, LangKey::WatcherSessionsEmpty)),
-            ),
-        );
-    }
-
-    for session in sessions.iter().take(20) {
-        col = col.child(render_online_session_card(session, locale, theme));
-    }
-    for event in events.iter().take(20) {
-        col = col.child(render_watcher_event_card(event, theme));
-    }
-    col
-}
-
-fn render_online_session_card(session: &OnlineSession, locale: Locale, theme: &LuxuryTheme) -> Div {
-    let status = match (session.end_unix, session.end_known) {
-        (None, _) => SharedString::from(lookup(locale, LangKey::WatcherOnlineNow)),
-        (Some(end_ts), false) => SharedString::from(format!(
-            "{end_ts} ({})",
-            lookup(locale, LangKey::WatcherEndUnobserved)
-        )),
-        (Some(end_ts), true) => {
-            let dur = end_ts.saturating_sub(session.start_unix).max(0);
-            SharedString::from(format!("{dur}s session"))
-        }
-    };
-    let badge_color = if session.end_unix.is_none() {
-        theme.success
+    let watched = watch_state.is_enabled();
+    let emit_watch = Rc::clone(&actions.on_command);
+    let open_watcher = Rc::clone(&actions.on_open_overlay);
+    let open_funstat = Rc::clone(&actions.on_open_overlay);
+    let next_watch = if watched {
+        ToggleState::Disabled
     } else {
-        theme.text_secondary
+        ToggleState::Enabled
     };
+    let watch_label = match locale {
+        Locale::Ru if watched => "Слежка вкл",
+        Locale::Ru => "Следить",
+        _ if watched => "Watching",
+        _ => "Watch",
+    };
+    let watcher_label = lookup(locale, LangKey::WatcherTitle);
 
-    glass_card(theme).p(px(10.0)).gap(px(4.0)).child(
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(pill_badge(
-                status,
-                with_alpha(badge_color, 0.16),
-                badge_color,
-            ))
-            .child(
-                div()
-                    .text_color(theme.text_muted)
-                    .text_size(px(11.0))
-                    .child(if session.start_known {
-                        format!("Start: {}", session.start_unix)
-                    } else {
-                        format!("Observed mid-session: {}", session.start_unix)
-                    }),
-            ),
-    )
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .w_full()
+        .child(profile_action_tile(
+            "inspector-tile-watch",
+            UiIconRef::new(common_icons::EYE, "👁", 18.0),
+            watch_label,
+            if watched {
+                theme.accent_subtle
+            } else {
+                theme.surface_elevated
+            },
+            if watched {
+                theme.accent_hover
+            } else {
+                theme.text_primary
+            },
+            theme,
+            move |_, _| {
+                if let Some(p) = peer {
+                    emit_watch(CoreCommand::SetWatchChat {
+                        peer: p,
+                        state: next_watch,
+                    });
+                }
+            },
+        ))
+        .child(profile_action_tile(
+            "inspector-tile-watcher",
+            UiIconRef::new(luxury_icons::EDITS_HISTORY, "🕒", 18.0),
+            watcher_label,
+            theme.surface_elevated,
+            theme.text_primary,
+            theme,
+            move |window, cx| open_watcher(ActiveOverlay::WatcherModal, window, cx),
+        ))
+        .child(profile_action_tile(
+            "inspector-tile-funstat",
+            UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 18.0),
+            "FunStat",
+            theme.surface_elevated,
+            theme.text_primary,
+            theme,
+            move |window, cx| {
+                if let Some(p) = peer {
+                    open_funstat(ActiveOverlay::FunStatModal(p), window, cx);
+                }
+            },
+        ))
 }
 
-fn render_watcher_event_card(event: &WatcherEvent, theme: &LuxuryTheme) -> Div {
-    let kind_tag = match event.kind {
-        WatcherEventKind::GiftSent => "Gift Sent",
-        WatcherEventKind::GiftReceived => "Gift Received",
-        WatcherEventKind::NameChanged => "Name Changed",
-        WatcherEventKind::UsernameChanged => "Username Changed",
-        WatcherEventKind::PhotoUpdated => "Photo Updated",
-        WatcherEventKind::ReactionsChanged => "Reactions",
-        WatcherEventKind::MessageEdited => "Message Edited",
-        _ => "Watcher Event",
-    };
-
-    glass_card(theme)
-        .p(px(10.0))
+fn profile_action_tile(
+    id: &'static str,
+    icon: UiIconRef,
+    label: &str,
+    bg: gpui::Rgba,
+    fg: gpui::Rgba,
+    theme: &LuxuryTheme,
+    on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<Div> {
+    let hover_bg = theme.row_hover;
+    div()
+        .id(id)
+        .cursor_pointer()
+        .flex()
+        .flex_1()
+        .flex_col()
+        .items_center()
+        .justify_center()
         .gap(px(4.0))
+        .h(px(56.0))
+        .px(px(6.0))
+        .rounded(px(10.0))
+        .bg(bg)
+        .hover(move |s| s.bg(hover_bg))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(render_ui_icon(icon, fg))
         .child(
             div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(pill_badge(kind_tag, theme.accent_subtle, theme.accent))
-                .child(
-                    div()
-                        .text_color(theme.text_muted)
-                        .text_size(px(11.0))
-                        .child(format!("t={}", event.timestamp_unix)),
-                ),
-        )
-        .child(
-            div()
-                .text_color(theme.text_secondary)
-                .text_size(px(12.0))
-                .child(format!("{} -> {}", event.old_value, event.new_value)),
+                .max_w_full()
+                .truncate()
+                .text_color(fg)
+                .text_size(px(11.0))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label.to_owned()),
         )
 }
 
-fn render_archived_msg_card(msg: &MessageRowSnapshot, badge: &str, theme: &LuxuryTheme) -> Div {
+fn profile_detail_row(label: &str, value: &str, theme: &LuxuryTheme) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(4.0))
-        .p(px(10.0))
-        .rounded(px(theme.menu_radius))
-        .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-        .bg(theme.surface_card)
-        .border_1()
+        .gap(px(2.0))
+        .w_full()
+        .pt(px(6.0))
+        .border_t_1()
         .border_color(theme.border_subtle)
         .child(
             div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(msg.sender_name.to_string()),
-                )
-                .child(pill_badge(
-                    SharedString::from(badge.to_owned()),
-                    with_alpha(theme.danger, 0.16),
-                    theme.danger,
-                )),
+                .text_color(theme.text_muted)
+                .text_size(px(11.0))
+                .child(label.to_owned()),
         )
         .child(
             div()
-                .text_color(theme.text_secondary)
-                .text_size(px(12.0))
-                .child(msg.text.to_string()),
+                .w_full()
+                .min_w_0()
+                .text_color(theme.text_primary)
+                .text_size(px(12.5))
+                .child(value.to_owned()),
         )
 }

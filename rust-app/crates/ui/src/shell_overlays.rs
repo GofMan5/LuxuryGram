@@ -51,6 +51,16 @@ impl LuxuryGramShell {
             }
             ActiveOverlay::DownloadsModal => Some(self.build_downloads_overlay(snap, theme, cx)),
             ActiveOverlay::HiddenVault => Some(self.build_hidden_vault_overlay(snap, theme, cx)),
+            ActiveOverlay::QuickSettings => {
+                Some(self.build_quick_settings_overlay(snap, theme, cx))
+            }
+            ActiveOverlay::LanguagePicker => {
+                Some(self.build_language_picker_overlay(snap, theme, cx))
+            }
+            ActiveOverlay::ProxySettings => {
+                Some(self.build_proxy_settings_overlay(snap, theme, cx))
+            }
+            ActiveOverlay::CountryPicker => Some(self.build_country_picker_overlay(theme, cx)),
             ActiveOverlay::ContextMenu(menu) => {
                 Some(self.build_context_menu_overlay(snap, menu, theme, cx))
             }

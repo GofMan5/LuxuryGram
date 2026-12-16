@@ -13,6 +13,8 @@ use thiserror::Error;
 pub mod client;
 mod client_ops;
 pub mod config;
+mod dc_topology;
+mod device_identity;
 pub mod media_ops;
 pub mod proxy;
 pub mod updates_pump;

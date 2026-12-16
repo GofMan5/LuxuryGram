@@ -11,6 +11,7 @@ use luxurygram_domain::{
     FunStatSnapshot, FunStatSummaryItem, MsgId, PeerId, PlayerSnapshot, RegexFilterSpec,
     SessionKeyId, ToggleState, TopicId,
 };
+use luxurygram_l10n::Locale;
 
 use crate::accounts::MultiAccountManager;
 use crate::engine_downloads::{build_tiny_preview_png, extract_accent_rgb};
@@ -41,16 +42,31 @@ pub(crate) struct PreviewPeers {
     pub(crate) saved: PeerId,
 }
 
+/// Mutable workspace collections populated by [`seed_preview_workspace`].
+pub(crate) struct PreviewWorkspaceSeed<'a> {
+    pub(crate) accounts: &'a mut MultiAccountManager,
+    pub(crate) timeline: &'a mut TimelineManager,
+    pub(crate) watcher: &'a mut AntiRecallAndWatcher,
+    pub(crate) filters: &'a mut FilterEngine,
+    pub(crate) folders: &'a mut Vec<FolderSpec>,
+    pub(crate) dialogs: &'a mut Vec<DialogEntry>,
+    pub(crate) revision_counts: &'a mut HashMap<FullMsgId, u16>,
+}
+
 /// Populates a pre-login showcase workspace so every UI pane works immediately before sign-in.
 pub(crate) fn seed_preview_workspace(
-    accounts: &mut MultiAccountManager,
-    timeline: &mut TimelineManager,
-    watcher: &mut AntiRecallAndWatcher,
-    filters: &mut FilterEngine,
-    folders: &mut Vec<FolderSpec>,
-    dialogs: &mut Vec<DialogEntry>,
-    revision_counts: &mut HashMap<FullMsgId, u16>,
+    target: PreviewWorkspaceSeed<'_>,
+    locale: Locale,
 ) -> Result<PreviewSeedData, CoreError> {
+    let PreviewWorkspaceSeed {
+        accounts,
+        timeline,
+        watcher,
+        filters,
+        folders,
+        dialogs,
+        revision_counts,
+    } = target;
     let acc_id = AccountId::try_new(900_001)?;
     let acc_alt = AccountId::try_new(900_002)?;
     accounts.upsert_account(AccountProfile {
@@ -85,7 +101,7 @@ pub(crate) fn seed_preview_workspace(
         bot: PeerId::try_new(777_001)?,
         saved: PeerId::try_new(acc_id.get())?,
     };
-    seed_folders_and_dialogs(&peers, folders, dialogs);
+    seed_folders_and_dialogs(&peers, locale, folders, dialogs);
     seed_watcher_and_timeline(acc_id, &peers, timeline, watcher, revision_counts)?;
 
     filters.reload_rules(vec![RegexFilterSpec {
@@ -123,47 +139,35 @@ pub(crate) fn seed_preview_workspace(
 
 fn seed_preview_avatars(peers: &PreviewPeers) -> HashMap<PeerId, Bytes> {
     let mut map = HashMap::new();
+    // Leave group/channel/music/bot/saved without avatar bytes so GPUI renders
+    // crisp Telegram-style initials on deterministic circle gradients.
     map.insert(
         peers.alice,
         build_tiny_preview_png(32, 32, [212, 168, 83], [120, 74, 34]),
-    );
-    map.insert(
-        peers.group,
-        build_tiny_preview_png(32, 32, [82, 136, 193], [36, 68, 108]),
-    );
-    map.insert(
-        peers.channel,
-        build_tiny_preview_png(32, 32, [74, 178, 134], [28, 82, 62]),
-    );
-    map.insert(
-        peers.music,
-        build_tiny_preview_png(32, 32, [168, 102, 214], [74, 38, 112]),
-    );
-    map.insert(
-        peers.bot,
-        build_tiny_preview_png(32, 32, [96, 152, 220], [42, 72, 128]),
-    );
-    map.insert(
-        peers.saved,
-        build_tiny_preview_png(32, 32, [68, 132, 206], [28, 66, 118]),
     );
     map
 }
 
 fn seed_folders_and_dialogs(
     peers: &PreviewPeers,
+    locale: Locale,
     folders: &mut Vec<FolderSpec>,
     dialogs: &mut Vec<DialogEntry>,
 ) {
-    seed_folders(peers, folders);
+    seed_folders(peers, locale, folders);
     seed_dialogs(peers, dialogs);
 }
 
-fn seed_folders(peers: &PreviewPeers, folders: &mut Vec<FolderSpec>) {
+fn seed_folders(peers: &PreviewPeers, locale: Locale, folders: &mut Vec<FolderSpec>) {
+    let all_title = if locale == Locale::Ru {
+        "Все чаты"
+    } else {
+        "All Chats"
+    };
     *folders = vec![
         FolderSpec {
             id: 0,
-            title: CompactString::const_new("All Chats"),
+            title: CompactString::const_new(all_title),
             icon: FolderIcon::All,
             unread_count: 5,
             has_unmuted_unread: true,
@@ -179,7 +183,9 @@ fn seed_folders(peers: &PreviewPeers, folders: &mut Vec<FolderSpec>) {
             icon: FolderIcon::Groups,
             unread_count: 4,
             has_unmuted_unread: true,
-            flags: DialogFilterFlags::CONTACTS | DialogFilterFlags::GROUPS,
+            flags: DialogFilterFlags::CONTACTS
+                | DialogFilterFlags::GROUPS
+                | DialogFilterFlags::EXCLUDE_ARCHIVED,
             pinned_peers: vec![peers.alice],
             include_peers: vec![peers.alice, peers.group, peers.saved],
             exclude_peers: Vec::new(),
@@ -191,7 +197,7 @@ fn seed_folders(peers: &PreviewPeers, folders: &mut Vec<FolderSpec>) {
             icon: FolderIcon::Channels,
             unread_count: 1,
             has_unmuted_unread: true,
-            flags: DialogFilterFlags::BROADCASTS,
+            flags: DialogFilterFlags::BROADCASTS | DialogFilterFlags::EXCLUDE_ARCHIVED,
             pinned_peers: Vec::new(),
             include_peers: vec![peers.channel, peers.music],
             exclude_peers: Vec::new(),
@@ -203,7 +209,7 @@ fn seed_folders(peers: &PreviewPeers, folders: &mut Vec<FolderSpec>) {
             icon: FolderIcon::Bots,
             unread_count: 0,
             has_unmuted_unread: false,
-            flags: DialogFilterFlags::BOTS,
+            flags: DialogFilterFlags::BOTS | DialogFilterFlags::EXCLUDE_ARCHIVED,
             pinned_peers: Vec::new(),
             include_peers: vec![peers.bot],
             exclude_peers: Vec::new(),
@@ -335,6 +341,23 @@ fn seed_secondary_dialogs(peers: &PreviewPeers, base_ts: i64) -> Vec<DialogEntry
             action_label: None,
             folder_ids: vec![0, 1],
         },
+        DialogEntry {
+            peer: PeerId::try_new(-1_001_777_999_000).expect("-1001777999000 != 0"),
+            topic: TopicId::NONE,
+            title: CompactString::const_new("Legacy Releases Archive"),
+            username: Some(CompactString::const_new("luxury_archive")),
+            bio: CompactString::const_new("Archived build logs and superseded release notes"),
+            preview: CompactString::const_new("v1.0.18 archived package checksums"),
+            time_label: CompactString::const_new("Yesterday"),
+            last_message_unix: base_ts - 86_400,
+            unread_count: 2,
+            unread_mentions: 0,
+            flags: DialogRowFlags::IS_ARCHIVED | DialogRowFlags::MUTED,
+            status_label: CompactString::const_new("archived"),
+            is_admin: ToggleState::Disabled,
+            action_label: None,
+            folder_ids: Vec::new(),
+        },
     ]
 }
 
@@ -420,5 +443,41 @@ fn seed_funstat(peer: PeerId) -> FunStatSnapshot {
             },
         ]),
         error_summary: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_seed_initials_locale_and_archived_sample() {
+        let peers = PreviewPeers {
+            alice: PeerId::try_new(100_042).expect("100042 != 0"),
+            group: PeerId::try_new(-1_001_444_111_222).expect("group != 0"),
+            channel: PeerId::try_new(-1_001_555_000_123).expect("channel != 0"),
+            music: PeerId::try_new(-1_001_666_888_777).expect("music != 0"),
+            bot: PeerId::try_new(777_001).expect("bot != 0"),
+            saved: PeerId::try_new(900_001).expect("saved != 0"),
+        };
+        let avatars = seed_preview_avatars(&peers);
+        assert_eq!(avatars.len(), 1, "only Alice keeps portrait avatar bytes");
+        assert!(avatars.contains_key(&peers.alice), "Alice avatar seeded");
+
+        let (mut folders_en, mut dialogs) = (Vec::new(), Vec::new());
+        seed_folders_and_dialogs(&peers, Locale::En, &mut folders_en, &mut dialogs);
+        assert_eq!(folders_en[0].title, "All Chats", "EN All Chats title");
+
+        let (mut folders_ru, mut dialogs_ru) = (Vec::new(), Vec::new());
+        seed_folders_and_dialogs(&peers, Locale::Ru, &mut folders_ru, &mut dialogs_ru);
+        assert_eq!(folders_ru[0].title, "Все чаты", "RU Все чаты title");
+
+        let archived = dialogs
+            .iter()
+            .filter(|d| d.flags.contains(DialogRowFlags::IS_ARCHIVED))
+            .count();
+        let active = dialogs.len() - archived;
+        assert_eq!(active, 6, "6 non-archived preview dialogs kept");
+        assert_eq!(archived, 1, "1 archived preview sample seeded");
     }
 }

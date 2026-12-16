@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use gpui::{Div, ParentElement, SharedString, Styled, div, px};
+use gpui::{
+    Div, InteractiveElement as _, MouseButton, ParentElement, SharedString, Styled, div, px,
+};
 use luxurygram_domain::models::{EntityKind, EntitySpan};
 use luxurygram_domain::settings::LuxurySettings;
 use luxurygram_domain::{MessageRowSnapshot, is_unsafe_external_url};
@@ -77,44 +79,9 @@ fn append_entity_cards(
         let slice = text.get(span.start..span.end).unwrap_or("");
         match span.kind {
             EntityKind::Pre => {
-                let lang = span.payload.as_deref().unwrap_or("code");
-                let code_copy = slice.to_owned();
-                let on_copy = Rc::clone(&actions.on_copy_clean_text);
-                col = col.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.0))
-                        .p(px(8.0))
-                        .rounded(px(8.0))
-                        .bg(theme.rail_bg)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(pill_badge(lang, theme.surface_elevated, theme.accent))
-                                .child(action_pill(
-                                    ("pre-copy", ix * 100 + span_ix),
-                                    "Copy",
-                                    ButtonVariant::Ghost,
-                                    theme,
-                                    move |_, window, cx| on_copy(code_copy.clone(), window, cx),
-                                )),
-                        )
-                        .child(
-                            div()
-                                .text_color(theme.text_secondary)
-                                .text_size(px(11.5))
-                                .child(if slice.is_empty() {
-                                    format!("mono: {}", settings.mono_font)
-                                } else {
-                                    slice.to_owned()
-                                }),
-                        ),
-                );
+                col = col.child(render_pre_code_card(
+                    ix, span_ix, text, slice, span, settings, theme, actions,
+                ));
             }
             EntityKind::Blockquote | EntityKind::CollapsibleBlockquote if !slice.is_empty() => {
                 col = col.child(
@@ -159,4 +126,70 @@ fn append_entity_cards(
         ));
     }
     col
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "renders formatted monospace code block with interactive Copy trigger"
+)]
+fn render_pre_code_card(
+    ix: usize,
+    span_ix: usize,
+    text: &str,
+    slice: &str,
+    span: &EntitySpan,
+    settings: &LuxurySettings,
+    theme: &LuxuryTheme,
+    actions: &TimelineActions,
+) -> Div {
+    let lang = span.payload.as_deref().unwrap_or("code");
+    let code_copy = if !slice.is_empty() {
+        slice.to_owned()
+    } else if !text.is_empty() {
+        text.to_owned()
+    } else {
+        span.payload.as_deref().unwrap_or("").to_owned()
+    };
+    let on_copy = Rc::clone(&actions.on_copy_clean_text);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(4.0))
+        .p(px(8.0))
+        .rounded(px(8.0))
+        .bg(theme.rail_bg)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(pill_badge(lang, theme.surface_elevated, theme.accent))
+                .child(
+                    action_pill(
+                        ("pre-copy", ix * 100 + span_ix),
+                        "Copy",
+                        ButtonVariant::Ghost,
+                        theme,
+                        move |_, window, cx| {
+                            cx.stop_propagation();
+                            on_copy(code_copy.clone(), window, cx);
+                        },
+                    )
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    }),
+                ),
+        )
+        .child(
+            div()
+                .text_color(theme.text_secondary)
+                .text_size(px(11.5))
+                .child(if slice.is_empty() {
+                    format!("mono: {}", settings.mono_font)
+                } else {
+                    slice.to_owned()
+                }),
+        )
 }

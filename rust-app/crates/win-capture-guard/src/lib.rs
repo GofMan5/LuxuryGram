@@ -166,10 +166,9 @@ mod tests {
     use raw_window_handle::AppKitWindowHandle;
     use raw_window_handle::{RawWindowHandle, Win32WindowHandle};
 
-    use super::{
-        CaptureGuardError, CaptureProtectionMode, set_window_capture_protection,
-        should_fallback_to_monitor,
-    };
+    #[cfg(windows)]
+    use super::CaptureGuardError;
+    use super::{CaptureProtectionMode, set_window_capture_protection, should_fallback_to_monitor};
 
     #[test]
     fn default_mode_and_fallback_predicate_match_contract() {

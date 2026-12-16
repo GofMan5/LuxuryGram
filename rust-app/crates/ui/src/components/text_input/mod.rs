@@ -2,6 +2,7 @@
 //! password masking, multiline compose mode, and `zxcvbn-translit` secret feedback.
 
 mod ime_render;
+mod paint;
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -174,6 +175,18 @@ impl LuxuryTextInput {
     /// Updates placeholder text dynamically when locale changes (`"Search"` / `"Поиск"`, etc.).
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
         self.placeholder = placeholder.into();
+    }
+
+    /// Toggles cleartext vs masked bullet display (`Eye` show/hide password control).
+    pub fn set_mask_mode(&mut self, mode: InputMaskMode, cx: &mut Context<'_, Self>) {
+        self.mask_mode = mode;
+        cx.notify();
+    }
+
+    /// Returns the active [`InputMaskMode`].
+    #[must_use]
+    pub const fn mask_mode(&self) -> InputMaskMode {
+        self.mask_mode
     }
 
     /// Attaches a callback fired whenever the text mutates.

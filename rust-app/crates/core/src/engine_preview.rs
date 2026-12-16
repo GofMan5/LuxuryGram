@@ -287,6 +287,7 @@ fn project_folder_rows(
     settings: &LuxurySettings,
     counter_vis: CounterVisibility,
 ) -> Vec<FolderSpec> {
+    let locale = resolve_locale(settings);
     let hide_all_folder = settings
         .general
         .contains(GeneralToggles::HIDE_ALL_CHATS_FOLDER);
@@ -295,6 +296,14 @@ fn project_folder_rows(
         .filter(|folder| !(hide_all_folder && folder.id == 0))
         .cloned()
         .map(|mut folder| {
+            if folder.id == 0 && (folder.title == "All Chats" || folder.title == "Все чаты")
+            {
+                folder.title = CompactString::const_new(if locale == Locale::Ru {
+                    "Все чаты"
+                } else {
+                    "All Chats"
+                });
+            }
             if counter_vis == CounterVisibility::Hidden {
                 folder.unread_count = 0;
                 folder.has_unmuted_unread = false;

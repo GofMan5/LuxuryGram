@@ -184,3 +184,86 @@ fn core_engine_preview_workspace_and_command_roundtrip() {
     );
     engine.shutdown();
 }
+
+#[test]
+fn preview_avatars_use_initials_and_all_chats_folder_tracks_locale() {
+    let (ports, _state) = mock_core_ports();
+    let engine = unwrap_ok(
+        CoreEngine::start(ports, EngineStartMode::PreviewWorkspace),
+        "start preview engine",
+    );
+    let initial = engine.load_snapshot();
+    assert_eq!(
+        initial.dialogs.len(),
+        6,
+        "All Chats keeps exactly 6 active preview chats and excludes archived sample"
+    );
+
+    let alice = initial
+        .dialogs
+        .iter()
+        .find(|d| d.peer == peer(100_042))
+        .expect("Elena Voronova present");
+    assert!(
+        alice.avatar_bytes.is_some(),
+        "portrait preview dialog keeps avatar bytes"
+    );
+    assert!(
+        initial
+            .dialogs
+            .iter()
+            .filter(|d| d.peer != peer(100_042))
+            .all(|d| d.avatar_bytes.is_none()),
+        "synthetic group/channel/music/bot/saved rows use initials without avatar bytes"
+    );
+
+    let handles = engine.handles();
+    let mut ru_settings = initial.control_center.settings.clone();
+    ru_settings.locale_code = CompactString::const_new("ru");
+    unwrap_ok(
+        engine.try_send(CoreCommand::UpdateSettings(ru_settings)),
+        "apply ru locale",
+    );
+    let mut snap_ru = engine.load_snapshot();
+    for _ in 0..40 {
+        if snap_ru
+            .folders
+            .first()
+            .is_some_and(|f| f.id == 0 && f.title == "Все чаты")
+        {
+            break;
+        }
+        let _ = handles.event_rx.recv_timeout(Duration::from_millis(50));
+        snap_ru = engine.load_snapshot();
+    }
+    assert_eq!(
+        snap_ru.folders.first().map(|f| f.title.as_str()),
+        Some("Все чаты"),
+        "Russian locale uses Все чаты folder label"
+    );
+
+    let mut en_settings = snap_ru.control_center.settings.clone();
+    en_settings.locale_code = CompactString::const_new("en");
+    unwrap_ok(
+        engine.try_send(CoreCommand::UpdateSettings(en_settings)),
+        "apply en locale",
+    );
+    let mut snap_en = engine.load_snapshot();
+    for _ in 0..40 {
+        if snap_en
+            .folders
+            .first()
+            .is_some_and(|f| f.id == 0 && f.title == "All Chats")
+        {
+            break;
+        }
+        let _ = handles.event_rx.recv_timeout(Duration::from_millis(50));
+        snap_en = engine.load_snapshot();
+    }
+    assert_eq!(
+        snap_en.folders.first().map(|f| f.title.as_str()),
+        Some("All Chats"),
+        "English locale uses All Chats folder label"
+    );
+    engine.shutdown();
+}

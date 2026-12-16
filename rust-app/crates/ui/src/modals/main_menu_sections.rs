@@ -129,6 +129,8 @@ pub(super) fn render_navigation_items(
 
     let emit_saved = Rc::clone(&actions.on_command);
     let close_saved = Rc::clone(&actions.on_close);
+    let open_profile = Rc::clone(&actions.on_open_inspector);
+    let close_profile = Rc::clone(&actions.on_close);
     let open_contacts = Rc::clone(&actions.on_open_inspector);
     let close_contacts = Rc::clone(&actions.on_close);
     let open_dl = Rc::clone(&actions.on_open_overlay);
@@ -139,6 +141,17 @@ pub(super) fn render_navigation_items(
     let list = div()
         .flex()
         .flex_col()
+        .child(drawer_action_row(
+            "drawer-nav-profile",
+            UiIconRef::new(common_icons::PROFILE, "◉", 17.0),
+            lookup(locale, LangKey::MenuMyProfile),
+            None,
+            theme,
+            move |window, cx| {
+                open_profile(InspectorTab::Profile, window, cx);
+                close_profile(window, cx);
+            },
+        ))
         .when_some(saved_peer, |el, peer| {
             el.child(drawer_action_row(
                 "drawer-nav-saved",
@@ -223,11 +236,7 @@ fn append_settings_nav_rows(
         None,
         theme,
         move |window, cx| {
-            open_settings(
-                ActiveOverlay::ControlCenter(ControlCenterTab::Appearance),
-                window,
-                cx,
-            );
+            open_settings(ActiveOverlay::QuickSettings, window, cx);
             close_settings(window, cx);
         },
     ))

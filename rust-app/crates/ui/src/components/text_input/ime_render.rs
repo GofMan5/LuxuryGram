@@ -5,15 +5,19 @@ use std::ops::Range;
 
 use gpui::{
     Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, InteractiveElement,
-    IntoElement, MouseButton, PaintQuad, ParentElement, Pixels, Point, Render, Rgba, SharedString,
-    Styled, TextAlign, TextRun, UTF16Selection, Window, canvas, div, point, px, rgb_to_hsla, size,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Rgba, SharedString, Styled,
+    TextRun, UTF16Selection, Window, canvas, div, point, prelude::FluentBuilder as _, px, size,
     utf8_to_utf16_offset, utf16_to_utf8_offset,
 };
 use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 
-use super::{InputChromeMode, InputLineMode, InputMaskMode, LuxuryTextInput};
+use super::paint::{
+    PaintInputSpec, map_byte_index_for_mask, map_byte_range_for_mask, paint_input_text,
+};
+use super::{InputChromeMode, InputLineMode, LuxuryTextInput};
 use crate::callbacks::ActiveFlag;
 use crate::fonts::luxury_ui_font;
+use crate::icons::{UiIconRef, common_icons, render_ui_icon};
 use crate::theme::{LuxuryTheme, with_alpha};
 
 impl EntityInputHandler for LuxuryTextInput {
@@ -210,19 +214,6 @@ impl EntityInputHandler for LuxuryTextInput {
     }
 }
 
-struct PaintInputSpec {
-    shown_text: SharedString,
-    font_size_px: f32,
-    text_color: Rgba,
-    caret_color: Rgba,
-    selection_bg: Rgba,
-    sel_range: Range<usize>,
-    cursor_byte: usize,
-    empty_state: ActiveFlag,
-    focused_state: ActiveFlag,
-    marked_state: ActiveFlag,
-}
-
 const fn input_font_size_px(chrome_mode: InputChromeMode) -> f32 {
     match chrome_mode {
         InputChromeMode::Underline => 15.0,
@@ -376,8 +367,65 @@ impl Render for LuxuryTextInput {
                 .border_color(metrics.border_col),
         };
 
-        container.child(build_input_canvas(view, focus_for_canvas, spec))
+        let is_search_pill = self.chrome_mode == InputChromeMode::SearchPill;
+        let show_clear = is_search_pill && !empty.is_active();
+        let clear_id = SharedString::from(format!("{}-clear", self.id));
+        let focus_clear = self.focus_handle.clone();
+
+        container
+            .when(is_search_pill, |el| {
+                el.child(div().flex_none().mr(px(6.0)).child(render_ui_icon(
+                    UiIconRef::new(common_icons::SEARCH, "⌕", 14.0),
+                    theme.text_muted,
+                )))
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(build_input_canvas(view, focus_for_canvas, spec)),
+            )
+            .when(show_clear, |el| {
+                el.child(build_search_clear_btn(clear_id, focus_clear, &theme, cx))
+            })
     }
+}
+
+fn build_search_clear_btn(
+    clear_id: SharedString,
+    focus_clear: FocusHandle,
+    theme: &LuxuryTheme,
+    cx: &mut Context<'_, LuxuryTextInput>,
+) -> impl IntoElement {
+    let hover_bg = theme.row_hover;
+    div()
+        .id(clear_id)
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .ml(px(4.0))
+        .w(px(20.0))
+        .h(px(20.0))
+        .rounded_full()
+        .hover(move |s| s.bg(hover_bg))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.text.clear();
+                this.selected_range = 0..0;
+                this.marked_range = None;
+                window.focus(&focus_clear, cx);
+                this.notify_changed(window, cx);
+                cx.notify();
+            }),
+        )
+        .child(render_ui_icon(
+            UiIconRef::new(common_icons::CLOSE_SVG, "×", 12.0),
+            theme.text_muted,
+        ))
 }
 
 fn build_input_canvas(
@@ -404,95 +452,4 @@ fn build_input_canvas(
     )
     .w_full()
     .h(px(22.0))
-}
-
-fn paint_input_text(
-    bounds: Bounds<Pixels>,
-    spec: &PaintInputSpec,
-    window: &mut Window,
-    cx: &mut gpui::App,
-) {
-    let font_size = px(spec.font_size_px);
-    let line_height = px(20.0);
-    let run = TextRun {
-        len: spec.shown_text.len(),
-        font: luxury_ui_font(),
-        color: rgb_to_hsla(spec.text_color),
-        ..Default::default()
-    };
-    let Ok(shaped) =
-        window
-            .text_system()
-            .shape_text(spec.shown_text.clone(), font_size, &[run], None, None)
-    else {
-        return;
-    };
-
-    if !spec.empty_state.is_active() && !spec.sel_range.is_empty() {
-        for rect in shaped.selection_bounds(spec.sel_range.clone(), line_height) {
-            let paint_rect = Bounds::new(bounds.origin + rect.origin, rect.size);
-            window.paint_quad(PaintQuad::new(paint_rect).background(spec.selection_bg));
-        }
-    }
-
-    let _ = shaped.paint(
-        bounds.origin,
-        line_height,
-        TextAlign::Left,
-        None,
-        window,
-        cx,
-    );
-
-    if spec.focused_state.is_active() {
-        let caret_x = if spec.empty_state.is_active() {
-            px(0.0)
-        } else {
-            shaped
-                .visual_position_for_byte_index(spec.cursor_byte, line_height)
-                .map_or(shaped.width(), |pt| pt.x)
-        };
-        let caret_bounds = Bounds::new(
-            point(bounds.origin.x + caret_x, bounds.origin.y + px(2.0)),
-            size(px(2.0), px(17.0)),
-        );
-        window.paint_quad(PaintQuad::new(caret_bounds).background(spec.caret_color));
-    }
-
-    if !spec.empty_state.is_active() && spec.marked_state.is_active() {
-        let underline_bounds = Bounds::new(
-            point(bounds.origin.x, bounds.origin.y + px(19.0)),
-            size(shaped.width().max(px(6.0)), px(1.5)),
-        );
-        window.paint_quad(PaintQuad::new(underline_bounds).background(spec.caret_color));
-    }
-}
-
-fn map_byte_index_for_mask(
-    raw: &str,
-    masked: &str,
-    mask_mode: InputMaskMode,
-    raw_byte: usize,
-) -> usize {
-    match mask_mode {
-        InputMaskMode::Plain => raw_byte.min(raw.len()),
-        InputMaskMode::Password => {
-            let char_idx = raw[..raw_byte.min(raw.len())].chars().count();
-            masked
-                .char_indices()
-                .nth(char_idx)
-                .map_or(masked.len(), |(b, _)| b)
-        }
-    }
-}
-
-fn map_byte_range_for_mask(
-    raw: &str,
-    masked: &str,
-    mask_mode: InputMaskMode,
-    raw_range: Range<usize>,
-) -> Range<usize> {
-    let s = map_byte_index_for_mask(raw, masked, mask_mode, raw_range.start);
-    let e = map_byte_index_for_mask(raw, masked, mask_mode, raw_range.end);
-    s.min(e)..s.max(e)
 }

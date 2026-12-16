@@ -4652,7 +4652,9 @@ dependencies = [
  "grammers-session",
  "grammers-tl-types",
  "hickory-resolver",
+ "locate-locale",
  "luxurygram-domain",
+ "os_info",
  "parking_lot 0.13.0",
  "proptest",
  "rstest",
@@ -4668,6 +4670,7 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "url",
+ "winreg",
  "zeroize",
 ]
 

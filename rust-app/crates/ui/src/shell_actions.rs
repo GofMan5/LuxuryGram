@@ -141,8 +141,11 @@ impl LuxuryGramShell {
         let weak_mode = cx.entity().downgrade();
         let weak_submit = cx.entity().downgrade();
         let weak_ov = cx.entity().downgrade();
+        let weak_otp = cx.entity().downgrade();
+        let weak_eye = cx.entity().downgrade();
         let bridge = Arc::clone(&self.bridge);
         let phone_text = self.phone_input.read(cx).text().to_owned();
+        let otp_text = self.otp_input.read(cx).text().to_owned();
         let pass_text = self.password_input.read(cx).text().to_owned();
         let inputs = OnboardingInputs {
             phone: &self.phone_input,
@@ -150,7 +153,9 @@ impl LuxuryGramShell {
             password: &self.password_input,
             bot_token: &self.bot_token_input,
             phone_preview: &phone_text,
+            otp_preview: &otp_text,
             password_preview: &pass_text,
+            password_revealed: self.state.password_revealed,
             qr_cache: self.state.qr_cache.as_ref(),
             inline_notice: self.state.inline_notice.as_ref(),
         };
@@ -177,9 +182,33 @@ impl LuxuryGramShell {
             on_submit_active_field: Rc::new(move |_, cx| {
                 let _ = weak_submit.update(cx, Self::submit_active_auth_field);
             }),
-            on_open_overlay: Rc::new(move |overlay, _, cx| {
+            on_open_overlay: Rc::new(move |overlay, window, cx| {
                 let _ = weak_ov.update(cx, |shell, cx| {
-                    shell.state.overlay = overlay.clone();
+                    shell.open_wave8_overlay(&overlay, window, cx);
+                });
+            }),
+            on_focus_otp: Rc::new(move |window, cx| {
+                let _ = weak_otp.update(cx, |shell, cx| {
+                    let fh = shell.otp_input.read(cx).focus_handle(cx);
+                    window.focus(&fh, cx);
+                });
+            }),
+            on_toggle_password_mask: Rc::new(move |_, cx| {
+                let _ = weak_eye.update(cx, |shell, cx| {
+                    let next = if shell.state.password_revealed.is_enabled() {
+                        luxurygram_domain::ToggleState::Disabled
+                    } else {
+                        luxurygram_domain::ToggleState::Enabled
+                    };
+                    shell.state.password_revealed = next;
+                    let mode = if next.is_enabled() {
+                        crate::components::text_input::InputMaskMode::Plain
+                    } else {
+                        crate::components::text_input::InputMaskMode::Password
+                    };
+                    shell
+                        .password_input
+                        .update(cx, |inp, cx| inp.set_mask_mode(mode, cx));
                     cx.notify();
                 });
             }),

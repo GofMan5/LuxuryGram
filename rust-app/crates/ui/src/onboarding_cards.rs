@@ -1,18 +1,20 @@
-//! Shared borderless Telegram Desktop (`intro.style`) intro primitives and secondary
-//! onboarding views (`Cloud 2FA`, `@BotFather` token, and local passcode unlock).
+//! Shared borderless Telegram Desktop (`intro.style`) intro primitives, 5-digit OTP
+//! squares, 2FA password with Eye reveal toggle, `@BotFather` token, and local passcode unlock.
 
 use std::rc::Rc;
 
 use compact_str::CompactString;
 use gpui::{
     App, Div, Entity, FontWeight, InteractiveElement as _, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
 };
+use luxurygram_domain::settings::ToggleState;
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{UiValueCallback, UiVoidCallback};
 use crate::components::text_input::{LuxuryTextInput, SecretStrengthLevel, assess_secret_strength};
 use crate::components::widgets::pill_badge;
+use crate::icons::{UiIconRef, common_icons, render_ui_icon};
 use crate::state::OnboardingMode;
 use crate::theme::{LuxuryTheme, with_alpha};
 
@@ -80,22 +82,29 @@ pub(crate) fn render_intro_error(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "renders borderless 2FA input with strength badge, eye mask toggle, and error notice"
+)]
 pub(crate) fn render_password_card(
     password_input: &Entity<LuxuryTextInput>,
     hint: Option<&str>,
     raw_secret_sample: &str,
+    password_revealed: ToggleState,
     inline_notice: Option<&CompactString>,
     locale: Locale,
     theme: &LuxuryTheme,
+    on_toggle_mask: &UiVoidCallback,
     on_submit: &UiVoidCallback,
 ) -> Div {
-    let report = assess_secret_strength(raw_secret_sample);
-    let (strength_label, strength_color) = match report.level {
-        SecretStrengthLevel::Weak => ("Weak", theme.danger),
-        SecretStrengthLevel::Fair => ("Fair", theme.warning),
-        SecretStrengthLevel::Strong => ("Strong", theme.success),
-    };
+    let toggle_eye = Rc::clone(on_toggle_mask);
     let submit = Rc::clone(on_submit);
+    let eye_icon = if password_revealed.is_enabled() {
+        UiIconRef::new(common_icons::EYE_OFF_SVG, "🙈", 16.0)
+    } else {
+        UiIconRef::new(common_icons::EYE, "👁", 16.0)
+    };
+    let hover_bg = theme.row_hover;
     let cta_label = match locale {
         Locale::Ru => "ОТПРАВИТЬ",
         _ => "SUBMIT",
@@ -138,27 +147,33 @@ pub(crate) fn render_password_card(
                     .child(format!("{prefix}: {hint_str}")),
             )
         })
-        .child(div().w_full().child(password_input.clone()))
-        .when(!raw_secret_sample.is_empty(), |el| {
-            let mut row = div()
+        .child(
+            div()
                 .flex()
                 .items_center()
-                .flex_wrap()
                 .gap(px(6.0))
-                .child(pill_badge(
-                    strength_label,
-                    with_alpha(strength_color, 0.16),
-                    strength_color,
-                ));
-            if report.keyboard_translit_hit.is_some() {
-                row = row.child(pill_badge(
-                    "Keyboard layout translit pattern",
-                    with_alpha(theme.warning, 0.16),
-                    theme.warning,
-                ));
-            }
-            el.child(row)
-        })
+                .w_full()
+                .child(div().flex_1().min_w_0().child(password_input.clone()))
+                .child(
+                    div()
+                        .id("onboarding-toggle-password-eye")
+                        .cursor_pointer()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .w(px(32.0))
+                        .h(px(32.0))
+                        .rounded_full()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(move |_, window, cx| toggle_eye(window, cx))
+                        .child(render_ui_icon(eye_icon, theme.text_secondary)),
+                ),
+        )
+        .when_some(
+            render_password_strength_badges(raw_secret_sample, theme),
+            ParentElement::child,
+        )
         .when_some(
             render_intro_error(inline_notice, theme),
             ParentElement::child,
@@ -170,6 +185,36 @@ pub(crate) fn render_password_card(
             theme,
             move |window, cx| submit(window, cx),
         ))
+}
+
+fn render_password_strength_badges(raw_secret_sample: &str, theme: &LuxuryTheme) -> Option<Div> {
+    if raw_secret_sample.is_empty() {
+        return None;
+    }
+    let report = assess_secret_strength(raw_secret_sample);
+    let (strength_label, strength_color) = match report.level {
+        SecretStrengthLevel::Weak => ("Weak", theme.danger),
+        SecretStrengthLevel::Fair => ("Fair", theme.warning),
+        SecretStrengthLevel::Strong => ("Strong", theme.success),
+    };
+    let mut row = div()
+        .flex()
+        .items_center()
+        .flex_wrap()
+        .gap(px(6.0))
+        .child(pill_badge(
+            strength_label,
+            with_alpha(strength_color, 0.16),
+            strength_color,
+        ));
+    if report.keyboard_translit_hit.is_some() {
+        row = row.child(pill_badge(
+            "Keyboard layout translit pattern",
+            with_alpha(theme.warning, 0.16),
+            theme.warning,
+        ));
+    }
+    Some(row)
 }
 
 pub(crate) fn render_bot_token_card(
@@ -297,20 +342,65 @@ pub(crate) fn render_lock_card(
         ))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "renders 5 rounded OTP digit boxes synced to the live underline code input"
+)]
 pub(crate) fn render_code_intro(
     otp_input: &Entity<LuxuryTextInput>,
+    otp_preview: &str,
     phone_masked: &CompactString,
     code_length: u8,
     inline_notice: Option<&CompactString>,
     locale: Locale,
     theme: &LuxuryTheme,
+    on_focus_otp: &UiVoidCallback,
     on_submit: &UiVoidCallback,
 ) -> Div {
     let submit = Rc::clone(on_submit);
+    let focus_otp = Rc::clone(on_focus_otp);
+    let box_count = usize::from(code_length.clamp(4, 6));
+    let digits: Vec<char> = otp_preview
+        .chars()
+        .filter(char::is_ascii_digit)
+        .take(box_count)
+        .collect();
+    let active_ix = digits.len().min(box_count.saturating_sub(1));
     let (digits_word, cta_label) = match locale {
         Locale::Ru => ("цифр", "ПРОДОЛЖИТЬ"),
         _ => ("digits", "NEXT"),
     };
+
+    let mut boxes_row = div()
+        .id("onboarding-otp-digit-boxes")
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .on_click(move |_, window, cx| focus_otp(window, cx));
+    for ix in 0..box_count {
+        let ch = digits.get(ix).copied();
+        let is_active = ix == active_ix;
+        let box_el = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(px(46.0))
+            .h(px(54.0))
+            .rounded(px(10.0))
+            .bg(theme.input_bg)
+            .text_color(theme.text_primary)
+            .text_size(px(22.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(ch.map_or_else(String::new, |c| c.to_string()));
+        boxes_row = boxes_row.child(if is_active {
+            box_el.border_2().border_color(rgb(0x0052_88C1))
+        } else {
+            box_el.border_1().border_color(theme.border_subtle)
+        });
+    }
+
     div()
         .flex()
         .flex_col()
@@ -337,6 +427,7 @@ pub(crate) fn render_code_intro(
                     lookup(locale, LangKey::AuthCodeDescription)
                 )),
         )
+        .child(boxes_row)
         .child(div().w_full().child(otp_input.clone()))
         .when_some(
             render_intro_error(inline_notice, theme),
@@ -393,7 +484,7 @@ pub(crate) fn resolve_phone_country_hint(
         };
     }
     match locale {
-        Locale::Ru => ("Международный код", "▾"),
-        _ => ("Country code", "▾"),
+        Locale::Ru => ("Выбрать страну", "+"),
+        _ => ("Choose country", "+"),
     }
 }

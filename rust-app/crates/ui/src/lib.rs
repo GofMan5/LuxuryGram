@@ -50,8 +50,10 @@ mod shell_files;
 mod shell_inputs;
 mod shell_modals;
 mod shell_overlays;
+mod shell_overlays_wave8;
 mod shell_timeline_actions;
 pub mod state;
+mod state_helpers;
 pub mod telemetry_hud;
 pub mod theme;
 pub mod timeline;
@@ -63,6 +65,8 @@ mod tests;
 mod tests_wave5;
 #[cfg(test)]
 mod tests_wave7;
+#[cfg(test)]
+mod tests_wave8;
 
 pub use bridge::UiBridge;
 pub use error::UiError;
@@ -130,6 +134,8 @@ pub struct LuxuryGramShell {
     pub(crate) proxy_uri_input: Entity<LuxuryTextInput>,
     pub(crate) funstat_filter_input: Entity<LuxuryTextInput>,
     pub(crate) settings_import_input: Entity<LuxuryTextInput>,
+    pub(crate) language_search_input: Entity<LuxuryTextInput>,
+    pub(crate) country_search_input: Entity<LuxuryTextInput>,
 }
 
 impl std::fmt::Debug for LuxuryGramShell {
@@ -208,6 +214,8 @@ impl LuxuryGramShell {
             proxy_uri_input: inputs.proxy_uri,
             funstat_filter_input: inputs.funstat_filter,
             settings_import_input: inputs.settings_import,
+            language_search_input: inputs.language_search,
+            country_search_input: inputs.country_search,
         }
     }
 
@@ -285,8 +293,10 @@ impl LuxuryGramShell {
     fn sync_snapshot_derived(&mut self, snap: &UiSnapshot, cx: &mut Context<'_, Self>) {
         self.state.sync_from_snapshot(snap);
         self.sync_localized_placeholders(self.state.locale, cx);
+        let accent_override = self.state.accent_override_rgb;
         cx.update_global::<LuxuryTheme, _>(|theme, _| {
             theme.sync_from_settings(&snap.control_center.settings);
+            theme.apply_accent_override(accent_override);
         });
         let reduce_motion = LuxuryTheme::of(cx).motion == MotionSetting::Reduced;
         cx.set_reduce_motion(reduce_motion);

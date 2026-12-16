@@ -1,6 +1,6 @@
 //! Full-screen 1:1 Telegram Desktop (`intro.style`) onboarding and authentication flow:
-//! borderless `#17212B` canvas, `216x216` rounded-`14px` QR screen, underline Phone/OTP/2FA inputs,
-//! and pre-login Proxy/Language header controls.
+//! borderless `#17212B` canvas, `216x216` rounded-`14px` QR screen, clickable country picker,
+//! underline Phone/OTP/2FA inputs, `QuickSettings` trigger, and `LuxuryGram Desktop` footer.
 
 use core::fmt;
 use std::rc::Rc;
@@ -10,8 +10,9 @@ use gpui::{
     Div, Entity, FontWeight, InteractiveElement as _, ParentElement,
     StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder as _, px,
 };
+use luxurygram_domain::settings::ToggleState;
 use luxurygram_domain::{AuthState, CoreCommand, UiSnapshot};
-use luxurygram_l10n::Locale;
+use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
@@ -21,7 +22,7 @@ use crate::onboarding_cards::{
     render_intro_primary_btn, render_lock_card, render_password_card, resolve_phone_country_hint,
 };
 use crate::onboarding_qr::render_qr_intro;
-use crate::state::{ActiveOverlay, ControlCenterTab, OnboardingMode, QrMatrixCache};
+use crate::state::{ActiveOverlay, OnboardingMode, QrMatrixCache};
 use crate::theme::{LuxuryTheme, with_alpha};
 
 /// Interactive callbacks dispatched by the authentication workspace.
@@ -33,8 +34,12 @@ pub struct OnboardingActions {
     pub on_switch_mode: UiValueCallback<OnboardingMode>,
     /// Submits current phone/OTP/2FA input entity value.
     pub on_submit_active_field: UiVoidCallback,
-    /// Opens modal overlays (`ControlCenter(ControlCenterTab::Network)` for pre-auth Proxy setup).
+    /// Opens modal overlays (`QuickSettings`, `CountryPicker`).
     pub on_open_overlay: UiValueCallback<ActiveOverlay>,
+    /// Focuses the OTP `LuxuryTextInput` when clicking any 5-digit square box.
+    pub on_focus_otp: UiVoidCallback,
+    /// Toggles 2FA / lock password cleartext visibility.
+    pub on_toggle_password_mask: UiVoidCallback,
 }
 
 impl fmt::Debug for OnboardingActions {
@@ -50,14 +55,18 @@ pub struct OnboardingInputs<'a> {
     pub phone: &'a Entity<LuxuryTextInput>,
     /// OTP code input (`SingleLine`, `Plain`, `Underline`).
     pub otp: &'a Entity<LuxuryTextInput>,
-    /// Cloud 2FA / lock passcode input (`SingleLine`, `Password`, `Underline`).
+    /// Cloud 2FA / lock passcode input (`SingleLine`, `Password`/`Plain`, `Underline`).
     pub password: &'a Entity<LuxuryTextInput>,
     /// `@BotFather` bot token input (`SingleLine`, `Password`, `Underline`).
     pub bot_token: &'a Entity<LuxuryTextInput>,
     /// Active phone string snapshot used solely for client-side country hint labeling.
     pub phone_preview: &'a str,
+    /// Active OTP code snapshot feeding the 5-box digit preview.
+    pub otp_preview: &'a str,
     /// Active password snapshot text used solely for live client-side strength feedback.
     pub password_preview: &'a str,
+    /// Current cleartext reveal toggle for `password`.
+    pub password_revealed: ToggleState,
     /// Precomputed QR matrix for `AuthState::QrTokenPending`.
     pub qr_cache: Option<&'a QrMatrixCache>,
     /// Inline wrapped validation/RPC notice rendered directly below the active field.
@@ -92,8 +101,19 @@ pub fn render_onboarding_workspace(
                 .justify_center()
                 .w_full()
                 .px(px(24.0))
-                .pb(px(28.0))
                 .child(stage),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .w_full()
+                .h(px(36.0))
+                .text_color(theme.text_muted)
+                .text_size(px(11.5))
+                .child("LuxuryGram Desktop v1.0.26 x64"),
         )
 }
 
@@ -114,12 +134,9 @@ fn render_intro_top_bar(
         Locale::Ru => "English",
         _ => "Русский",
     };
-    let proxy_label = match locale {
-        Locale::Ru => "Настройки / Прокси",
-        _ => "Settings / Proxy",
-    };
+    let settings_label = lookup(locale, LangKey::MenuSettings);
     let emit_locale = Rc::clone(&actions.on_command);
-    let open_proxy = Rc::clone(&actions.on_open_overlay);
+    let open_settings = Rc::clone(&actions.on_open_overlay);
     let hover_bg = theme.row_hover;
 
     div()
@@ -166,7 +183,7 @@ fn render_intro_top_bar(
                 )
                 .child(
                     div()
-                        .id("onboarding-proxy-settings")
+                        .id("onboarding-quick-settings")
                         .cursor_pointer()
                         .flex()
                         .items_center()
@@ -179,17 +196,13 @@ fn render_intro_top_bar(
                         .text_size(px(12.5))
                         .font_weight(FontWeight::MEDIUM)
                         .on_click(move |_, window, cx| {
-                            open_proxy(
-                                ActiveOverlay::ControlCenter(ControlCenterTab::Network),
-                                window,
-                                cx,
-                            );
+                            open_settings(ActiveOverlay::QuickSettings, window, cx);
                         })
                         .child(render_ui_icon(
                             UiIconRef::new(common_icons::SETTINGS, "⚙", 15.0),
                             theme.text_secondary,
                         ))
-                        .child(proxy_label),
+                        .child(settings_label),
                 ),
         )
 }
@@ -276,35 +289,31 @@ fn render_onboarding_stage(
             )
         }
         AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone => {
-            render_phone_intro(
-                inputs.phone,
-                inputs.phone_preview,
-                inputs.inline_notice,
-                locale,
-                theme,
-                &actions.on_switch_mode,
-                &actions.on_submit_active_field,
-            )
+            render_phone_intro(inputs, locale, theme, actions)
         }
         AuthState::AwaitingCode {
             phone_masked,
             code_length,
         } => render_code_intro(
             inputs.otp,
+            inputs.otp_preview,
             phone_masked,
             *code_length,
             inputs.inline_notice,
             locale,
             theme,
+            &actions.on_focus_otp,
             &actions.on_submit_active_field,
         ),
         AuthState::AwaitingPassword { hint } => render_password_card(
             inputs.password,
             hint.as_deref(),
             inputs.password_preview,
+            inputs.password_revealed,
             inputs.inline_notice,
             locale,
             theme,
+            &actions.on_toggle_password_mask,
             &actions.on_submit_active_field,
         ),
         AuthState::Locked => render_lock_card(
@@ -319,16 +328,15 @@ fn render_onboarding_stage(
 }
 
 fn render_phone_intro(
-    phone_input: &Entity<LuxuryTextInput>,
-    phone_preview: &str,
-    inline_notice: Option<&CompactString>,
+    inputs: &OnboardingInputs<'_>,
     locale: Locale,
     theme: &LuxuryTheme,
-    on_switch_qr: &UiValueCallback<OnboardingMode>,
-    on_submit: &UiVoidCallback,
+    actions: &OnboardingActions,
 ) -> Div {
-    let switch_qr = Rc::clone(on_switch_qr);
-    let submit = Rc::clone(on_submit);
+    let switch_qr = Rc::clone(&actions.on_switch_mode);
+    let submit = Rc::clone(&actions.on_submit_active_field);
+    let open_countries = Rc::clone(&actions.on_open_overlay);
+    let hover_bg = theme.row_hover;
     let (title, desc, cta_label, qr_link) = match locale {
         Locale::Ru => (
             "Ваш номер телефона",
@@ -343,7 +351,7 @@ fn render_phone_intro(
             "Quick login using QR code",
         ),
     };
-    let (country_name, country_tag) = resolve_phone_country_hint(phone_preview, locale);
+    let (country_name, country_tag) = resolve_phone_country_hint(inputs.phone_preview, locale);
 
     div()
         .flex()
@@ -370,13 +378,21 @@ fn render_phone_intro(
         )
         .child(
             div()
+                .id("onboarding-country-picker-btn")
+                .cursor_pointer()
                 .flex()
                 .items_center()
                 .justify_between()
                 .w_full()
+                .px(px(4.0))
                 .py(px(8.0))
+                .rounded(px(4.0))
                 .border_b_1()
                 .border_color(with_alpha(theme.text_muted, 0.35))
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(move |_, window, cx| {
+                    open_countries(ActiveOverlay::CountryPicker, window, cx);
+                })
                 .child(
                     div()
                         .text_color(theme.text_primary)
@@ -385,14 +401,14 @@ fn render_phone_intro(
                 )
                 .child(
                     div()
-                        .text_color(theme.text_muted)
+                        .text_color(theme.accent_hover)
                         .text_size(px(12.5))
-                        .child(country_tag),
+                        .child(format!("{country_tag} ▾")),
                 ),
         )
-        .child(div().w_full().child(phone_input.clone()))
+        .child(render_phone_dial_and_field(inputs, theme))
         .when_some(
-            render_intro_error(inline_notice, theme),
+            render_intro_error(inputs.inline_notice, theme),
             ParentElement::child,
         )
         .child(div().h(px(4.0)))
@@ -415,4 +431,44 @@ fn render_phone_intro(
                     move |window, cx| switch_qr(OnboardingMode::QrCode, window, cx),
                 )),
         )
+}
+
+fn render_phone_dial_and_field(inputs: &OnboardingInputs<'_>, theme: &LuxuryTheme) -> Div {
+    let dial_prefix = extract_dial_prefix(inputs.phone_preview);
+    div()
+        .flex()
+        .items_end()
+        .gap(px(10.0))
+        .w_full()
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .min_w(px(48.0))
+                .h(px(40.0))
+                .px(px(6.0))
+                .border_b_1()
+                .border_color(with_alpha(theme.text_muted, 0.45))
+                .text_color(theme.text_primary)
+                .text_size(px(15.0))
+                .child(dial_prefix),
+        )
+        .child(div().flex_1().min_w_0().child(inputs.phone.clone()))
+}
+
+fn extract_dial_prefix(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix('+') {
+        let code: String = rest
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .take(4)
+            .collect();
+        if !code.is_empty() {
+            return format!("+{code}");
+        }
+    }
+    "+".to_owned()
 }
