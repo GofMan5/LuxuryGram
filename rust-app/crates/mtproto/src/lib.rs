@@ -17,6 +17,7 @@ mod dc_topology;
 mod device_identity;
 pub mod media_ops;
 pub mod proxy;
+mod session_vault_codec;
 pub mod updates_pump;
 pub mod vmess_vless;
 pub mod ws_transport;

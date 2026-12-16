@@ -17,15 +17,15 @@ use luxurygram_mtproto::{
     LUXURY_PRODUCT_NAME, LUXURY_PRODUCT_VERSION, LuxuryMtprotoAdapter, MtprotoConfig,
 };
 use luxurygram_storage::{
-    DiskMediaCache, JsonSettingsRepository, RedbArchiveRepository, RedbSessionVault,
-    TantivySearchIndex,
+    DiskMediaCache, JsonSettingsRepository, RedbArchiveRepository, TantivySearchIndex,
+    TdesktopSessionVault,
 };
 use luxurygram_ui::UiBridge;
 use serde::Serialize;
 
 use crate::assets::verify_embedded_brand_assets;
 use crate::cli::{ExecutionMode, LaunchOptions};
-use crate::paths::{AppPaths, DisposableWorkdir, load_or_create_vault_passphrase, resolve_workdir};
+use crate::paths::{AppPaths, DisposableWorkdir, resolve_workdir};
 
 const SNAPSHOT_SYNC_TIMEOUT: Duration = Duration::from_millis(750);
 const SNAPSHOT_POLL_STEP: Duration = Duration::from_millis(2);
@@ -128,16 +128,13 @@ pub(crate) fn boot_runtime(launch: &LaunchOptions) -> Result<BootstrappedRuntime
 }
 
 fn open_core_ports(paths: &AppPaths) -> Result<(CorePorts, Arc<LuxuryMtprotoAdapter>)> {
-    let passphrase = load_or_create_vault_passphrase(paths)?;
     let vault = Arc::new(
-        RedbSessionVault::open_with_passphrase(&paths.vault_path, &passphrase).with_context(
-            || {
-                format!(
-                    "failed opening encrypted session vault at {}",
-                    paths.vault_path.display()
-                )
-            },
-        )?,
+        TdesktopSessionVault::open(&paths.tdata_dir).with_context(|| {
+            format!(
+                "failed opening tdesktop tdata vault at {}",
+                paths.tdata_dir.display()
+            )
+        })?,
     );
     let archive = Arc::new(
         RedbArchiveRepository::open(&paths.archive_path).with_context(|| {
@@ -169,7 +166,7 @@ fn open_core_ports(paths: &AppPaths) -> Result<(CorePorts, Arc<LuxuryMtprotoAdap
         },
     )?);
 
-    let vault_for_storage: Arc<dyn SessionVaultPort> = Arc::<RedbSessionVault>::clone(&vault);
+    let vault_for_storage: Arc<dyn SessionVaultPort> = Arc::<TdesktopSessionVault>::clone(&vault);
     let vault_for_mtproto: Arc<dyn SessionVaultPort> = vault;
     let transport = Arc::new(LuxuryMtprotoAdapter::new(
         MtprotoConfig::from_env_optional(),
@@ -352,24 +349,67 @@ mod tests {
         let root = env::temp_dir().join(format!("luxurygram-reopen-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
 
-        let launch = LaunchOptions {
+        let first_launch = LaunchOptions {
             workdir: Some(root.clone()),
             profile_key: SessionKeyId::default_profile(),
             ghost_override: ToggleState::Disabled,
             plugins_enabled: ToggleState::Enabled,
-            scale_percent: None,
+            scale_percent: Some(115),
             start_mode: EngineStartMode::Live,
             execution: ExecutionMode::HeadlessSmoke,
         };
+        let second_launch = LaunchOptions {
+            scale_percent: None,
+            ..first_launch.clone()
+        };
 
-        let first = run_headless_smoke(&launch).expect("first launch initializes encrypted vault");
-        let second =
-            run_headless_smoke(&launch).expect("second launch unlocks existing encrypted vault");
+        let first =
+            run_headless_smoke(&first_launch).expect("first launch initializes tdata workspace");
+        let second = run_headless_smoke(&second_launch)
+            .expect("second launch reopens existing tdata workspace");
 
-        assert!(first.snapshot_generation >= 2);
-        assert!(second.snapshot_generation >= 2);
-        assert_eq!(second.cli_ghost_forced, ToggleState::Disabled);
-        assert_eq!(second.ui_scale_percent, 100);
+        assert!(
+            first.snapshot_generation >= 2,
+            "first launch must advance snapshot generation"
+        );
+        assert!(
+            second.snapshot_generation >= 2,
+            "second launch must advance snapshot generation"
+        );
+        assert_eq!(
+            second.cli_ghost_forced,
+            ToggleState::Disabled,
+            "ghost override must remain disabled"
+        );
+        assert_eq!(
+            second.ui_scale_percent, 115,
+            "persisted scale override must reload cleanly across restart"
+        );
+
+        let tdata = root.join("tdata");
+        assert!(
+            tdata
+                .join("D877F783D5D3EF8C")
+                .join("archive.redb")
+                .is_file(),
+            "archive.redb must live under tdata/D877F783D5D3EF8C"
+        );
+        assert!(
+            !tdata.join("D877F783D5D3EF8C").join("vault.key").exists(),
+            "legacy plaintext vault.key must not be created"
+        );
+        assert!(
+            !tdata.join("D877F783D5D3EF8C").join("vault.redb").exists(),
+            "legacy vault.redb must not be created"
+        );
+        assert!(
+            tdata.join("luxury_settings.json").is_file(),
+            "luxury_settings.json must be written inside tdata/"
+        );
+        assert!(
+            tdata.join("settingss").is_file(),
+            "tdesktop tdata/settingss must be written alongside luxury_settings.json"
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

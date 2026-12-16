@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, Focusable as _, IntoElement as _};
-use luxurygram_domain::UiSnapshot;
+use luxurygram_domain::{CoreCommand, UiSnapshot};
 
 use crate::LuxuryGramShell;
 use crate::callbacks::{UiValueCallback, UiVoidCallback};
@@ -18,17 +18,31 @@ use crate::state::ActiveOverlay;
 use crate::theme::LuxuryTheme;
 
 impl LuxuryGramShell {
-    pub(super) fn build_quick_settings_overlay(
-        &self,
-        snap: &UiSnapshot,
-        theme: &LuxuryTheme,
+    /// Updates the local accent swatch preview and persists `accent_override_rgb` via core settings.
+    pub(crate) fn select_accent_override(
+        &mut self,
+        rgb_opt: Option<u32>,
         cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    ) {
+        let clamped = rgb_opt.map(|rgb| rgb & 0x00FF_FFFF);
+        self.state.accent_override_rgb = clamped;
+        let snap = self.bridge.snapshot();
+        let mut settings = snap.control_center.settings.clone();
+        settings.accent_override_rgb = clamped;
+        self.bridge.dispatch(CoreCommand::UpdateSettings(settings));
+        cx.notify();
+    }
+
+    /// Builds [`QuickSettingsActions`] callbacks for the Quick Settings modal.
+    pub(crate) fn build_quick_settings_actions(
+        &self,
+        cx: &mut Context<'_, Self>,
+    ) -> QuickSettingsActions {
         let b = Arc::clone(&self.bridge);
         let w_ov = cx.entity().downgrade();
         let w_acc = cx.entity().downgrade();
         let w_cls = cx.entity().downgrade();
-        let actions = QuickSettingsActions {
+        QuickSettingsActions {
             on_command: Rc::new(move |cmd| b.dispatch(cmd)),
             on_open_overlay: Rc::new(move |ov, window, cx| {
                 let _ = w_ov.update(cx, |shell, cx| {
@@ -37,8 +51,7 @@ impl LuxuryGramShell {
             }),
             on_select_accent: Rc::new(move |rgb_opt, _, cx| {
                 let _ = w_acc.update(cx, |shell, cx| {
-                    shell.state.accent_override_rgb = rgb_opt;
-                    cx.notify();
+                    shell.select_accent_override(rgb_opt, cx);
                 });
             }),
             on_close: Rc::new(move |_, cx| {
@@ -47,7 +60,16 @@ impl LuxuryGramShell {
                     cx.notify();
                 });
             }),
-        };
+        }
+    }
+
+    pub(super) fn build_quick_settings_overlay(
+        &self,
+        snap: &UiSnapshot,
+        theme: &LuxuryTheme,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let actions = self.build_quick_settings_actions(cx);
         render_quick_settings_modal(
             snap,
             self.state.accent_override_rgb,

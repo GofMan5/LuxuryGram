@@ -11,6 +11,7 @@ default = []
 legacy-import = ["dep:rusqlite"]
 
 [dependencies]
+aes.workspace = true
 argon2.workspace = true
 blake3.workspace = true
 bytes.workspace = true
@@ -20,14 +21,18 @@ grammers-session.workspace = true
 icu_casemap.workspace = true
 luxurygram-domain.workspace = true
 lz4_flex.workspace = true
+md-5.workspace = true
 memchr.workspace = true
 parking_lot.workspace = true
+pbkdf2.workspace = true
 rayon.workspace = true
 redb.workspace = true
 rkyv.workspace = true
 rusqlite = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
 smallvec.workspace = true
 tantivy.workspace = true
 thiserror.workspace = true

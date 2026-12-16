@@ -15,6 +15,11 @@ pub mod legacy_import;
 pub mod media_cache;
 pub mod search;
 pub mod settings_store;
+pub mod tdata_crypto;
+pub mod tdata_format;
+pub mod tdata_keydata;
+pub mod tdata_settings;
+pub mod tdata_vault;
 pub mod vault;
 
 pub use archive::{MAX_WATCHER_ROWS_PER_PEER, RedbArchiveRepository};
@@ -25,4 +30,6 @@ pub use legacy_import::{LegacyImportReport, import_ayudata_readonly};
 pub use media_cache::{DiskMediaCache, MAX_MEDIA_FILE_BYTES, MAX_MEDIA_TOTAL_BYTES};
 pub use search::{SharedSearchIndex, TantivySearchIndex};
 pub use settings_store::JsonSettingsRepository;
+pub use tdata_settings::{TdataSettingsOverlay, load_tdata_settings, save_tdata_settings};
+pub use tdata_vault::TdesktopSessionVault;
 pub use vault::{RedbGrammersSession, RedbSessionVault};

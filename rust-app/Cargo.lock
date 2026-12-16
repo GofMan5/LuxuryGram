@@ -4678,6 +4678,7 @@ dependencies = [
 name = "luxurygram-storage"
 version = "1.0.26"
 dependencies = [
+ "aes 0.9.4",
  "argon2",
  "blake3",
  "bytes",
@@ -4688,14 +4689,18 @@ dependencies = [
  "icu_casemap",
  "luxurygram-domain",
  "lz4_flex",
+ "md-5",
  "memchr",
  "parking_lot 0.13.0",
+ "pbkdf2 0.13.0",
  "rayon",
  "redb",
  "rkyv",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
  "smallvec",
  "tantivy",
  "thiserror 2.0.21",

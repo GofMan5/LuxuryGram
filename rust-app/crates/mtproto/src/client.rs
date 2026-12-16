@@ -12,12 +12,9 @@ use grammers_client::Client;
 use grammers_client::client::{LoginToken, PasswordToken, SignInError};
 use grammers_mtsender::{InvocationError, RpcError, SenderPool, SenderPoolHandle};
 use grammers_session::Session;
-use grammers_session::SessionData;
-use grammers_session::types::{
-    DcOption, PeerId as SessionPeerId, PeerInfo, PeerRef, UpdateState, UpdatesState,
-};
+use grammers_session::types::{PeerId as SessionPeerId, PeerRef};
 use grammers_tl_types as tl;
-use luxurygram_domain::ports::{BoxFuture, SessionBlob, SessionVaultPort, TransportPort};
+use luxurygram_domain::ports::{BoxFuture, RestoredSessionInfo, SessionVaultPort, TransportPort};
 use luxurygram_domain::{
     AccountId, AccountNetworkPower, AccountProfile, AuthState, DcCluster, DcId, DomainError,
     EntityKind, EntitySpan, FolderSpec, ForwardAttribution, FullMsgId, MediaDownloadOutput,
@@ -25,8 +22,7 @@ use luxurygram_domain::{
     SendSoundOverride, SessionKeyId, ToggleState, TopicId, TransportDialog,
     TransportTransferProgress, TransportUpdate, WsTransportMode,
 };
-use parking_lot::{Mutex, RwLock};
-use serde::{Deserialize, Serialize};
+use parking_lot::RwLock;
 use smallvec::SmallVec;
 use tokio::net::TcpStream;
 use tokio::task::JoinHandle;
@@ -41,8 +37,8 @@ use crate::client_ops::{
     next_random_id, next_random_ids,
 };
 use crate::config::{
-    Environment, MTPROTO_PORT, MtprotoConfig, SpeedBoostMode, TransferTuning, builtin_dc_endpoints,
-    is_supported_dc, select_dc_ip,
+    Environment, MTPROTO_PORT, MtprotoConfig, SpeedBoostMode, TransferTuning, is_supported_dc,
+    select_dc_ip,
 };
 use crate::media_ops::{
     download_message_media, extract_media_meta, fetch_peer_avatar_bytes, upload_and_send_media,
@@ -61,233 +57,7 @@ use crate::ws_transport::{
     WsRejectKind, WsRouteTable, ensure_rustls_ring_provider, probe_ws_dc_rtt_ms, ws_allowed,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct SerializableSessionSnapshot {
-    home_dc: i32,
-    dc_options: Vec<DcOption>,
-    peer_infos: Vec<(SessionPeerId, PeerInfo)>,
-    updates_state: UpdatesState,
-}
-
-impl From<&SessionData> for SerializableSessionSnapshot {
-    fn from(data: &SessionData) -> Self {
-        Self {
-            home_dc: data.home_dc,
-            dc_options: data.dc_options.values().cloned().collect(),
-            peer_infos: data
-                .peer_infos
-                .iter()
-                .map(|(&k, v)| (k, v.clone()))
-                .collect(),
-            updates_state: data.updates_state.clone(),
-        }
-    }
-}
-
-impl From<SerializableSessionSnapshot> for SessionData {
-    fn from(snap: SerializableSessionSnapshot) -> Self {
-        Self {
-            home_dc: snap.home_dc,
-            dc_options: snap.dc_options.into_iter().map(|d| (d.id, d)).collect(),
-            peer_infos: snap.peer_infos.into_iter().collect(),
-            updates_state: snap.updates_state,
-        }
-    }
-}
-
-/// Pure-Rust `grammers_session::Session` adapter backed by in-memory state + [`SessionVaultPort`].
-///
-/// Never pulls `libsql` or C SQLite (`grammers-session` uses `default-features = false`).
-pub struct VaultBackedSession {
-    key_id: SessionKeyId,
-    data: Mutex<SessionData>,
-    vault: Option<Arc<dyn SessionVaultPort>>,
-}
-
-impl fmt::Debug for VaultBackedSession {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let home_dc = self.data.lock().home_dc;
-        f.debug_struct("VaultBackedSession")
-            .field("key_id", &self.key_id)
-            .field("home_dc", &home_dc)
-            .field("has_vault", &self.vault.is_some())
-            .finish()
-    }
-}
-
-impl VaultBackedSession {
-    /// Creates an in-memory session seeded with built-in DC options for `env`.
-    pub fn new(
-        key_id: SessionKeyId,
-        env: Environment,
-        vault: Option<Arc<dyn SessionVaultPort>>,
-    ) -> Self {
-        let mut data = SessionData::default();
-        if env == Environment::Test {
-            data.dc_options.clear();
-            for ep in builtin_dc_endpoints(Environment::Test, DcCluster::Main) {
-                if let (Some(ipv4), Some(ipv6)) = (ep.ipv4, ep.ipv6) {
-                    let id = i32::from(ep.dc.get());
-                    data.dc_options.insert(
-                        id,
-                        DcOption {
-                            id,
-                            ipv4,
-                            ipv6,
-                            auth_key: None,
-                        },
-                    );
-                }
-            }
-        }
-        Self {
-            key_id,
-            data: Mutex::new(data),
-            vault,
-        }
-    }
-
-    /// Serializes session state into an opaque domain [`SessionBlob`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MtprotoError::Session`] if JSON serialization fails or `home_dc` is out of range.
-    pub fn export_blob(&self) -> Result<SessionBlob, MtprotoError> {
-        let guard = self.data.lock();
-        let raw_dc = u16::try_from(guard.home_dc)
-            .ok()
-            .and_then(|v| DcId::try_new(v).ok())
-            .unwrap_or(DcId::DC1);
-        let snapshot = SerializableSessionSnapshot::from(&*guard);
-        drop(guard);
-
-        let bytes =
-            serde_json::to_vec(&snapshot).map_err(|err| MtprotoError::Session(err.to_string()))?;
-        Ok(SessionBlob {
-            key_id: self.key_id.clone(),
-            home_dc: raw_dc,
-            payload: Bytes::from(bytes),
-        })
-    }
-
-    /// Restores a [`VaultBackedSession`] from a persisted [`SessionBlob`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MtprotoError::Session`] if `blob.payload` cannot be decoded.
-    pub fn from_blob(
-        blob: &SessionBlob,
-        vault: Option<Arc<dyn SessionVaultPort>>,
-    ) -> Result<Self, MtprotoError> {
-        let snap: SerializableSessionSnapshot = serde_json::from_slice(&blob.payload)
-            .map_err(|err| MtprotoError::Session(err.to_string()))?;
-        Ok(Self {
-            key_id: blob.key_id.clone(),
-            data: Mutex::new(SessionData::from(snap)),
-            vault,
-        })
-    }
-
-    async fn flush_to_vault(&self) -> Result<(), MtprotoError> {
-        let Some(vault) = &self.vault else {
-            return Ok(());
-        };
-        let blob = self.export_blob()?;
-        vault
-            .save_session(blob)
-            .await
-            .map_err(|err| MtprotoError::Session(err.to_string()))
-    }
-}
-
-impl Session for VaultBackedSession {
-    type Error = MtprotoError;
-
-    fn home_dc_id(&self) -> Result<i32, Self::Error> {
-        Ok(self.data.lock().home_dc)
-    }
-
-    fn set_home_dc_id(
-        &self,
-        dc_id: i32,
-    ) -> grammers_session::BoxFuture<'_, Result<(), Self::Error>> {
-        Box::pin(async move {
-            self.data.lock().home_dc = dc_id;
-            self.flush_to_vault().await
-        })
-    }
-
-    fn dc_option(&self, dc_id: i32) -> Result<Option<DcOption>, Self::Error> {
-        Ok(self.data.lock().dc_options.get(&dc_id).cloned())
-    }
-
-    fn set_dc_option(
-        &self,
-        dc_option: &DcOption,
-    ) -> grammers_session::BoxFuture<'_, Result<(), Self::Error>> {
-        let opt = dc_option.clone();
-        Box::pin(async move {
-            self.data.lock().dc_options.insert(opt.id, opt);
-            self.flush_to_vault().await
-        })
-    }
-
-    fn peer(
-        &self,
-        peer: SessionPeerId,
-    ) -> grammers_session::BoxFuture<'_, Result<Option<PeerInfo>, Self::Error>> {
-        Box::pin(async move { Ok(self.data.lock().peer_infos.get(&peer).cloned()) })
-    }
-
-    fn cache_peer(
-        &self,
-        peer: PeerInfo,
-    ) -> grammers_session::BoxFuture<'_, Result<(), Self::Error>> {
-        Box::pin(async move {
-            {
-                let mut guard = self.data.lock();
-                guard
-                    .peer_infos
-                    .entry(peer.id())
-                    .or_insert_with(|| peer.clone())
-                    .extend_info(&peer);
-            }
-            self.flush_to_vault().await
-        })
-    }
-
-    fn updates_state(&self) -> grammers_session::BoxFuture<'_, Result<UpdatesState, Self::Error>> {
-        Box::pin(async move { Ok(self.data.lock().updates_state.clone()) })
-    }
-
-    fn set_update_state(
-        &self,
-        update: UpdateState,
-    ) -> grammers_session::BoxFuture<'_, Result<(), Self::Error>> {
-        Box::pin(async move {
-            {
-                let mut guard = self.data.lock();
-                match update {
-                    UpdateState::All(all) => guard.updates_state = all,
-                    UpdateState::Primary { pts, date, seq } => {
-                        guard.updates_state.pts = pts;
-                        guard.updates_state.date = date;
-                        guard.updates_state.seq = seq;
-                    }
-                    UpdateState::Secondary { qts } => guard.updates_state.qts = qts,
-                    UpdateState::Channel { id, pts } => {
-                        guard.updates_state.channels.retain(|c| c.id != id);
-                        guard
-                            .updates_state
-                            .channels
-                            .push(grammers_session::types::ChannelState { id, pts });
-                    }
-                }
-            }
-            self.flush_to_vault().await
-        })
-    }
-}
+pub use crate::session_vault_codec::VaultBackedSession;
 
 /// View-counter increment control enforcing Ghost Mode `getMessagesViews(increment=false)`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -1028,6 +798,19 @@ impl LuxuryMtprotoAdapter {
         self.session_accounts.write().insert(key, account);
     }
 
+    async fn finalize_login(&self, account: AccountId, key: SessionKeyId) {
+        self.bind_account_session(account, key.clone());
+        let session = self.get_or_create_session(&key);
+        session.ensure_self_peer_info(account);
+        if let Err(err) = session.flush_to_vault().await {
+            warn!(
+                %err,
+                account = account.get(),
+                "failed persisting authorized session to vault"
+            );
+        }
+    }
+
     fn subscribers_for_session(&self, key: &SessionKeyId) -> SessionSubscriberList {
         if let Some(existing) = self.update_subscribers.read().get(key) {
             return Arc::clone(existing);
@@ -1382,7 +1165,7 @@ impl LuxuryMtprotoAdapter {
                 };
                 match decode_login_token_response(imported).map_err(DomainError::from)? {
                     QrLoginOutcome::Authorized { account } => {
-                        self.bind_account_session(account, key);
+                        self.finalize_login(account, key).await;
                         Ok(AuthState::Authorized { account })
                     }
                     QrLoginOutcome::Token {
@@ -1398,7 +1181,7 @@ impl LuxuryMtprotoAdapter {
                 }
             }
             QrLoginOutcome::Authorized { account } => {
-                self.bind_account_session(account, key);
+                self.finalize_login(account, key).await;
                 Ok(AuthState::Authorized { account })
             }
         }
@@ -1512,7 +1295,7 @@ impl TransportPort for LuxuryMtprotoAdapter {
                 Ok(user) => {
                     self.pending_logins.write().remove(&key);
                     let account = AccountId::try_new(user.raw.id())?;
-                    self.bind_account_session(account, key);
+                    self.finalize_login(account, key).await;
                     Ok(AuthState::Authorized { account })
                 }
                 Err(SignInError::PasswordRequired(pw_token)) => {
@@ -1565,7 +1348,7 @@ impl TransportPort for LuxuryMtprotoAdapter {
             match client.check_password(pw_token, secret.as_bytes()).await {
                 Ok(user) => {
                     let account = AccountId::try_new(user.raw.id())?;
-                    self.bind_account_session(account, key);
+                    self.finalize_login(account, key).await;
                     Ok(AuthState::Authorized { account })
                 }
                 Err(SignInError::InvalidPassword(returned_token)) => {
@@ -2040,7 +1823,7 @@ impl TransportPort for LuxuryMtprotoAdapter {
                 .await
                 .map_err(|err| DomainError::from(map_invocation_error(err)))?;
             let account = AccountId::try_new(user.raw.id())?;
-            self.bind_account_session(account, key);
+            self.finalize_login(account, key).await;
             Ok(AuthState::Authorized { account })
         })
     }
@@ -2221,6 +2004,31 @@ impl TransportPort for LuxuryMtprotoAdapter {
                 .await
         })
     }
+
+    fn restore_sessions(&self) -> BoxFuture<'_, Result<Vec<RestoredSessionInfo>, DomainError>> {
+        Box::pin(async move {
+            let Some(vault) = self.vault.as_ref().map(Arc::clone) else {
+                return Ok(Vec::new());
+            };
+            let blobs = vault.load_sessions().await?;
+            let mut restored = Vec::with_capacity(blobs.len());
+            for blob in blobs {
+                let session = Arc::new(
+                    VaultBackedSession::import_blob(&blob, Some(Arc::clone(&vault)))
+                        .map_err(DomainError::from)?,
+                );
+                let account_id = session.self_account_id();
+                let session_key = blob.key_id;
+                self.register_session(session_key.clone(), session, account_id);
+                restored.push(RestoredSessionInfo {
+                    session_key,
+                    account_id,
+                    home_dc: blob.home_dc,
+                });
+            }
+            Ok(restored)
+        })
+    }
 }
 
 /// Rejects `WsRejectKind` re-probe unused imports cleanly while keeping full adapter control.
@@ -2294,6 +2102,9 @@ fn encode_base64url_nopad(input: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use luxurygram_domain::ports::SessionBlob;
+    use parking_lot::Mutex;
+
     use super::*;
 
     struct MemoryVault {

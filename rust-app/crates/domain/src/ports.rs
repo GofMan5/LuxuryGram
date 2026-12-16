@@ -50,6 +50,17 @@ pub struct ArchivePageQuery {
     pub limit: u16,
 }
 
+/// Restored `MTProto` session descriptor returned after unlocking local `tdata` slots.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestoredSessionInfo {
+    /// Profile key identifier.
+    pub session_key: SessionKeyId,
+    /// Authenticated Telegram user ID when recorded in `dbiMtpAuthorization`.
+    pub account_id: Option<AccountId>,
+    /// Home datacenter ID.
+    pub home_dc: DcId,
+}
+
 /// Encrypted `MTProto` session metadata persisted by [`SessionVaultPort`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct SessionBlob {
@@ -265,6 +276,11 @@ pub trait TransportPort: Send + Sync {
         dc_id: DcId,
         cluster: DcCluster,
     ) -> BoxFuture<'_, Result<u32, DomainError>>;
+
+    /// Restores persisted `MTProto` sessions from the local vault into active client handles.
+    fn restore_sessions(&self) -> BoxFuture<'_, Result<Vec<RestoredSessionInfo>, DomainError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 /// Encrypted local session & auth-key persistence port implemented by `crates/storage`.

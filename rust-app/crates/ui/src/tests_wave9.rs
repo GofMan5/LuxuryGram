@@ -142,6 +142,11 @@ fn wave9_quick_settings_popups_onboarding_and_sort_render_cleanly() {
                 "ru"
             });
         next.control_center.settings.proxy = ProxyConfig::System;
+        next.control_center.settings.accent_override_rgb = if preset == ThemePreset::ObsidianGold {
+            Some(0x00D4_AF37)
+        } else {
+            None
+        };
         bridge_ref.store_snapshot(next);
         for overlay in [
             ActiveOverlay::QuickSettings,
@@ -151,11 +156,6 @@ fn wave9_quick_settings_popups_onboarding_and_sort_render_cleanly() {
             ActiveOverlay::ControlCenter(ControlCenterTab::GhostMode),
         ] {
             window.update(|shell, win, cx| {
-                shell.state.accent_override_rgb = if preset == ThemePreset::ObsidianGold {
-                    Some(0x00D4_AF37)
-                } else {
-                    None
-                };
                 shell.open_wave8_overlay(&overlay, win, cx);
             });
             window.draw();

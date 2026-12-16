@@ -164,6 +164,7 @@ impl LuxuryGramShell {
         let initial = bridge.snapshot().clone();
         let mut initial_theme = LuxuryTheme::default();
         initial_theme.sync_from_settings(&initial.control_center.settings);
+        initial_theme.apply_accent_override(initial.control_center.settings.accent_override_rgb);
         cx.set_global(initial_theme);
 
         let event_rx = bridge.take_event_receiver();

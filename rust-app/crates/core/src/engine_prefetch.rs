@@ -6,16 +6,120 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use compact_str::CompactString;
 use luxurygram_domain::{
-    AccountId, AuthState, DcCluster, DcId, FullMsgId, GhostFlags, LuxurySettings,
-    MediaAttachmentKind, MediaCachePort, MessageRecord, PeerId, SessionKeyId, TransportPort,
+    AccountId, AccountNetworkPower, AccountProfile, AuthState, DcCluster, DcId, FullMsgId,
+    GhostFlags, LuxurySettings, MediaAttachmentKind, MediaCachePort, MessageRecord, PeerId,
+    RegexFilterSpec, SessionKeyId, SpyToggles, ToggleState, TransportPort,
 };
 use tokio::sync::{Notify, Semaphore};
 
-use crate::engine::EngineState;
-use crate::engine_updates::EngineAsyncMsg;
+use crate::accounts::MultiAccountManager;
+use crate::engine::{CorePorts, EngineState};
+use crate::engine_folders::detect_system_russian_locale;
+use crate::engine_updates::{EngineAsyncMsg, RestoredWorkspaceSync};
 use crate::ghost::{LUXURY_WORKER_INTERVAL, LuxuryWorker, OfflineStatusSender};
 use crate::runtime::RuntimePools;
+
+/// Loads persisted `LuxurySettings`, regex filters, and syncs initial receive-only policy.
+pub(crate) fn load_initial_settings(
+    ports: &CorePorts,
+    pools: &RuntimePools,
+) -> (LuxurySettings, bool, Vec<RegexFilterSpec>) {
+    let mut settings = pools
+        .tokio_handle()
+        .block_on(ports.storage.settings.load_settings())
+        .unwrap_or_default();
+    let locale_overridden = settings != LuxurySettings::default();
+    if !locale_overridden && detect_system_russian_locale() {
+        settings.locale_code = CompactString::const_new("ru");
+    }
+    let loaded_filters = pools
+        .tokio_handle()
+        .block_on(ports.storage.archive.load_filters())
+        .unwrap_or_default();
+    let receive_only = if settings.spy.contains(SpyToggles::RECEIVE_ONLY_MODE) {
+        ToggleState::Enabled
+    } else {
+        ToggleState::Disabled
+    };
+    let _ = ports.transport.set_receive_only_mode(None, receive_only);
+    (settings, locale_overridden, loaded_filters)
+}
+
+/// Restores persisted `MTProto` sessions from [`TransportPort::restore_sessions`] and registers accounts.
+pub(crate) fn restore_live_sessions(
+    ports: &CorePorts,
+    pools: &RuntimePools,
+    accounts: &mut MultiAccountManager,
+) -> Option<AccountId> {
+    let restored = match pools
+        .tokio_handle()
+        .block_on(ports.transport.restore_sessions())
+    {
+        Ok(list) => list,
+        Err(err) => {
+            tracing::warn!(error = %err, "failed restoring persisted MTProto sessions");
+            return None;
+        }
+    };
+    let mut first_authorized = None;
+    for info in restored {
+        let Some(account) = info.account_id else {
+            continue;
+        };
+        if accounts.get(account).is_none() {
+            let _ = accounts.upsert_account(AccountProfile {
+                id: account,
+                session_key: info.session_key,
+                display_name: CompactString::from(format!("Account {}", account.get())),
+                username: None,
+                phone_masked: CompactString::const_new("+***"),
+                is_premium: false,
+                home_dc: info.home_dc,
+                unread_count: 0,
+                network_power: AccountNetworkPower::Online,
+            });
+        }
+        if first_authorized.is_none() {
+            first_authorized = Some(account);
+        }
+    }
+    if let Some(active) = first_authorized {
+        let _ = accounts.select_account(active);
+    }
+    first_authorized
+}
+
+/// Fetches account profile, dialogs, and folders asynchronously with an offline-safe timeout.
+pub(crate) fn spawn_restored_workspace_sync(state: &EngineState, account: AccountId) {
+    const INITIAL_SYNC_TIMEOUT: Duration = Duration::from_secs(8);
+    let transport = Arc::clone(&state.ports.transport);
+    let async_tx = state.async_tx.clone();
+    state.pools.tokio_handle().spawn(async move {
+        let (prof_res, dlg_res, fld_res) = tokio::join!(
+            tokio::time::timeout(
+                INITIAL_SYNC_TIMEOUT,
+                transport.fetch_account_profile(account)
+            ),
+            tokio::time::timeout(INITIAL_SYNC_TIMEOUT, transport.fetch_dialogs(account, 100)),
+            tokio::time::timeout(INITIAL_SYNC_TIMEOUT, transport.fetch_folders(account)),
+        );
+        let profile = prof_res.ok().and_then(Result::ok);
+        let dialogs = dlg_res.ok().and_then(Result::ok).unwrap_or_default();
+        let folders = fld_res.ok().and_then(Result::ok).unwrap_or_default();
+        let _ = async_tx
+            .send_async(EngineAsyncMsg::WorkspaceSynced(Box::new(
+                RestoredWorkspaceSync {
+                    account,
+                    profile,
+                    dialogs,
+                    folders,
+                },
+            )))
+            .await;
+    });
+}
 
 struct TransportOfflineSender {
     transport: Arc<dyn TransportPort>,

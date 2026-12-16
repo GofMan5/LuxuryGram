@@ -11,8 +11,8 @@ use compact_str::CompactString;
 use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use luxurygram_domain::{
     AccountId, AudioEnginePort, AuthState, ClockPort, CoreCommand, CoreEvent, FullMsgId,
-    FunStatSnapshot, GeneralToggles, LuxurySettings, MediaCachePort, PeerId, SpyToggles,
-    ToggleState, TopicId, TranslatorPort, TransportPort, UiSnapshot,
+    FunStatSnapshot, GeneralToggles, LuxurySettings, MediaCachePort, PeerId, ToggleState, TopicId,
+    TranslatorPort, TransportPort, UiSnapshot,
 };
 use luxurygram_l10n::Locale;
 use parking_lot::Mutex;
@@ -22,8 +22,10 @@ use crate::accounts::MultiAccountManager;
 use crate::engine_dispatch::handle_command;
 use crate::engine_downloads::DownloadsManager;
 use crate::engine_features::PlayerController;
-use crate::engine_folders::detect_system_russian_locale;
-use crate::engine_prefetch::{spawn_auto_qr_login, spawn_luxury_worker, stop_qr_poller};
+use crate::engine_prefetch::{
+    load_initial_settings, restore_live_sessions, spawn_auto_qr_login, spawn_luxury_worker,
+    spawn_restored_workspace_sync, stop_qr_poller,
+};
 use crate::engine_preview::{
     DialogEntry, SnapshotInputs, build_ui_snapshot, proxy_to_webapp_config, resolve_locale,
 };
@@ -159,6 +161,7 @@ impl CoreEngine {
         if mode == EngineStartMode::Live {
             if let Some(active_acc) = state.accounts.active_account() {
                 spawn_account_update_listener(&mut state, active_acc);
+                spawn_restored_workspace_sync(&state, active_acc);
             } else if matches!(state.auth, AuthState::LoggedOut) {
                 spawn_auto_qr_login(&state);
             }
@@ -216,33 +219,36 @@ impl Drop for CoreEngine {
     }
 }
 
-fn load_initial_settings(
-    ports: &CorePorts,
+fn build_initial_media_and_proxy(
     pools: &RuntimePools,
+    settings: &LuxurySettings,
+    seed_data: &PreviewSeedData,
 ) -> (
-    LuxurySettings,
-    bool,
-    Vec<luxurygram_domain::RegexFilterSpec>,
+    DownloadsManager,
+    PlayerController,
+    Option<WebAppLoopbackProxy>,
 ) {
-    let mut settings = pools
-        .tokio_handle()
-        .block_on(ports.storage.settings.load_settings())
-        .unwrap_or_default();
-    let locale_overridden = settings != LuxurySettings::default();
-    if !locale_overridden && detect_system_russian_locale() {
-        settings.locale_code = CompactString::const_new("ru");
-    }
-    let loaded_filters = pools
-        .tokio_handle()
-        .block_on(ports.storage.archive.load_filters())
-        .unwrap_or_default();
-    let receive_only = if settings.spy.contains(SpyToggles::RECEIVE_ONLY_MODE) {
+    let remember_all = if settings
+        .general
+        .contains(GeneralToggles::REMEMBER_ALL_PLAYBACK_POSITIONS)
+    {
         ToggleState::Enabled
     } else {
         ToggleState::Disabled
     };
-    let _ = ports.transport.set_receive_only_mode(None, receive_only);
-    (settings, locale_overridden, loaded_filters)
+    let mut downloads = DownloadsManager::default();
+    downloads.seed_items(seed_data.downloads.clone());
+    let mut player = PlayerController::new(remember_all);
+    player.seed_snapshot(seed_data.player.clone());
+    let webapp_proxy = if settings
+        .general
+        .contains(GeneralToggles::WEBAPP_PROXY_BYPASS)
+    {
+        WebAppLoopbackProxy::start_on(&pools.tokio_handle(), proxy_to_webapp_config(settings)).ok()
+    } else {
+        None
+    };
+    (downloads, player, webapp_proxy)
 }
 
 fn build_initial_engine_state(
@@ -283,30 +289,18 @@ fn build_initial_engine_state(
     } else {
         PreviewSeedData::default()
     };
-    let remember_all = if settings
-        .general
-        .contains(GeneralToggles::REMEMBER_ALL_PLAYBACK_POSITIONS)
-    {
-        ToggleState::Enabled
-    } else {
-        ToggleState::Disabled
-    };
-    let mut downloads = DownloadsManager::default();
-    downloads.seed_items(seed_data.downloads);
-    let mut player = PlayerController::new(remember_all);
-    player.seed_snapshot(seed_data.player);
-    let webapp_proxy = if settings
-        .general
-        .contains(GeneralToggles::WEBAPP_PROXY_BYPASS)
-    {
-        WebAppLoopbackProxy::start_on(&pools.tokio_handle(), proxy_to_webapp_config(&settings)).ok()
+    let restored_account = if mode == EngineStartMode::Live {
+        restore_live_sessions(&ports, &pools, &mut accounts)
     } else {
         None
     };
+    let (downloads, player, webapp_proxy) =
+        build_initial_media_and_proxy(&pools, &settings, &seed_data);
     let luxury_worker = Arc::new(LuxuryWorker::new());
     spawn_luxury_worker(&pools, &luxury_worker, &ports.transport, &settings);
-    let auth = match (mode, seed_data.active_account) {
-        (EngineStartMode::PreviewWorkspace, Some(account)) => AuthState::Authorized { account },
+    let auth = match (mode, seed_data.active_account, restored_account) {
+        (EngineStartMode::PreviewWorkspace, Some(account), _)
+        | (EngineStartMode::Live, _, Some(account)) => AuthState::Authorized { account },
         _ => AuthState::LoggedOut,
     };
     Ok(EngineState {

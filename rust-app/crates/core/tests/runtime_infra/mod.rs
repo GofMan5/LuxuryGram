@@ -10,10 +10,10 @@ use luxurygram_domain::{
     AccountId, AccountNetworkPower, AccountProfile, ArchivePageQuery, ArchiveRepository,
     AudioEnginePort, AuthState, BoxFuture, ClockPort, DcCluster, DcId, DomainError, FolderSpec,
     ForwardAttribution, FullMsgId, LuxurySettings, MediaCachePort, MediaDownloadOutput,
-    MessageRecord, MsgId, OnlineSession, PeerId, ProxyConfig, RegexFilterSpec, SearchIndexPort,
-    SendSoundOverride, SessionBlob, SessionKeyId, SessionVaultPort, SettingsRepository,
-    ToggleState, TopicId, TranslatorPort, TranslatorProvider, TransportDialog, TransportPort,
-    TransportTransferProgress, TransportUpdate, WatcherEvent, WsTransportMode,
+    MessageRecord, MsgId, OnlineSession, PeerId, ProxyConfig, RegexFilterSpec, RestoredSessionInfo,
+    SearchIndexPort, SendSoundOverride, SessionBlob, SessionKeyId, SessionVaultPort,
+    SettingsRepository, ToggleState, TopicId, TranslatorPort, TranslatorProvider, TransportDialog,
+    TransportPort, TransportTransferProgress, TransportUpdate, WatcherEvent, WsTransportMode,
 };
 use parking_lot::Mutex;
 
@@ -29,6 +29,9 @@ pub(crate) fn msg(raw: i64) -> MsgId {
 pub(crate) struct MockStorageState {
     pub(crate) writes: Arc<Mutex<Vec<&'static str>>>,
     pub(crate) settings: Arc<Mutex<LuxurySettings>>,
+    pub(crate) restored_sessions: Arc<Mutex<Vec<RestoredSessionInfo>>>,
+    pub(crate) dialogs: Arc<Mutex<Vec<TransportDialog>>>,
+    pub(crate) qr_exports: Arc<AtomicU64>,
 }
 
 struct MockClock(AtomicU64);
@@ -152,6 +155,7 @@ impl TransportPort for MockInfra {
         &self,
         _key: &SessionKeyId,
     ) -> BoxFuture<'_, Result<AuthState, DomainError>> {
+        self.storage.qr_exports.fetch_add(1, Ordering::Relaxed);
         Box::pin(async {
             Ok(AuthState::QrTokenPending {
                 login_url: "tg://login?token=mock".to_owned(),
@@ -286,7 +290,8 @@ impl TransportPort for MockInfra {
         _acc: AccountId,
         _limit: u16,
     ) -> BoxFuture<'_, Result<Vec<TransportDialog>, DomainError>> {
-        Box::pin(async { Ok(Vec::new()) })
+        let items = self.storage.dialogs.lock().clone();
+        Box::pin(async move { Ok(items) })
     }
     fn fetch_folders(
         &self,
@@ -358,6 +363,10 @@ impl TransportPort for MockInfra {
     fn probe_dc_rtt_ms(&self, _dc: DcId, _c: DcCluster) -> BoxFuture<'_, Result<u32, DomainError>> {
         Box::pin(async { Ok(24) })
     }
+    fn restore_sessions(&self) -> BoxFuture<'_, Result<Vec<RestoredSessionInfo>, DomainError>> {
+        let sessions = self.storage.restored_sessions.lock().clone();
+        Box::pin(async move { Ok(sessions) })
+    }
 }
 
 impl MediaCachePort for MockInfra {
@@ -405,6 +414,9 @@ pub(crate) fn mock_core_ports() -> (CorePorts, MockStorageState) {
     let storage = MockStorageState {
         writes: Arc::new(Mutex::new(Vec::new())),
         settings: Arc::new(Mutex::new(LuxurySettings::default())),
+        restored_sessions: Arc::new(Mutex::new(Vec::new())),
+        dialogs: Arc::new(Mutex::new(Vec::new())),
+        qr_exports: Arc::new(AtomicU64::new(0)),
     };
     let infra = Arc::new(MockInfra {
         storage: storage.clone(),

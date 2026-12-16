@@ -345,9 +345,10 @@ impl Default for UiWorkspaceState {
 }
 
 impl UiWorkspaceState {
-    /// Synchronizes locale, dialog column width, and memoized QR matrix from `snapshot`.
+    /// Synchronizes locale, accent override, dialog column width, and memoized QR matrix from `snapshot`.
     pub fn sync_from_snapshot(&mut self, snapshot: &UiSnapshot) {
         self.locale = Locale::from_code_or_default(&snapshot.control_center.settings.locale_code);
+        self.accent_override_rgb = snapshot.control_center.settings.accent_override_rgb;
         let width = f32::from(snapshot.control_center.settings.dialog_column_width);
         if (260.0..=540.0).contains(&width) && (self.dialog_column_width - width).abs() > 1.0 {
             self.dialog_column_width = width;

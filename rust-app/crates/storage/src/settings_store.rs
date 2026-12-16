@@ -61,7 +61,17 @@ impl JsonSettingsRepository {
     pub fn load_sync(&self) -> Result<LuxurySettings, StorageError> {
         let _guard = self.io_lock.lock();
         if !self.path.exists() {
-            return Ok(LuxurySettings::default());
+            let mut imported = LuxurySettings::default();
+            if let Some(parent) = self.path.parent() {
+                match crate::tdata_settings::load_tdata_settings(parent) {
+                    Ok(Some(overlay)) => overlay.apply_to(&mut imported),
+                    Ok(None) => {}
+                    Err(err) => {
+                        tracing::warn!(%err, dir = %parent.display(), "ignoring unreadable tdata settingss");
+                    }
+                }
+            }
+            return Ok(imported);
         }
 
         let meta =
@@ -141,7 +151,11 @@ impl JsonSettingsRepository {
         }
 
         let temp_path = self.next_temp_path();
-        write_file_atomic(&temp_path, &self.path, &json_bytes)
+        write_file_atomic(&temp_path, &self.path, &json_bytes)?;
+        if let Some(parent) = self.path.parent() {
+            crate::tdata_settings::save_tdata_settings(parent, settings)?;
+        }
+        Ok(())
     }
 
     fn next_temp_path(&self) -> PathBuf {

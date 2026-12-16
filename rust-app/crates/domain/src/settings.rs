@@ -705,6 +705,9 @@ impl ProxyConfig {
 pub struct LuxurySettings {
     /// Active built-in GPUI theme preset.
     pub theme_preset: ThemePreset,
+    /// Optional custom accent override (`0x00RRGGBB`), `None` to use preset accent.
+    #[serde(default)]
+    pub accent_override_rgb: Option<u32>,
     /// Active `LuxuryGram` app icon variant.
     pub app_icon: AppIconKind,
     /// Ghost Mode global & per-account configuration.
@@ -763,6 +766,7 @@ impl Default for LuxurySettings {
     fn default() -> Self {
         Self {
             theme_preset: ThemePreset::ClassicDark,
+            accent_override_rgb: None,
             app_icon: AppIconKind::Default,
             ghost: GhostConfig::default(),
             spy: SpyToggles::default(),
@@ -860,6 +864,16 @@ impl LuxurySettings {
                 value: self.ui_scale_percent.to_string(),
                 min: "50",
                 max: "300",
+            });
+        }
+        if let Some(rgb) = self.accent_override_rgb
+            && rgb > 0x00FF_FFFF
+        {
+            return Err(DomainError::OutOfRange {
+                field: "accent_override_rgb",
+                value: format!("0x{rgb:08X}"),
+                min: "0x000000",
+                max: "0xFFFFFF",
             });
         }
         if self.deleted_mark.chars().count() > MAX_CUSTOM_MARK_LEN {

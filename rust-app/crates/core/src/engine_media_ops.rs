@@ -96,6 +96,19 @@ pub(crate) fn sync_receive_only_transport(state: &EngineState, settings: &Luxury
     }
 }
 
+/// Pushes active proxy and WebSocket transport mode into [`luxurygram_domain::TransportPort`].
+pub(crate) fn sync_transport_network(state: &EngineState) {
+    let proxy = state.settings.proxy.clone();
+    let ws_mode = state.settings.ws_transport_mode;
+    if let Err(err) = state
+        .pools
+        .tokio_handle()
+        .block_on(state.ports.transport.configure_network(proxy, ws_mode))
+    {
+        state.emit_error(&err);
+    }
+}
+
 pub(crate) fn handle_send_media(
     state: &mut EngineState,
     peer: PeerId,

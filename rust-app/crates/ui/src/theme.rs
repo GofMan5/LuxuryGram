@@ -219,7 +219,13 @@ impl LuxuryTheme {
             self.accent_subtle = with_alpha(color, 0.24);
             self.gold_badge = color;
         } else {
-            self.recompute_colors();
+            // Restore only accent tokens from the active palette so Mica backdrop alpha
+            // applied by `sync_from_settings` on `window_bg` and `rail_bg` stays intact.
+            self.accent = rgba(self.tokens.accent);
+            self.accent_hover = rgba(self.tokens.accent_hover);
+            self.active_text = rgba(self.tokens.active_text);
+            self.accent_subtle = rgba(self.tokens.dialogs_active);
+            self.gold_badge = rgba(self.tokens.active_text);
         }
     }
 

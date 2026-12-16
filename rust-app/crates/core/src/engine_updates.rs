@@ -5,10 +5,10 @@ use std::sync::Arc;
 use bytes::Bytes;
 use compact_str::CompactString;
 use luxurygram_domain::{
-    AccountId, AuthState, CoreEvent, DcId, DialogFilterFlags, DialogRowFlags, DomainError,
-    FolderIcon, FolderSpec, FullMsgId, MediaDownloadOutput, MessageRecord, MsgFlags, MsgId, PeerId,
-    SpyToggles, ToggleState, TopicId, TransportDialog, TransportTransferProgress, TransportUpdate,
-    WatcherEventKind,
+    AccountId, AccountProfile, AuthState, CoreEvent, DcId, DialogFilterFlags, DialogRowFlags,
+    DomainError, FolderIcon, FolderSpec, FullMsgId, MediaDownloadOutput, MessageRecord, MsgFlags,
+    MsgId, PeerId, SpyToggles, ToggleState, TopicId, TransportDialog, TransportTransferProgress,
+    TransportUpdate, WatcherEventKind,
 };
 use luxurygram_l10n::format_deleted_count;
 
@@ -26,9 +26,18 @@ use crate::watcher::{
     is_message_savable,
 };
 
+/// Profile, dialogs, and folders fetched asynchronously after restoring a live session.
+pub(crate) struct RestoredWorkspaceSync {
+    pub(crate) account: AccountId,
+    pub(crate) profile: Option<AccountProfile>,
+    pub(crate) dialogs: Vec<TransportDialog>,
+    pub(crate) folders: Vec<FolderSpec>,
+}
+
 /// Internal asynchronous messages delivered from background tasks to the command loop.
 pub(crate) enum EngineAsyncMsg {
     Transport(Box<TransportUpdate>),
+    WorkspaceSynced(Box<RestoredWorkspaceSync>),
     DownloadProgress(TransportTransferProgress),
     DownloadFinished {
         id: FullMsgId,
@@ -71,35 +80,46 @@ pub(crate) fn spawn_account_update_listener(state: &mut EngineState, account: Ac
 
 /// Synchronizes account profile, dialogs, and folder tabs after authorization or account switch.
 pub(crate) fn sync_account_workspace(state: &mut EngineState, account: AccountId) {
-    let mut home_dc = DcId::DC1;
-    if let Ok(profile) = state
+    let profile = state
         .pools
         .tokio_handle()
         .block_on(state.ports.transport.fetch_account_profile(account))
-    {
-        home_dc = profile.home_dc;
-        let _ = state.accounts.upsert_account(profile);
-    }
-    let _ = state.accounts.select_account(account);
-
-    if let Ok(fetched_dialogs) = state
+        .ok();
+    let dialogs = state
         .pools
         .tokio_handle()
         .block_on(state.ports.transport.fetch_dialogs(account, 100))
-        && !fetched_dialogs.is_empty()
-    {
+        .unwrap_or_default();
+    let folders = state
+        .pools
+        .tokio_handle()
+        .block_on(state.ports.transport.fetch_folders(account))
+        .unwrap_or_default();
+    apply_fetched_workspace(state, account, profile, dialogs, folders);
+}
+
+pub(crate) fn apply_fetched_workspace(
+    state: &mut EngineState,
+    account: AccountId,
+    profile: Option<AccountProfile>,
+    fetched_dialogs: Vec<TransportDialog>,
+    mut fetched_folders: Vec<FolderSpec>,
+) {
+    let mut home_dc = DcId::DC1;
+    if let Some(p) = profile {
+        home_dc = p.home_dc;
+        let _ = state.accounts.upsert_account(p);
+    }
+    let _ = state.accounts.select_account(account);
+
+    if !fetched_dialogs.is_empty() {
         state.dialogs = fetched_dialogs
             .into_iter()
             .map(dialog_entry_from_transport)
             .collect();
     }
 
-    if let Ok(mut fetched_folders) = state
-        .pools
-        .tokio_handle()
-        .block_on(state.ports.transport.fetch_folders(account))
-        && !fetched_folders.is_empty()
-    {
+    if !fetched_folders.is_empty() {
         if !fetched_folders.iter().any(|f| f.id == 0) {
             fetched_folders.insert(
                 0,
@@ -201,6 +221,19 @@ pub(crate) fn apply_async_msg(state: &mut EngineState, msg: EngineAsyncMsg) {
             }
         }
         EngineAsyncMsg::QrLoginResult(res) => handle_async_qr_result(state, *res),
+        EngineAsyncMsg::WorkspaceSynced(sync) => {
+            if !matches!(state.auth, AuthState::LoggedOut)
+                && state.accounts.active_account() == Some(sync.account)
+            {
+                apply_fetched_workspace(
+                    state,
+                    sync.account,
+                    sync.profile,
+                    sync.dialogs,
+                    sync.folders,
+                );
+            }
+        }
         EngineAsyncMsg::ProbeRttMs(rtt) => {
             state.last_rtt_ms = rtt;
         }

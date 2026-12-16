@@ -6,15 +6,15 @@
 use std::sync::Arc;
 
 use compact_str::CompactString;
-use gpui::{AppContext as _, TestApp};
+use gpui::{AppContext as _, TestApp, rgba};
 use luxurygram_domain::models::{EntityKind, EntitySpan};
-use luxurygram_domain::settings::ThemePreset;
-use luxurygram_domain::{AuthState, MsgFlags, ToggleState, UiSnapshot};
+use luxurygram_domain::settings::{GeneralToggles, ThemePreset};
+use luxurygram_domain::{AuthState, CoreCommand, MsgFlags, ToggleState, UiSnapshot};
 use luxurygram_l10n::Locale;
 
 use crate::components::text_input::InputMaskMode;
 use crate::state::{ActiveOverlay, InspectorVisibility, OnboardingMode};
-use crate::theme::LuxuryTheme;
+use crate::theme::{LuxuryTheme, palette_for_domain_preset, with_alpha};
 use crate::{LuxuryGramShell, UiBridge};
 
 #[test]
@@ -22,6 +22,7 @@ fn wave8_quick_modals_country_otp_eye_and_profile_render_cleanly() {
     let mut snap = UiSnapshot::default();
     snap.control_center.settings.locale_code = CompactString::const_new("ru");
     snap.control_center.settings.theme_preset = ThemePreset::ClassicDark;
+    snap.control_center.settings.accent_override_rgb = Some(0x00D4_AF37);
     snap.auth = AuthState::LoggedOut;
 
     let mut app = TestApp::new();
@@ -39,7 +40,6 @@ fn wave8_quick_modals_country_otp_eye_and_profile_render_cleanly() {
         ActiveOverlay::CountryPicker,
     ] {
         window.update(|shell, win, cx| {
-            shell.state.accent_override_rgb = Some(0x00D4_AF37);
             shell
                 .country_search_input
                 .update(cx, |inp, cx| inp.set_text("Рос", cx));
@@ -178,4 +178,97 @@ fn wave8_main_menu_inspector_and_code_block_copy_work() {
         .and_then(|item| item.text())
         .expect("clipboard text after code block copy");
     assert_eq!(copied, "fn main() {}");
+}
+
+#[test]
+fn wave11_accent_override_persists_across_preset_changes_and_preserves_mica() {
+    let mut snap = UiSnapshot::default();
+    snap.control_center.settings.theme_preset = ThemePreset::ObsidianGold;
+    snap.control_center.settings.accent_override_rgb = Some(0x00D4_AF37);
+    snap.control_center
+        .settings
+        .general
+        .insert(GeneralToggles::MICA_BACKDROP);
+
+    let mut app = TestApp::new();
+    let (bridge, cmd_rx, _) = UiBridge::standalone(snap.clone());
+    let mut window = app.open_window(|w, cx| LuxuryGramShell::new(bridge, w, cx));
+    assert_eq!(
+        window.read(|_, cx| LuxuryTheme::of(cx).accent),
+        rgba(0xD4AF_37FF),
+        "initial launch theme must apply persisted accent_override_rgb before first draw"
+    );
+    window.draw();
+
+    let bridge_ref = window.read(|shell, cx| {
+        assert_eq!(shell.state.accent_override_rgb, Some(0x00D4_AF37));
+        let theme = LuxuryTheme::of(cx);
+        let obsidian = palette_for_domain_preset(ThemePreset::ObsidianGold);
+        assert_eq!(theme.accent, rgba(0xD4AF_37FF));
+        assert_eq!(theme.window_bg, with_alpha(rgba(obsidian.window_bg), 0.90));
+        assert_eq!(theme.rail_bg, with_alpha(rgba(obsidian.rail_bg), 0.96));
+        Arc::clone(&shell.bridge)
+    });
+
+    // Changing ThemePreset keeps the persisted accent override and dark Mica alpha intact.
+    let mut tinted_snap = snap;
+    tinted_snap.control_center.settings.theme_preset = ThemePreset::TintedBlue;
+    bridge_ref.store_snapshot(tinted_snap.clone());
+    window.update(|_, _, cx| cx.notify());
+    window.draw();
+    window.read(|_, cx| {
+        let theme = LuxuryTheme::of(cx);
+        let tinted = palette_for_domain_preset(ThemePreset::TintedBlue);
+        assert_eq!(theme.preset, ThemePreset::TintedBlue);
+        assert_eq!(theme.accent, rgba(0xD4AF_37FF));
+        assert_eq!(theme.window_bg, with_alpha(rgba(tinted.window_bg), 0.90));
+        assert_eq!(theme.rail_bg, with_alpha(rgba(tinted.rail_bg), 0.96));
+    });
+
+    // Picking an accent swatch dispatches CoreCommand::UpdateSettings with masked 24-bit RGB.
+    while cmd_rx.try_recv().is_ok() {}
+    let qs_actions = window.update(|shell, _, cx| shell.build_quick_settings_actions(cx));
+    let any_win: gpui::AnyWindowHandle = window.handle().into();
+    let _ = app.update(|cx| {
+        cx.update_window(any_win, |_, win, app_cx| {
+            (qs_actions.on_select_accent)(Some(0xFF40_A7E3), win, app_cx);
+        })
+    });
+    let swatch_settings = match cmd_rx.try_recv() {
+        Ok(CoreCommand::UpdateSettings(settings)) => settings,
+        other => panic!("expected CoreCommand::UpdateSettings for swatch, got {other:?}"),
+    };
+    assert_eq!(swatch_settings.accent_override_rgb, Some(0x0040_A7E3));
+    tinted_snap.control_center.settings = swatch_settings;
+    bridge_ref.store_snapshot(tinted_snap.clone());
+    window.update(|_, _, cx| cx.notify());
+    window.draw();
+    window.read(|shell, cx| {
+        assert_eq!(shell.state.accent_override_rgb, Some(0x0040_A7E3));
+        assert_eq!(LuxuryTheme::of(cx).accent, rgba(0x40A7_E3FF));
+    });
+
+    // Resetting to Default clears accent_override_rgb via UpdateSettings and keeps Mica backdrop.
+    let _ = app.update(|cx| {
+        cx.update_window(any_win, |_, win, app_cx| {
+            (qs_actions.on_select_accent)(None, win, app_cx);
+        })
+    });
+    let cleared_settings = match cmd_rx.try_recv() {
+        Ok(CoreCommand::UpdateSettings(settings)) => settings,
+        other => panic!("expected CoreCommand::UpdateSettings for reset, got {other:?}"),
+    };
+    assert_eq!(cleared_settings.accent_override_rgb, None);
+    tinted_snap.control_center.settings = cleared_settings;
+    bridge_ref.store_snapshot(tinted_snap);
+    window.update(|_, _, cx| cx.notify());
+    window.draw();
+    window.read(|shell, cx| {
+        let theme = LuxuryTheme::of(cx);
+        let tinted = palette_for_domain_preset(ThemePreset::TintedBlue);
+        assert_eq!(shell.state.accent_override_rgb, None);
+        assert_eq!(theme.accent, rgba(tinted.accent));
+        assert_eq!(theme.window_bg, with_alpha(rgba(tinted.window_bg), 0.90));
+        assert_eq!(theme.rail_bg, with_alpha(rgba(tinted.rail_bg), 0.96));
+    });
 }

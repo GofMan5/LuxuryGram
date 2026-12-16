@@ -42,8 +42,8 @@ pub use models::{
 };
 pub use ports::{
     ArchivePageQuery, ArchiveRepository, ArchiveTopicScope, AudioEnginePort, BoxFuture, ClockPort,
-    MediaCachePort, SearchIndexPort, SessionBlob, SessionVaultPort, SettingsRepository,
-    TranslatorPort, TransportPort,
+    MediaCachePort, RestoredSessionInfo, SearchIndexPort, SessionBlob, SessionVaultPort,
+    SettingsRepository, TranslatorPort, TransportPort,
 };
 pub use settings::{
     AppIconKind, ChannelBottomButton, ComposerVisibility, ContextMenuVisibility, GeneralToggles,
@@ -400,5 +400,59 @@ mod tests {
         let flags = DialogFilterFlags::CONTACTS | DialogFilterFlags::EXCLUDE_ARCHIVED;
         assert!(flags.contains(DialogFilterFlags::CONTACTS));
         assert!(flags.contains(DialogFilterFlags::EXCLUDE_ARCHIVED));
+    }
+
+    #[test]
+    fn accent_override_rgb_serde_and_validation() {
+        let legacy: LuxurySettings =
+            serde_json::from_str("{}").expect("legacy JSON without accent_override_rgb");
+        assert_eq!(
+            legacy.accent_override_rgb, None,
+            "missing accent_override_rgb must default to None"
+        );
+
+        let gold = LuxurySettings {
+            accent_override_rgb: Some(0x00D4_AF37),
+            ..LuxurySettings::default()
+        };
+        assert!(
+            gold.validate().is_ok(),
+            "24-bit RGB accent override must validate cleanly"
+        );
+        let roundtrip: LuxurySettings = serde_json::from_str(
+            &serde_json::to_string(&gold).expect("serialize accent_override_rgb"),
+        )
+        .expect("deserialize accent_override_rgb");
+        assert_eq!(
+            roundtrip.accent_override_rgb,
+            Some(0x00D4_AF37),
+            "accent_override_rgb must roundtrip via serde JSON"
+        );
+
+        let invalid = LuxurySettings {
+            accent_override_rgb: Some(0x0100_0000),
+            ..LuxurySettings::default()
+        };
+        assert!(
+            matches!(
+                invalid.validate(),
+                Err(DomainError::OutOfRange {
+                    field: "accent_override_rgb",
+                    ..
+                })
+            ),
+            "accent_override_rgb > 0x00FF_FFFF must return OutOfRange"
+        );
+
+        let restored = RestoredSessionInfo {
+            session_key: SessionKeyId::try_new("main").expect("valid session key"),
+            account_id: Some(AccountId::try_new(42).expect("positive account id")),
+            home_dc: DcId::try_new(2).expect("valid dc"),
+        };
+        assert_eq!(
+            restored.home_dc.get(),
+            2,
+            "RestoredSessionInfo must retain home_dc"
+        );
     }
 }

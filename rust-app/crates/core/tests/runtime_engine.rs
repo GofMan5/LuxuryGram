@@ -4,6 +4,7 @@
 
 mod runtime_infra;
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use compact_str::CompactString;
@@ -12,12 +13,13 @@ use luxurygram_core::{
     create_engine_buses,
 };
 use luxurygram_domain::{
-    AuthState, CoreCommand, FullMsgId, MessageRecord, MsgFlags, PeerId, SendSoundOverride,
-    ThemePreset, ToggleState, TopicId,
+    AuthState, CoreCommand, DcId, DialogRowFlags, FullMsgId, MessageRecord, MsgFlags, PeerId,
+    RestoredSessionInfo, SendSoundOverride, SessionKeyId, ThemePreset, ToggleState, TopicId,
+    TransportDialog, WsTransportMode,
 };
 use smallvec::SmallVec;
 
-use self::runtime_infra::{acc, mock_core_ports, msg};
+use self::runtime_infra::{MockStorageState, acc, mock_core_ports, msg};
 
 fn peer(raw: i64) -> PeerId {
     PeerId::try_new(raw).unwrap_or_else(|e| panic!("valid peer id {raw}: {e}"))
@@ -266,4 +268,151 @@ fn preview_avatars_use_initials_and_all_chats_folder_tracks_locale() {
         "English locale uses All Chats folder label"
     );
     engine.shutdown();
+}
+
+fn seed_restored_live_mock(state: &MockStorageState, restored_acc: luxurygram_domain::AccountId) {
+    {
+        let mut settings = state.settings.lock();
+        settings.theme_preset = ThemePreset::Daylight;
+        settings.accent_override_rgb = Some(0x00D4_A853);
+        settings.locale_code = CompactString::const_new("ru");
+        settings.ui_scale_percent = 125;
+    }
+    state.restored_sessions.lock().push(RestoredSessionInfo {
+        session_key: SessionKeyId::default_profile(),
+        account_id: Some(restored_acc),
+        home_dc: unwrap_ok(DcId::try_new(2), "dc2"),
+    });
+    state.dialogs.lock().push(TransportDialog {
+        peer: peer(100_077),
+        topic: TopicId::NONE,
+        title: CompactString::const_new("Restored Peer"),
+        username: None,
+        preview: CompactString::const_new("Persisted tdata ready"),
+        last_message_unix: 1_765_000_010,
+        top_message_id: Some(msg(99)),
+        unread_count: 1,
+        unread_mentions: 0,
+        is_pinned: false,
+        is_muted: false,
+        is_online: true,
+        admin: ToggleState::Disabled,
+        folder_ids: vec![0],
+        status_label: CompactString::const_new("online"),
+        dialog_flags: DialogRowFlags::IS_CONTACT,
+    });
+}
+
+fn assert_restored_boot(
+    snap: &luxurygram_domain::UiSnapshot,
+    expected_acc: luxurygram_domain::AccountId,
+    expected_theme: ThemePreset,
+    expected_accent: Option<u32>,
+    state: &MockStorageState,
+) {
+    assert_eq!(
+        snap.auth,
+        AuthState::Authorized {
+            account: expected_acc,
+        },
+        "Live boot with restored session starts Authorized"
+    );
+    assert_eq!(
+        snap.active_account,
+        Some(expected_acc),
+        "restored account selected immediately"
+    );
+    assert_eq!(
+        snap.control_center.settings.accent_override_rgb, expected_accent,
+        "persisted accent_override_rgb matches"
+    );
+    assert_eq!(
+        snap.control_center.settings.theme_preset, expected_theme,
+        "persisted theme_preset matches"
+    );
+    assert_eq!(
+        state.qr_exports.load(Ordering::Relaxed),
+        0,
+        "restored authorized boot must never trigger auto QR export"
+    );
+}
+
+#[test]
+fn live_engine_restores_persisted_session_without_qr_and_persists_settings() {
+    let (ports, state) = mock_core_ports();
+    let restored_acc = acc(888_001);
+    seed_restored_live_mock(&state, restored_acc);
+
+    let engine = unwrap_ok(
+        CoreEngine::start(ports.clone(), EngineStartMode::Live),
+        "start live engine with restored session",
+    );
+    let initial = engine.load_snapshot();
+    assert_restored_boot(
+        &initial,
+        restored_acc,
+        ThemePreset::Daylight,
+        Some(0x00D4_A853),
+        &state,
+    );
+    assert_eq!(
+        initial.control_center.settings.locale_code, "ru",
+        "persisted locale"
+    );
+    assert_eq!(
+        initial.control_center.settings.ui_scale_percent, 125,
+        "persisted scale"
+    );
+
+    let handles = engine.handles();
+    let mut synced = engine.load_snapshot();
+    for _ in 0..40 {
+        if synced.dialogs.len() == 1
+            && synced
+                .accounts
+                .first()
+                .is_some_and(|a| a.display_name == "Tester")
+        {
+            break;
+        }
+        let _ = handles.event_rx.recv_timeout(Duration::from_millis(50));
+        synced = engine.load_snapshot();
+    }
+    assert_eq!(
+        synced.dialogs.len(),
+        1,
+        "async workspace sync loaded dialogs"
+    );
+
+    let mut updated = synced.control_center.settings.clone();
+    updated.accent_override_rgb = Some(0x0012_3456);
+    updated.theme_preset = ThemePreset::TintedBlue;
+    unwrap_ok(
+        engine.try_send(CoreCommand::UpdateSettings(updated)),
+        "update settings",
+    );
+    unwrap_ok(
+        engine.try_send(CoreCommand::SetWsTransportMode(WsTransportMode::Always)),
+        "update ws transport",
+    );
+    engine.shutdown();
+
+    let restarted = unwrap_ok(
+        CoreEngine::start(ports, EngineStartMode::Live),
+        "restart live",
+    );
+    let snap2 = restarted.load_snapshot();
+    assert_restored_boot(
+        &snap2,
+        restored_acc,
+        ThemePreset::TintedBlue,
+        Some(0x0012_3456),
+        &state,
+    );
+    assert_eq!(
+        snap2.control_center.settings.ws_transport_mode,
+        WsTransportMode::Always,
+        "updated ws_transport_mode persists across restart"
+    );
+    restarted.shutdown();
 }

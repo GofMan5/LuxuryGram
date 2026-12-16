@@ -16,7 +16,7 @@ use crate::engine::{EngineState, configure_filters_from_settings};
 use crate::engine_features::{handle_load_media_viewer, handle_select_between};
 use crate::engine_media_ops::{
     dispatch_wave5_command, handle_mark_read, handle_send_media, is_receive_only_blocked,
-    sync_receive_only_transport,
+    sync_receive_only_transport, sync_transport_network,
 };
 use crate::engine_ops::{
     handle_delete_messages, handle_forward_messages, handle_send_text, ingest_and_filter_page,
@@ -421,8 +421,13 @@ fn dispatch_settings_and_network(state: &mut EngineState, cmd: CoreCommand) {
                     ToggleState::Disabled
                 };
                 state.player.set_remember_all(remember_all);
+                let net_changed = next.proxy != state.settings.proxy
+                    || next.ws_transport_mode != state.settings.ws_transport_mode;
                 state.locale_overridden = true;
                 state.settings = next;
+                if net_changed {
+                    sync_transport_network(state);
+                }
                 state.persist_settings();
             }
         }
@@ -430,15 +435,8 @@ fn dispatch_settings_and_network(state: &mut EngineState, cmd: CoreCommand) {
             if let Err(err) = proxy.validate() {
                 state.emit_error(&err);
             } else {
-                state.settings.proxy = proxy.clone();
-                let ws_mode = state.settings.ws_transport_mode;
-                if let Err(err) = state
-                    .pools
-                    .tokio_handle()
-                    .block_on(state.ports.transport.configure_network(proxy, ws_mode))
-                {
-                    state.emit_error(&err);
-                }
+                state.settings.proxy = proxy;
+                sync_transport_network(state);
                 if let Some(wp) = &state.webapp_proxy {
                     wp.update_config(proxy_to_webapp_config(&state.settings));
                 }
@@ -447,14 +445,7 @@ fn dispatch_settings_and_network(state: &mut EngineState, cmd: CoreCommand) {
         }
         CoreCommand::SetWsTransportMode(ws_mode) => {
             state.settings.ws_transport_mode = ws_mode;
-            let proxy = state.settings.proxy.clone();
-            if let Err(err) = state
-                .pools
-                .tokio_handle()
-                .block_on(state.ports.transport.configure_network(proxy, ws_mode))
-            {
-                state.emit_error(&err);
-            }
+            sync_transport_network(state);
             state.persist_settings();
         }
         CoreCommand::SetAccountNetworkPower {

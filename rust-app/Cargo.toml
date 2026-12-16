@@ -62,7 +62,11 @@ url = "2.5"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "getrandom", "zeroize"] }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash", "zeroize"] }
 blake3 = "1.8"
+sha1 = "0.11"
 sha2 = "0.11"
+md-5 = "0.10"
+hmac = "0.13"
+pbkdf2 = "0.13"
 aes = { version = "0.9", features = ["zeroize"] }
 rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15", "std"] }
 num-bigint = "0.5"
