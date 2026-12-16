@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    Div, Entity, InteractiveElement as _, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, px,
+    AnyElement, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
 use luxurygram_domain::features::{DialogFilterBar, DialogSortMode};
 use luxurygram_domain::{CoreCommand, UiSnapshot};
@@ -73,37 +73,42 @@ pub(crate) fn render_dialogs_header(
         .when_some(compact_avatars, ParentElement::child)
         .child(header_mini_icon_btn(
             "dlg-filter-admins",
-            UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 15.0),
+            render_ui_icon(
+                UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 15.0),
+                if admins_active {
+                    theme.accent_hover
+                } else {
+                    theme.text_secondary
+                },
+            ),
             if admins_active {
                 "Admins Filter (On)"
             } else {
                 "Admins Filter"
-            },
-            if admins_active {
-                theme.accent_hover
-            } else {
-                theme.text_secondary
             },
             theme,
             move |_, _| emit_admins(CoreCommand::SetDialogFilterBar(next_filter)),
         ))
         .child(header_mini_icon_btn(
             "dlg-sort-toggle",
-            UiIconRef::new(
-                common_icons::UNMUTE_SVG,
-                match snapshot.dialog_sort_mode {
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(if snapshot.dialog_sort_mode == DialogSortMode::Default {
+                    theme.text_secondary
+                } else {
+                    theme.accent_hover
+                })
+                .text_size(px(14.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(match snapshot.dialog_sort_mode {
                     DialogSortMode::DateNewestFirst => "↓",
                     DialogSortMode::DateOldestFirst => "↑",
                     _ => "⇅",
-                },
-                14.0,
-            ),
+                })
+                .into_any_element(),
             sort_tip,
-            if snapshot.dialog_sort_mode == DialogSortMode::Default {
-                theme.text_secondary
-            } else {
-                theme.accent_hover
-            },
             theme,
             move |_, _| emit_sort(CoreCommand::SetDialogSortMode(next_sort)),
         ))
@@ -114,9 +119,11 @@ pub(crate) fn render_dialogs_header(
             };
             el.child(header_mini_icon_btn(
                 "dlg-vault-btn",
-                UiIconRef::new(common_icons::LOCK, "🔒", 14.0),
+                render_ui_icon(
+                    UiIconRef::new(common_icons::LOCK, "🔒", 14.0),
+                    theme.accent_hover,
+                ),
                 vault_tip,
-                theme.accent_hover,
                 theme,
                 move |window, cx| open_vault(ActiveOverlay::HiddenVault, window, cx),
             ))
@@ -156,9 +163,8 @@ fn render_compact_account_avatars(
 
 fn header_mini_icon_btn(
     id: &'static str,
-    icon: UiIconRef,
+    icon_el: AnyElement,
     tooltip: impl Into<SharedString>,
-    fg: gpui::Rgba,
     theme: &LuxuryTheme,
     on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
 ) -> gpui::Stateful<Div> {
@@ -179,5 +185,5 @@ fn header_mini_icon_btn(
         .hover(move |s| s.bg(hover_bg))
         .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
         .on_click(move |_, window, cx| on_click(window, cx))
-        .child(render_ui_icon(icon, fg))
+        .child(icon_el)
 }

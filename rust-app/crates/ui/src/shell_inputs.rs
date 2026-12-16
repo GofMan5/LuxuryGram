@@ -50,8 +50,8 @@ fn make_shell_text_input(
 
 fn locale_placeholders(locale: Locale) -> (&'static str, &'static str, &'static str) {
     match locale {
-        Locale::Ru => ("Поиск", "Сообщение...", "+7 999 000 00 00"),
-        _ => ("Search", "Write a message...", "+1 555 010 2030"),
+        Locale::Ru => ("Поиск", "Сообщение...", "999 000 00 00"),
+        _ => ("Search", "Write a message...", "--- --- ----"),
     }
 }
 
@@ -246,7 +246,7 @@ fn make_picker_search_input(
         cx,
     );
     entity.update(cx, |input, _| {
-        input.set_chrome_mode(InputChromeMode::SearchPill);
+        input.set_chrome_mode(InputChromeMode::SearchFlat);
         input.set_on_change(move |_, _, cx| {
             let _ = weak.update(cx, |_, cx| cx.notify());
         });

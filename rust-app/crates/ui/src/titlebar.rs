@@ -1,18 +1,17 @@
-//! Clean minimal `28px` custom frameless window titlebar (`app.png` + `LuxuryGram` + drag + chrome).
+//! Clean minimal `28px` custom frameless Telegram Desktop titlebar (`title_bg` drag strip + `[─] [□] [✕]`).
 
 use core::fmt;
 
 use gpui::{
-    Div, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
-    WindowControlArea, div, px,
+    Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, WindowControlArea,
+    div, px,
 };
 use luxurygram_domain::CoreCommand;
 use luxurygram_domain::UiSnapshot;
 use luxurygram_domain::settings::{SpyToggles, ToggleState};
-use luxurygram_l10n::{LangKey, Locale, lookup};
+use luxurygram_l10n::Locale;
 
 use crate::callbacks::{UiValueCallback, UiVoidCallback};
-use crate::icons::app_icon_emblem;
 use crate::state::ActiveOverlay;
 use crate::theme::{LuxuryTheme, with_alpha};
 
@@ -39,13 +38,11 @@ impl fmt::Debug for TitlebarActions {
 /// Renders the clean `28px` frameless window titlebar matching Telegram Desktop.
 #[must_use]
 pub fn render_titlebar(
-    snapshot: &UiSnapshot,
-    locale: Locale,
+    _snapshot: &UiSnapshot,
+    _locale: Locale,
     theme: &LuxuryTheme,
     _actions: &TitlebarActions,
 ) -> Div {
-    let icon = snapshot.control_center.settings.app_icon;
-
     div()
         .flex()
         .flex_none()
@@ -53,26 +50,8 @@ pub fn render_titlebar(
         .justify_between()
         .w_full()
         .h(px(CLEAN_TITLEBAR_HEIGHT))
-        .pl(px(10.0))
-        .pr(px(4.0))
-        .bg(theme.sidebar_bg)
-        .border_b_1()
-        .border_color(theme.border_subtle)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(7.0))
-                .window_control_area(WindowControlArea::Drag)
-                .child(app_icon_emblem(icon, 16.0, theme))
-                .child(
-                    div()
-                        .text_color(theme.text_secondary)
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(lookup(locale, LangKey::AppName)),
-                ),
-        )
+        .pr(px(2.0))
+        .bg(theme.title_bg)
         .child(
             div()
                 .flex_1()

@@ -171,7 +171,7 @@ pub(crate) fn render_password_card(
                 ),
         )
         .when_some(
-            render_password_strength_badges(raw_secret_sample, theme),
+            render_password_strength_badges(raw_secret_sample, locale, theme),
             ParentElement::child,
         )
         .when_some(
@@ -187,15 +187,26 @@ pub(crate) fn render_password_card(
         ))
 }
 
-fn render_password_strength_badges(raw_secret_sample: &str, theme: &LuxuryTheme) -> Option<Div> {
+fn render_password_strength_badges(
+    raw_secret_sample: &str,
+    locale: Locale,
+    theme: &LuxuryTheme,
+) -> Option<Div> {
     if raw_secret_sample.is_empty() {
         return None;
     }
     let report = assess_secret_strength(raw_secret_sample);
-    let (strength_label, strength_color) = match report.level {
-        SecretStrengthLevel::Weak => ("Weak", theme.danger),
-        SecretStrengthLevel::Fair => ("Fair", theme.warning),
-        SecretStrengthLevel::Strong => ("Strong", theme.success),
+    let (strength_label, strength_color) = match (locale, report.level) {
+        (Locale::Ru, SecretStrengthLevel::Weak) => ("Слабый", theme.danger),
+        (Locale::Ru, SecretStrengthLevel::Fair) => ("Средний", theme.warning),
+        (Locale::Ru, SecretStrengthLevel::Strong) => ("Надёжный", theme.success),
+        (_, SecretStrengthLevel::Weak) => ("Weak", theme.danger),
+        (_, SecretStrengthLevel::Fair) => ("Fair", theme.warning),
+        (_, SecretStrengthLevel::Strong) => ("Strong", theme.success),
+    };
+    let translit_label = match locale {
+        Locale::Ru => "Похоже на набор в другой раскладке",
+        _ => "Keyboard layout translit pattern",
     };
     let mut row = div()
         .flex()
@@ -209,7 +220,7 @@ fn render_password_strength_badges(raw_secret_sample: &str, theme: &LuxuryTheme)
         ));
     if report.keyboard_translit_hit.is_some() {
         row = row.child(pill_badge(
-            "Keyboard layout translit pattern",
+            translit_label,
             with_alpha(theme.warning, 0.16),
             theme.warning,
         ));
@@ -440,51 +451,4 @@ pub(crate) fn render_code_intro(
             theme,
             move |window, cx| submit(window, cx),
         ))
-}
-
-pub(crate) fn resolve_phone_country_hint(
-    raw: &str,
-    locale: Locale,
-) -> (&'static str, &'static str) {
-    let digits = raw.trim().trim_start_matches('+');
-    if digits.starts_with('7') {
-        return match locale {
-            Locale::Ru => ("Россия / Казахстан", "+7"),
-            _ => ("Russia / Kazakhstan", "+7"),
-        };
-    }
-    if digits.starts_with("380") {
-        return match locale {
-            Locale::Ru => ("Украина", "+380"),
-            _ => ("Ukraine", "+380"),
-        };
-    }
-    if digits.starts_with("375") {
-        return match locale {
-            Locale::Ru => ("Беларусь", "+375"),
-            _ => ("Belarus", "+375"),
-        };
-    }
-    if digits.starts_with('1') {
-        return match locale {
-            Locale::Ru => ("США / Канада", "+1"),
-            _ => ("USA / Canada", "+1"),
-        };
-    }
-    if digits.starts_with("44") {
-        return match locale {
-            Locale::Ru => ("Великобритания", "+44"),
-            _ => ("United Kingdom", "+44"),
-        };
-    }
-    if digits.starts_with("49") {
-        return match locale {
-            Locale::Ru => ("Германия", "+49"),
-            _ => ("Germany", "+49"),
-        };
-    }
-    match locale {
-        Locale::Ru => ("Выбрать страну", "+"),
-        _ => ("Choose country", "+"),
-    }
 }

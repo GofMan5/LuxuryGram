@@ -90,12 +90,10 @@ pub fn render_inspector_drawer(
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(lookup(locale, LangKey::MessageDetailsTitle)),
                     )
-                    .child(action_pill(
+                    .child(crate::modals::modal_close_icon_button(
                         "inspector-close-btn",
-                        "×",
-                        ButtonVariant::Ghost,
                         theme,
-                        move |_, window, cx| on_close(window, cx),
+                        on_close,
                     )),
             )
             .child(tabs_bar)

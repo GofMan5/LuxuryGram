@@ -254,6 +254,14 @@ fn input_chrome_metrics(
             horiz_pad: 14.0,
             vert_pad: 4.0,
         },
+        InputChromeMode::SearchFlat => InputChromeMetrics {
+            min_h: 40.0,
+            bg: with_alpha(theme.input_bg, 0.0),
+            border_col: theme.border_subtle,
+            radius_px: 0.0,
+            horiz_pad: 22.0,
+            vert_pad: 6.0,
+        },
         InputChromeMode::Borderless => InputChromeMetrics {
             min_h: 28.0,
             bg: with_alpha(theme.input_bg, 0.0),
@@ -360,6 +368,7 @@ impl Render for LuxuryTextInput {
                     base.border_b_1().border_color(metrics.border_col)
                 }
             }
+            InputChromeMode::SearchFlat => base.border_b_1().border_color(metrics.border_col),
             _ => base
                 .rounded(px(metrics.radius_px))
                 .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
@@ -367,14 +376,17 @@ impl Render for LuxuryTextInput {
                 .border_color(metrics.border_col),
         };
 
-        let is_search_pill = self.chrome_mode == InputChromeMode::SearchPill;
-        let show_clear = is_search_pill && !empty.is_active();
+        let is_search_bar = matches!(
+            self.chrome_mode,
+            InputChromeMode::SearchPill | InputChromeMode::SearchFlat
+        );
+        let show_clear = is_search_bar && !empty.is_active();
         let clear_id = SharedString::from(format!("{}-clear", self.id));
         let focus_clear = self.focus_handle.clone();
 
         container
-            .when(is_search_pill, |el| {
-                el.child(div().flex_none().mr(px(6.0)).child(render_ui_icon(
+            .when(is_search_bar, |el| {
+                el.child(div().flex_none().mr(px(8.0)).child(render_ui_icon(
                     UiIconRef::new(common_icons::SEARCH, "⌕", 14.0),
                     theme.text_muted,
                 )))

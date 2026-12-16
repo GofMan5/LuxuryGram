@@ -1,4 +1,4 @@
-//! Searchable `LanguagePicker` popup modal and shared radio/header primitives for Quick Settings.
+//! Searchable 1:1 Telegram Desktop `LanguagePicker` popup modal and shared radio-circle widget.
 
 use core::fmt;
 use std::rc::Rc;
@@ -8,6 +8,7 @@ use gpui::{
     Div, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement,
     StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder as _, px,
 };
+use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_domain::settings::ToggleState;
 use luxurygram_domain::{CoreCommand, UiSnapshot};
 use luxurygram_l10n::Locale;
@@ -15,8 +16,7 @@ use luxurygram_l10n::Locale;
 use super::animated_modal_backdrop;
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card};
-use crate::icons::{UiIconRef, common_icons, render_ui_icon};
+use crate::components::widgets::flat_text_btn;
 use crate::state::ActiveOverlay;
 use crate::theme::LuxuryTheme;
 
@@ -43,7 +43,7 @@ impl fmt::Debug for QuickPopupActions {
     }
 }
 
-/// Renders the searchable Telegram-style Language selection popup with radio buttons and OK/Cancel.
+/// Renders the searchable Telegram-style Language selection popup with radio-on-LEFT and `flat_text_btn`.
 #[must_use]
 pub fn render_language_picker_modal(
     snapshot: &UiSnapshot,
@@ -57,7 +57,6 @@ pub fn render_language_picker_modal(
     let selected = staged_locale.unwrap_or(locale);
     let list = render_language_rows(selected, query, theme, &actions.on_stage_locale);
     let cancel_back = Rc::clone(&actions.on_open_overlay);
-    let close_x = Rc::clone(&actions.on_close);
     let apply_back = Rc::clone(&actions.on_open_overlay);
     let emit_locale = Rc::clone(&actions.on_command);
     let mut next_settings = snapshot.control_center.settings.clone();
@@ -68,35 +67,48 @@ pub fn render_language_picker_modal(
         _ => ("Language", "OK", "Cancel"),
     };
 
-    let card = glass_card(theme)
+    let card = div()
+        .flex()
+        .flex_col()
         .w(px(340.0))
         .bg(theme.sidebar_bg)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .rounded(px(10.0))
+        .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
         .overflow_hidden()
-        .child(popup_header("lang-picker-close", title, theme, close_x))
-        .child(div().px(px(14.0)).pt(px(10.0)).child(search_input.clone()))
-        .child(div().p(px(10.0)).child(list))
+        .child(
+            div()
+                .px(px(22.0))
+                .pt(px(18.0))
+                .pb(px(10.0))
+                .text_color(theme.text_primary)
+                .text_size(px(16.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(search_input.clone())
+        .child(list)
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_end()
                 .gap(px(8.0))
-                .px(px(14.0))
-                .py(px(10.0))
-                .border_t_1()
-                .border_color(theme.border_subtle)
-                .child(action_pill(
+                .px(px(16.0))
+                .py(px(12.0))
+                .child(flat_text_btn(
                     "lang-picker-cancel",
                     cancel_label,
-                    ButtonVariant::Ghost,
-                    theme,
+                    theme.active_text,
+                    theme.row_hover,
                     move |_, window, cx| cancel_back(ActiveOverlay::QuickSettings, window, cx),
                 ))
-                .child(action_pill(
+                .child(flat_text_btn(
                     "lang-picker-ok",
                     ok_label,
-                    ButtonVariant::Primary,
-                    theme,
+                    theme.active_text,
+                    theme.row_hover,
                     move |_, window, cx| {
                         emit_locale(CoreCommand::UpdateSettings(next_settings.clone()));
                         apply_back(ActiveOverlay::QuickSettings, window, cx);
@@ -118,7 +130,7 @@ fn render_language_rows(
         (Locale::Ru, "Русский", "Russian"),
         (Locale::En, "English", "English"),
     ];
-    let mut list = div().flex().flex_col().gap(px(4.0));
+    let mut list = div().flex().flex_col().py(px(6.0));
     for (ix, (item_locale, native, english)) in languages.into_iter().enumerate() {
         if !q.is_empty()
             && !native.to_lowercase().contains(&q)
@@ -139,12 +151,13 @@ fn render_language_rows(
                 .cursor_pointer()
                 .flex()
                 .items_center()
-                .justify_between()
-                .px(px(12.0))
+                .gap(px(16.0))
+                .w_full()
+                .px(px(22.0))
                 .py(px(8.0))
-                .rounded(px(8.0))
                 .hover(move |s| s.bg(hover_bg))
                 .on_click(move |_, window, cx| pick(item_locale, window, cx))
+                .child(radio_circle(radio_state, theme))
                 .child(
                     div()
                         .flex()
@@ -160,79 +173,32 @@ fn render_language_rows(
                         .child(
                             div()
                                 .text_color(theme.text_muted)
-                                .text_size(px(11.5))
+                                .text_size(px(12.0))
                                 .child(english),
                         ),
-                )
-                .child(radio_circle(radio_state, theme)),
+                ),
         );
     }
     list
-}
-
-pub(super) fn popup_header(
-    close_id: &'static str,
-    title: &str,
-    theme: &LuxuryTheme,
-    on_close: UiVoidCallback,
-) -> Div {
-    let hover_bg = theme.row_hover;
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .px(px(16.0))
-        .py(px(12.0))
-        .border_b_1()
-        .border_color(theme.border_subtle)
-        .child(
-            div()
-                .text_color(theme.text_primary)
-                .text_size(px(15.0))
-                .font_weight(FontWeight::BOLD)
-                .child(title.to_owned()),
-        )
-        .child(
-            div()
-                .id(close_id)
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .justify_center()
-                .w(px(28.0))
-                .h(px(28.0))
-                .rounded_full()
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(move |_, window, cx| on_close(window, cx))
-                .child(render_ui_icon(
-                    UiIconRef::new(common_icons::CLOSE_SVG, "×", 14.0),
-                    theme.text_secondary,
-                )),
-        )
 }
 
 pub(super) fn radio_circle(state: ToggleState, theme: &LuxuryTheme) -> Div {
     let is_selected = state.is_enabled();
     div()
         .flex()
+        .flex_none()
         .items_center()
         .justify_center()
-        .w(px(16.0))
-        .h(px(16.0))
+        .w(px(18.0))
+        .h(px(18.0))
         .rounded_full()
-        .border_1()
+        .border_2()
         .border_color(if is_selected {
-            theme.accent_hover
+            theme.accent
         } else {
             theme.text_muted
         })
         .when(is_selected, |el| {
-            el.child(
-                div()
-                    .w(px(8.0))
-                    .h(px(8.0))
-                    .rounded_full()
-                    .bg(theme.accent_hover),
-            )
+            el.child(div().w(px(9.0)).h(px(9.0)).rounded_full().bg(theme.accent))
         })
 }

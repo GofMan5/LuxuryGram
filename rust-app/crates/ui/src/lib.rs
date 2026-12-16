@@ -36,6 +36,7 @@ mod dialogs_header;
 mod dialogs_row;
 pub mod error;
 pub mod fonts;
+mod icon_tint;
 pub mod icons;
 pub mod inspector;
 pub mod modal_state;
@@ -67,6 +68,8 @@ mod tests_wave5;
 mod tests_wave7;
 #[cfg(test)]
 mod tests_wave8;
+#[cfg(test)]
+mod tests_wave9;
 
 pub use bridge::UiBridge;
 pub use error::UiError;

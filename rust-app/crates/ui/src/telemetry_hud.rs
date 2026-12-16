@@ -7,7 +7,7 @@ use luxurygram_domain::UiSnapshot;
 use luxurygram_l10n::{LangKey, Locale, format_cache_size, lookup};
 
 use crate::callbacks::UiVoidCallback;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card, pill_badge};
+use crate::components::widgets::{glass_card, pill_badge};
 use crate::state::LocalRenderTelemetry;
 use crate::theme::{LuxuryTheme, with_alpha};
 
@@ -77,12 +77,10 @@ pub fn render_telemetry_hud(
                             budget_color,
                         )),
                 )
-                .child(action_pill(
+                .child(crate::modals::modal_close_icon_button(
                     "telemetry-close-btn",
-                    "×",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         )
         .child(rows)

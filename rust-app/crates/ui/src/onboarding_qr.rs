@@ -17,7 +17,7 @@ use crate::components::widgets::render_qr_matrix;
 use crate::icons::app_icon_emblem;
 use crate::onboarding_cards::{render_intro_error, render_intro_link_btn};
 use crate::state::{OnboardingMode, QrMatrixCache};
-use crate::theme::LuxuryTheme;
+use crate::theme::{LuxuryTheme, with_alpha};
 
 pub(crate) fn render_qr_intro(
     auth: &AuthState,
@@ -30,9 +30,10 @@ pub(crate) fn render_qr_intro(
 ) -> Div {
     let switch_phone = Rc::clone(on_switch_mode);
     let switch_bot = Rc::clone(on_switch_mode);
-    let heading = match locale {
-        Locale::Ru => "Вход по QR-коду",
-        _ => "Scan From Mobile Telegram",
+    let heading = lookup(locale, LangKey::AuthQrTitle);
+    let bot_label = match locale {
+        Locale::Ru => "Вход по токену бота",
+        _ => "Bot Token",
     };
     let (qr_box, wait_row) = build_qr_box(auth, qr_cache, locale, theme, on_command);
 
@@ -84,13 +85,13 @@ pub(crate) fn render_qr_intro(
         .child(render_intro_link_btn(
             "onboarding-use-phone",
             lookup(locale, LangKey::AuthQrUsePhone),
-            theme.accent_hover,
-            theme.row_hover,
+            theme.active_text,
+            with_alpha(theme.active_text, 0.08),
             move |window, cx| switch_phone(OnboardingMode::PhoneNumber, window, cx),
         ))
         .child(render_intro_link_btn(
             "onboarding-use-bot-token",
-            "Bot Token",
+            bot_label,
             theme.text_muted,
             theme.row_hover,
             move |window, cx| switch_bot(OnboardingMode::BotToken, window, cx),

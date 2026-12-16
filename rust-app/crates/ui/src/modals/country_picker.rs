@@ -1,4 +1,4 @@
-//! Searchable Country Dial-Code Picker modal (`CountryPicker`) for onboarding phone entry.
+//! Searchable 1:1 Telegram Desktop Country Dial-Code Picker modal (`CountryPicker`).
 
 use std::rc::Rc;
 
@@ -6,12 +6,13 @@ use gpui::{
     Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement as _, Styled, div, px,
 };
+use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_l10n::Locale;
 
 use super::animated_modal_backdrop;
 use crate::callbacks::{UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card};
+use crate::components::widgets::flat_text_btn;
 use crate::theme::LuxuryTheme;
 
 const COUNTRIES: &[(&str, &str, &str)] = &[
@@ -65,12 +66,12 @@ pub fn render_country_picker_modal(
     on_close: &UiVoidCallback,
 ) -> impl IntoElement {
     let q = query.trim().to_lowercase();
-    let title = match locale {
-        Locale::Ru => "Выберите страну",
-        _ => "Choose a country",
+    let (title, close_label) = match locale {
+        Locale::Ru => ("Выберите страну", "Закрыть"),
+        _ => ("Select Country", "Close"),
     };
     let close_btn = Rc::clone(on_close);
-    let mut rows = div().flex().flex_col().gap(px(2.0));
+    let mut rows = div().flex().flex_col();
 
     for (ix, &(en_name, ru_name, dial_code)) in COUNTRIES.iter().enumerate() {
         let display_name = match locale {
@@ -93,57 +94,48 @@ pub fn render_country_picker_modal(
                 .flex()
                 .items_center()
                 .justify_between()
-                .px(px(12.0))
-                .py(px(8.0))
-                .rounded(px(8.0))
+                .w_full()
+                .px(px(22.0))
+                .py(px(9.0))
                 .hover(move |s| s.bg(hover_bg))
                 .on_click(move |_, window, cx| select_cb(dial_code, window, cx))
                 .child(
                     div()
                         .text_color(theme.text_primary)
-                        .text_size(px(13.0))
+                        .text_size(px(13.5))
                         .child(display_name),
                 )
                 .child(
                     div()
-                        .text_color(theme.accent_hover)
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.text_muted)
+                        .text_size(px(13.5))
                         .child(SharedString::from(dial_code)),
                 ),
         );
     }
 
-    let card = glass_card(theme)
+    let card = div()
+        .flex()
+        .flex_col()
         .w(px(340.0))
-        .h(px(440.0))
+        .h(px(460.0))
         .bg(theme.sidebar_bg)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .rounded(px(10.0))
+        .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
         .overflow_hidden()
         .child(
             div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .px(px(16.0))
-                .py(px(12.0))
-                .border_b_1()
-                .border_color(theme.border_subtle)
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
-                        .text_size(px(15.0))
-                        .font_weight(FontWeight::BOLD)
-                        .child(title),
-                )
-                .child(action_pill(
-                    "country-picker-close",
-                    "×",
-                    ButtonVariant::Ghost,
-                    theme,
-                    move |_, window, cx| close_btn(window, cx),
-                )),
+                .px(px(22.0))
+                .pt(px(18.0))
+                .pb(px(10.0))
+                .text_color(theme.text_primary)
+                .text_size(px(16.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
         )
-        .child(div().px(px(14.0)).pt(px(10.0)).child(search_input.clone()))
+        .child(search_input.clone())
         .child(
             div()
                 .id("country-picker-scroll")
@@ -151,9 +143,77 @@ pub fn render_country_picker_modal(
                 .flex_col()
                 .flex_1()
                 .overflow_y_scroll()
-                .p(px(10.0))
+                .py(px(4.0))
                 .child(rows),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .justify_end()
+                .px(px(16.0))
+                .py(px(10.0))
+                .child(flat_text_btn(
+                    "country-picker-close",
+                    close_label,
+                    theme.active_text,
+                    theme.row_hover,
+                    move |_, window, cx| close_btn(window, cx),
+                )),
         );
 
     animated_modal_backdrop("country-picker-backdrop", card, theme, on_close)
+}
+
+pub(crate) fn resolve_phone_country_hint(
+    raw: &str,
+    locale: Locale,
+) -> (&'static str, &'static str) {
+    let digits = raw.trim().trim_start_matches('+');
+    if digits.is_empty() {
+        return match locale {
+            Locale::Ru => ("Российская Федерация", "+7"),
+            _ => ("Russian Federation", "+7"),
+        };
+    }
+    if digits.starts_with('7') {
+        return match locale {
+            Locale::Ru => ("Россия / Казахстан", "+7"),
+            _ => ("Russia / Kazakhstan", "+7"),
+        };
+    }
+    if digits.starts_with("380") {
+        return match locale {
+            Locale::Ru => ("Украина", "+380"),
+            _ => ("Ukraine", "+380"),
+        };
+    }
+    if digits.starts_with("375") {
+        return match locale {
+            Locale::Ru => ("Беларусь", "+375"),
+            _ => ("Belarus", "+375"),
+        };
+    }
+    if digits.starts_with('1') {
+        return match locale {
+            Locale::Ru => ("США / Канада", "+1"),
+            _ => ("USA / Canada", "+1"),
+        };
+    }
+    if digits.starts_with("44") {
+        return match locale {
+            Locale::Ru => ("Великобритания", "+44"),
+            _ => ("United Kingdom", "+44"),
+        };
+    }
+    if digits.starts_with("49") {
+        return match locale {
+            Locale::Ru => ("Германия", "+49"),
+            _ => ("Germany", "+49"),
+        };
+    }
+    match locale {
+        Locale::Ru => ("Выбрать страну", "+"),
+        _ => ("Choose country", "+"),
+    }
 }

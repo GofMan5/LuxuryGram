@@ -88,12 +88,10 @@ pub fn render_message_shot_modal(
                         .font_weight(FontWeight::BOLD)
                         .child("Message Shot"),
                 )
-                .child(action_pill(
+                .child(super::modal_close_icon_button(
                     "shot-close-btn",
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         )
         .child(div().flex().gap(px(16.0)).child(preview).child(controls));

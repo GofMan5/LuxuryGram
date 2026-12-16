@@ -53,6 +53,8 @@ pub enum InputChromeMode {
     Boxed,
     /// Rounded pill fill (`#242F3D`) matching Telegram Desktop's dialog search field.
     SearchPill,
+    /// Full-width borderless popup search bar with left lens icon and `1px` bottom hairline.
+    SearchFlat,
     /// Flat borderless input embedded cleanly inside the `46px` composer bar.
     Borderless,
     /// Flat Telegram Desktop bottom-border field (`border_b_1` / accent `border_b_2`) for intro forms.

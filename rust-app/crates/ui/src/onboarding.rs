@@ -12,14 +12,16 @@ use gpui::{
 };
 use luxurygram_domain::settings::ToggleState;
 use luxurygram_domain::{AuthState, CoreCommand, UiSnapshot};
-use luxurygram_l10n::{LangKey, Locale, lookup};
+use luxurygram_l10n::Locale;
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
+use crate::components::widgets::flat_text_btn;
 use crate::icons::{UiIconRef, common_icons, render_ui_icon};
+use crate::modals::country_picker::resolve_phone_country_hint;
 use crate::onboarding_cards::{
     render_bot_token_card, render_code_intro, render_intro_error, render_intro_link_btn,
-    render_intro_primary_btn, render_lock_card, render_password_card, resolve_phone_country_hint,
+    render_intro_primary_btn, render_lock_card, render_password_card,
 };
 use crate::onboarding_qr::render_qr_intro;
 use crate::state::{ActiveOverlay, OnboardingMode, QrMatrixCache};
@@ -125,19 +127,11 @@ fn render_intro_top_bar(
     actions: &OnboardingActions,
 ) -> Div {
     let back_el = render_intro_back_btn(&snapshot.auth, mode, theme, actions);
-    let mut next_settings = snapshot.control_center.settings.clone();
-    next_settings.locale_code = CompactString::from(match locale {
-        Locale::Ru => "en",
-        _ => "ru",
-    });
-    let locale_label = match locale {
-        Locale::Ru => "English",
-        _ => "Русский",
+    let settings_label = match locale {
+        Locale::Ru => "НАСТРОЙКИ",
+        _ => "SETTINGS",
     };
-    let settings_label = lookup(locale, LangKey::MenuSettings);
-    let emit_locale = Rc::clone(&actions.on_command);
     let open_settings = Rc::clone(&actions.on_open_overlay);
-    let hover_bg = theme.row_hover;
 
     div()
         .flex()
@@ -154,56 +148,16 @@ fn render_intro_top_bar(
                 .when_some(back_el, ParentElement::child),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .id("onboarding-locale-toggle")
-                        .cursor_pointer()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .px(px(10.0))
-                        .py(px(6.0))
-                        .rounded(px(6.0))
-                        .hover(move |s| s.bg(hover_bg))
-                        .text_color(theme.accent_hover)
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .on_click(move |_, _, _| {
-                            emit_locale(CoreCommand::UpdateSettings(next_settings.clone()));
-                        })
-                        .child(render_ui_icon(
-                            UiIconRef::new(common_icons::SECTION_LANGUAGE, "🌐", 15.0),
-                            theme.accent_hover,
-                        ))
-                        .child(locale_label),
-                )
-                .child(
-                    div()
-                        .id("onboarding-quick-settings")
-                        .cursor_pointer()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .px(px(10.0))
-                        .py(px(6.0))
-                        .rounded(px(6.0))
-                        .hover(move |s| s.bg(hover_bg))
-                        .text_color(theme.text_secondary)
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .on_click(move |_, window, cx| {
-                            open_settings(ActiveOverlay::QuickSettings, window, cx);
-                        })
-                        .child(render_ui_icon(
-                            UiIconRef::new(common_icons::SETTINGS, "⚙", 15.0),
-                            theme.text_secondary,
-                        ))
-                        .child(settings_label),
-                ),
+            flat_text_btn(
+                "onboarding-quick-settings",
+                settings_label,
+                theme.active_text,
+                theme.row_hover,
+                move |_, window, cx| {
+                    open_settings(ActiveOverlay::QuickSettings, window, cx);
+                },
+            )
+            .text_size(px(13.0)),
         )
 }
 
@@ -262,7 +216,7 @@ fn render_onboarding_stage(
     theme: &LuxuryTheme,
     actions: &OnboardingActions,
 ) -> Div {
-    match &snapshot.auth {
+    let stage = match &snapshot.auth {
         AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone
             if mode == OnboardingMode::QrCode =>
         {
@@ -324,7 +278,45 @@ fn render_onboarding_stage(
             &actions.on_submit_active_field,
         ),
         _ => div().child("Ready"),
+    };
+
+    let show_lang_switch = !matches!(snapshot.auth, AuthState::Locked);
+    if !show_lang_switch {
+        return stage;
     }
+
+    let mut next_settings = snapshot.control_center.settings.clone();
+    next_settings.locale_code = CompactString::from(match locale {
+        Locale::Ru => "en",
+        _ => "ru",
+    });
+    let switch_label = match locale {
+        Locale::Ru => "Continue in English",
+        _ => "Продолжить на русском",
+    };
+    let emit_locale = Rc::clone(&actions.on_command);
+
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(8.0))
+        .child(stage)
+        .child(
+            div()
+                .flex()
+                .justify_center()
+                .w_full()
+                .child(render_intro_link_btn(
+                    "onboarding-lang-switch",
+                    switch_label,
+                    theme.active_text,
+                    with_alpha(theme.active_text, 0.08),
+                    move |_, _| {
+                        emit_locale(CoreCommand::UpdateSettings(next_settings.clone()));
+                    },
+                )),
+        )
 }
 
 fn render_phone_intro(
@@ -426,8 +418,8 @@ fn render_phone_intro(
                 .child(render_intro_link_btn(
                     "onboarding-back-to-qr",
                     qr_link,
-                    theme.accent_hover,
-                    theme.row_hover,
+                    theme.active_text,
+                    with_alpha(theme.active_text, 0.08),
                     move |window, cx| switch_qr(OnboardingMode::QrCode, window, cx),
                 )),
         )
@@ -458,7 +450,7 @@ fn render_phone_dial_and_field(inputs: &OnboardingInputs<'_>, theme: &LuxuryThem
         .child(div().flex_1().min_w_0().child(inputs.phone.clone()))
 }
 
-fn extract_dial_prefix(raw: &str) -> String {
+pub(crate) fn extract_dial_prefix(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Some(rest) = trimmed.strip_prefix('+') {
         let code: String = rest
@@ -466,9 +458,11 @@ fn extract_dial_prefix(raw: &str) -> String {
             .take_while(char::is_ascii_digit)
             .take(4)
             .collect();
-        if !code.is_empty() {
-            return format!("+{code}");
-        }
+        return if code.is_empty() {
+            "+".to_owned()
+        } else {
+            format!("+{code}")
+        };
     }
-    "+".to_owned()
+    "+7".to_owned()
 }

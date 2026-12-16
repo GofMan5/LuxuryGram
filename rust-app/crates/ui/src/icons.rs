@@ -13,6 +13,9 @@ use gpui::{
 use luxurygram_domain::models::FolderIcon;
 use luxurygram_domain::settings::AppIconKind;
 
+use crate::icon_tint::build_raster_icon_source;
+#[cfg(test)]
+pub(crate) use crate::icon_tint::{is_tintable_ui_png, tint_rgba_to_bgra_image};
 use crate::theme::LuxuryTheme;
 
 /// Synced LuxuryGram-branded PNG and SVG asset paths under `assets/icons/ui/luxury/`.
@@ -252,7 +255,8 @@ pub fn raster_icon(
     fallback_color: Rgba,
 ) -> AnyElement {
     let glyph = SharedString::from(fallback_glyph);
-    img(path)
+    let source = build_raster_icon_source(path, fallback_color);
+    img(source)
         .size(px(size_px))
         .object_fit(ObjectFit::Contain)
         .with_fallback(move || {

@@ -133,13 +133,10 @@ fn render_downloads_header(
                     move |_, _, _| emit_scope(CoreCommand::SetDownloadScope(next_scope)),
                 )),
         )
-        .child(icon_tool_button(
+        .child(super::modal_close_icon_button(
             "dl-close-btn",
-            UiIconRef::new(common_icons::CLOSE_SVG, "✕", 14.0),
-            "Close",
-            ButtonVariant::Ghost,
             theme,
-            move |_, window, cx| close_cb(window, cx),
+            close_cb,
         ))
 }
 

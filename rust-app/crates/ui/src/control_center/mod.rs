@@ -140,12 +140,10 @@ pub fn render_control_center(
                             theme.gold_badge,
                         )),
                 )
-                .child(action_pill(
+                .child(crate::modals::modal_close_icon_button(
                     "cc-close-btn",
-                    "×",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| on_close_btn(window, cx),
+                    on_close_btn,
                 )),
         )
         .child(

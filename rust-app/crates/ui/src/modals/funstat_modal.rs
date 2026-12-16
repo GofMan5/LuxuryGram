@@ -14,9 +14,7 @@ use luxurygram_l10n::Locale;
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::tooltips::icon_tool_button;
 use crate::components::widgets::{ButtonVariant, action_pill, glass_card, pill_badge};
-use crate::icons::{UiIconRef, common_icons};
 use crate::modal_state::{FunStatMemberFilter, FunStatModalState, FunStatTab};
 use crate::theme::{LuxuryTheme, with_alpha};
 
@@ -279,13 +277,10 @@ fn render_funstat_header(
                     theme,
                     move |_, _, _| emit_refresh(CoreCommand::FetchFunStat { peer }),
                 ))
-                .child(icon_tool_button(
+                .child(super::modal_close_icon_button(
                     "fs-close-btn",
-                    UiIconRef::new(common_icons::CLOSE_SVG, "✕", 14.0),
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         )
 }

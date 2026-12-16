@@ -91,13 +91,10 @@ pub fn render_expanded_player(
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("NOW PLAYING"),
                 )
-                .child(icon_tool_button(
+                .child(super::modal_close_icon_button(
                     "player-close-btn",
-                    UiIconRef::new(common_icons::CLOSE_SVG, "✕", 14.0),
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         )
         .child(cover_el)

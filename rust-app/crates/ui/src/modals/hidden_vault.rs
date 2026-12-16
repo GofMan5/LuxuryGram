@@ -47,12 +47,10 @@ pub fn render_hidden_vault_modal(
                         )
                         .child(pill_badge("Ctrl+H", theme.surface_elevated, theme.accent)),
                 )
-                .child(action_pill(
+                .child(super::modal_close_icon_button(
                     "vault-close-btn",
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         )
         .child(chats_col)

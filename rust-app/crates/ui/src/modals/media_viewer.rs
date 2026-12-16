@@ -158,13 +158,10 @@ fn render_viewer_header(
                     theme,
                     move |_, _, _| emit_clear(CoreCommand::ClearMessageMediaCache { id: msg_id }),
                 ))
-                .child(icon_tool_button(
+                .child(super::modal_close_icon_button(
                     "mv-close-btn",
-                    UiIconRef::new(common_icons::CLOSE_SVG, "✕", 16.0),
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| on_close(window, cx),
+                    on_close,
                 )),
         )
 }

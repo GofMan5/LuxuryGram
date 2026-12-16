@@ -19,7 +19,6 @@ use luxurygram_domain::{CoreCommand, ToggleState, UiSnapshot};
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
-use crate::components::tooltips::icon_tool_button;
 use crate::components::widgets::{
     ButtonVariant, SwitchLockHint, action_pill, glass_card, pill_badge, switch_control,
 };
@@ -142,13 +141,10 @@ fn render_watcher_header(
                     theme,
                     move |_, window, cx| on_upd(next_confirm, window, cx),
                 ))
-                .child(icon_tool_button(
+                .child(super::modal_close_icon_button(
                     "watcher-close-btn",
-                    crate::icons::UiIconRef::new(crate::icons::common_icons::CLOSE_SVG, "✕", 14.0),
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         )
 }

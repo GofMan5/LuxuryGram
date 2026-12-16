@@ -14,6 +14,7 @@ pub mod message_shot;
 pub mod proxy_settings;
 pub mod quick_settings;
 pub mod quick_settings_popups;
+mod quick_settings_scale;
 mod quick_settings_theme;
 pub mod watcher_modal;
 
@@ -29,7 +30,10 @@ use luxurygram_domain::{FullMsgId, MsgFlags, UiSnapshot};
 use luxurygram_l10n::Locale;
 
 use crate::callbacks::UiVoidCallback;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card, pill_badge};
+use crate::components::tooltips::build_hover_tooltip;
+pub(crate) use crate::components::widgets::tdesktop_section_divider;
+use crate::components::widgets::{glass_card, pill_badge};
+use crate::icons::{UiIconRef, common_icons, render_ui_icon};
 use crate::theme::{LuxuryTheme, MotionSetting, with_alpha};
 
 pub use country_picker::render_country_picker_modal;
@@ -44,6 +48,34 @@ pub use proxy_settings::render_proxy_settings_modal;
 pub use quick_settings::{QuickSettingsActions, render_quick_settings_modal};
 pub use quick_settings_popups::{QuickPopupActions, render_language_picker_modal};
 pub use watcher_modal::{WatcherActions, render_watcher_modal};
+
+/// Crisp `28x28` circular modal close icon button rendering `common_icons::CLOSE_SVG` (`24px` viewBox).
+#[must_use]
+pub(crate) fn modal_close_icon_button(
+    id: &'static str,
+    theme: &LuxuryTheme,
+    on_close: UiVoidCallback,
+) -> Stateful<Div> {
+    let hover_bg = theme.row_hover;
+    let tip_theme = theme.clone();
+    div()
+        .id(id)
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(28.0))
+        .h(px(28.0))
+        .rounded_full()
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |_, cx| build_hover_tooltip("Close".into(), &tip_theme, cx))
+        .on_click(move |_, window, cx| on_close(window, cx))
+        .child(render_ui_icon(
+            UiIconRef::new(common_icons::CLOSE_SVG, "✕", 24.0),
+            theme.text_secondary,
+        ))
+}
 
 /// Shared centered glass backdrop that dismisses the overlay on outside left-click.
 #[must_use]
@@ -149,12 +181,10 @@ pub fn render_message_details_modal(
                         .font_weight(FontWeight::BOLD)
                         .child("Message Details"),
                 )
-                .child(action_pill(
+                .child(modal_close_icon_button(
                     "msg-details-close",
-                    "Close",
-                    ButtonVariant::Ghost,
                     theme,
-                    move |_, window, cx| close_cb(window, cx),
+                    close_cb,
                 )),
         );
 

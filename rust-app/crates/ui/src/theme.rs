@@ -43,8 +43,12 @@ pub struct LuxuryTheme {
     pub wide_multiplier: f32,
     /// Preferred monospace font family for code blocks & Peer ID badges.
     pub mono_font: CompactString,
+    /// Active UI scale percentage (`50..=300`, default `100`).
+    pub ui_scale_percent: u16,
     /// Number of active custom `.tdesktop-theme` overrides applied on top of `preset`.
     pub override_count: usize,
+    /// Frameless window titlebar strip background (`titleBg`, `#1F2936` in `ClassicDark`).
+    pub title_bg: Rgba,
     /// Primary window surface color (alpha-tuned when Mica Alt backdrop is active).
     pub window_bg: Rgba,
     /// Slim folder rail backdrop.
@@ -65,6 +69,8 @@ pub struct LuxuryTheme {
     pub accent: Rgba,
     /// Accent hover state color.
     pub accent_hover: Rgba,
+    /// Active inline link / interactive value text (`#6AB3F3` in `ClassicDark`).
+    pub active_text: Rgba,
     /// Subtle translucent accent wash for pills and active indicators.
     pub accent_subtle: Rgba,
     /// High-contrast primary copy color.
@@ -130,6 +136,7 @@ impl LuxuryTheme {
         self.bubble_radius = f32::from(settings.message_bubble_radius.min(20));
         self.wide_multiplier = settings.wide_multiplier.clamp(1.0, 4.0);
         self.mono_font.clone_from(&settings.mono_font);
+        self.ui_scale_percent = settings.ui_scale_percent.clamp(50, 300);
 
         if settings.general.contains(GeneralToggles::MICA_BACKDROP)
             && self.tokens.tone == ThemeTone::Dark
@@ -208,11 +215,18 @@ impl LuxuryTheme {
             let color = rgba((rgb24 << 8) | 0xFF);
             self.accent = color;
             self.accent_hover = color;
+            self.active_text = color;
             self.accent_subtle = with_alpha(color, 0.24);
             self.gold_badge = color;
         } else {
             self.recompute_colors();
         }
+    }
+
+    /// Scales a baseline logical pixel dimension by [`Self::ui_scale_percent`].
+    #[must_use]
+    pub fn scaled(&self, base: f32) -> f32 {
+        scaled_px(base, self.ui_scale_percent)
     }
 
     /// Computes WCAG 2.x contrast ratio between primary text and window background.
@@ -241,7 +255,9 @@ impl LuxuryTheme {
             bubble_radius: DEFAULT_BUBBLE_RADIUS,
             wide_multiplier: 1.0,
             mono_font: CompactString::const_new("Cascadia Mono"),
+            ui_scale_percent: 100,
             override_count: 0,
+            title_bg: rgba(tokens.title_bg),
             window_bg: rgba(tokens.window_bg),
             rail_bg: rgba(tokens.rail_bg),
             sidebar_bg: rgba(tokens.dialogs_bg),
@@ -252,6 +268,7 @@ impl LuxuryTheme {
             surface_glass: rgba(tokens.surface_glass),
             accent: rgba(tokens.accent),
             accent_hover: rgba(tokens.accent_hover),
+            active_text: rgba(tokens.active_text),
             accent_subtle: rgba(tokens.dialogs_active),
             text_primary: rgba(tokens.fg_primary),
             text_secondary: rgba(tokens.fg_muted),
@@ -274,6 +291,7 @@ impl LuxuryTheme {
     }
 
     fn recompute_colors(&mut self) {
+        self.title_bg = rgba(self.tokens.title_bg);
         self.window_bg = rgba(self.tokens.window_bg);
         self.rail_bg = rgba(self.tokens.rail_bg);
         self.sidebar_bg = rgba(self.tokens.dialogs_bg);
@@ -284,6 +302,7 @@ impl LuxuryTheme {
         self.surface_glass = rgba(self.tokens.surface_glass);
         self.accent = rgba(self.tokens.accent);
         self.accent_hover = rgba(self.tokens.accent_hover);
+        self.active_text = rgba(self.tokens.active_text);
         self.accent_subtle = rgba(self.tokens.dialogs_active);
         self.text_primary = rgba(self.tokens.fg_primary);
         self.text_secondary = rgba(self.tokens.fg_muted);

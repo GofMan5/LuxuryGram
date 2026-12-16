@@ -31,7 +31,7 @@ fn wave7_tdesktop_intro_stages_ru_placeholders_and_long_toast_render_cleanly() {
         assert_eq!(shell.state.locale, Locale::Ru);
         assert_eq!(shell.search_input.read(cx).placeholder(), "Поиск");
         assert_eq!(shell.composer_input.read(cx).placeholder(), "Сообщение...");
-        assert_eq!(shell.phone_input.read(cx).placeholder(), "+7 999 000 00 00");
+        assert_eq!(shell.phone_input.read(cx).placeholder(), "999 000 00 00");
         assert_eq!(
             shell.state.overlay,
             ActiveOverlay::None,
@@ -109,6 +109,6 @@ fn wave7_tdesktop_intro_stages_ru_placeholders_and_long_toast_render_cleanly() {
             shell.composer_input.read(cx).placeholder(),
             "Write a message..."
         );
-        assert_eq!(shell.phone_input.read(cx).placeholder(), "+1 555 010 2030");
+        assert_eq!(shell.phone_input.read(cx).placeholder(), "--- --- ----");
     });
 }
