@@ -68,7 +68,7 @@ pub fn render_telemetry_hud(
                             div()
                                 .text_color(theme.text_primary)
                                 .text_size(px(13.5))
-                                .font_weight(FontWeight::BOLD)
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .child(lookup(locale, LangKey::TelemetryHudTitle)),
                         )
                         .child(pill_badge(

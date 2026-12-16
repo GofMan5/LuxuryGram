@@ -61,8 +61,8 @@ pub(crate) fn render_intro_link_btn(
         .rounded(px(6.0))
         .hover(move |s| s.bg(hover_bg))
         .text_color(fg)
-        .text_size(px(13.0))
-        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(13.5))
+        .font_weight(FontWeight::NORMAL)
         .on_click(move |_, window, cx| on_click(window, cx))
         .child(label.into())
 }

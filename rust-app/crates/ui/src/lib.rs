@@ -161,6 +161,7 @@ impl LuxuryGramShell {
     /// Initializes the root GPUI shell view, input entities, theme global, and `CoreEvent` pump.
     #[must_use]
     pub fn new(mut bridge: UiBridge, _window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
+        crate::fonts::register_bundled_fonts(cx);
         let initial = bridge.snapshot().clone();
         let mut initial_theme = LuxuryTheme::default();
         initial_theme.sync_from_settings(&initial.control_center.settings);

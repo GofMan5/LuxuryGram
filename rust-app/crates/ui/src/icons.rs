@@ -100,6 +100,8 @@ pub mod common_icons {
     pub const EYE_OFF_SVG: &str = "icons/ui/common/eye_off.svg";
     /// Forward action icon (`forward.png`).
     pub const FORWARD: &str = "icons/ui/common/forward.png";
+    /// Monochrome QR center paper-plane icon (`intro_qr_plane.png`).
+    pub const INTRO_QR_PLANE: &str = "icons/ui/common/intro_qr_plane.png";
     /// Lock / Hide icon (`lock.png`).
     pub const LOCK: &str = "icons/ui/common/lock.png";
     /// Media / Message Shot icon (`media.png`).

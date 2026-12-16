@@ -13,6 +13,7 @@ use luxurygram_domain::{MessageRowSnapshot, is_unsafe_external_url};
 use super::TimelineActions;
 use crate::callbacks::ActiveFlag;
 use crate::components::widgets::{ButtonVariant, action_pill, pill_badge};
+use crate::fonts::luxury_mono_font;
 use crate::theme::{LuxuryTheme, with_alpha};
 
 pub(super) fn render_rich_entities_and_body(
@@ -184,6 +185,7 @@ fn render_pre_code_card(
         )
         .child(
             div()
+                .font(luxury_mono_font(&settings.mono_font))
                 .text_color(theme.text_secondary)
                 .text_size(px(11.5))
                 .child(if slice.is_empty() {

@@ -11,9 +11,8 @@ use gpui::{
 };
 use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_domain::ToggleState;
-use luxurygram_domain::settings::AppIconKind;
 
-use crate::icons::app_icon_emblem;
+use crate::icons::{UiIconRef, common_icons, render_ui_icon};
 use crate::state::{QrMatrixCache, ToastBanner, ToastSeverity};
 use crate::theme::{LuxuryTheme, MotionSetting};
 
@@ -104,7 +103,34 @@ pub fn tdesktop_section_divider(theme: &LuxuryTheme) -> Div {
         .border_color(theme.border_subtle)
 }
 
-/// Renders a precomputed QR matrix as a crisp module grid inside a quiet-zone frame.
+/// Telegram's crisp `44x44px` `#40A7E3` center plane circle with a `3px` white halo
+/// matching `intro_qr.cpp:574-590`.
+#[must_use]
+pub fn render_qr_center_badge(theme: &LuxuryTheme) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(px(3.0))
+        .rounded_full()
+        .bg(theme.qr_light)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(44.0))
+                .h(px(44.0))
+                .rounded_full()
+                .bg(gpui::rgba(0x40A7_E3FF))
+                .child(render_ui_icon(
+                    UiIconRef::new(common_icons::INTRO_QR_PLANE, "✈", 26.0),
+                    gpui::rgba(0xFFFF_FFFF),
+                )),
+        )
+}
+
+/// Renders a precomputed QR matrix as a crisp module grid inside an `intro.style` `204x204` frame.
 #[must_use]
 pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryTheme) -> Div {
     let width_u16 = u16::try_from(matrix.width).unwrap_or(29).max(1);
@@ -133,10 +159,10 @@ pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryT
         rows_col = rows_col.child(row_div);
     }
 
-    let margin_box = if (pixel_size - 188.0).abs() <= 12.0 {
-        216.0
+    let margin_box = if (pixel_size - 180.0).abs() <= 12.0 {
+        204.0
     } else {
-        board_px + 28.0
+        board_px + 24.0
     };
 
     div()
@@ -146,26 +172,11 @@ pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryT
         .justify_center()
         .w(px(margin_box))
         .h(px(margin_box))
-        .rounded(px(14.0))
+        .rounded(px(8.0))
         .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
         .bg(theme.qr_light)
         .child(rows_col)
-        .child(
-            div()
-                .absolute()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p(px(4.0))
-                .rounded_full()
-                .bg(theme.qr_light)
-                .child(
-                    div()
-                        .rounded_full()
-                        .overflow_hidden()
-                        .child(app_icon_emblem(AppIconKind::Default, 36.0, theme)),
-                ),
-        )
+        .child(div().absolute().child(render_qr_center_badge(theme)))
 }
 
 /// Renders the bottom-right floating toast notification stack.

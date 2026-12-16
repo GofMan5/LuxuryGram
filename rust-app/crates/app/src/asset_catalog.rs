@@ -1,7 +1,7 @@
-//! Embedded `LuxuryGram` application, brand, and UI icon catalog (`126` verified assets).
+//! Embedded `LuxuryGram` application, brand, and UI icon catalog (`127` verified assets).
 
 /// Static slice of `(relative_asset_path, bytes)` entries compiled into the binary.
-pub(crate) const ASSET_ENTRIES: [(&str, &[u8]); 126] = [
+pub(crate) const ASSET_ENTRIES: [(&str, &[u8]); 127] = [
     (
         "alt/app.svg",
         include_bytes!("../../../assets/icons/alt/app.svg"),
@@ -19,16 +19,16 @@ pub(crate) const ASSET_ENTRIES: [(&str, &[u8]); 126] = [
         include_bytes!("../../../assets/icons/bard/app_icon.ico"),
     ),
     (
-        "brand/icon_round512@2x.png",
-        include_bytes!("../../../assets/icons/brand/icon_round512@2x.png"),
-    ),
-    (
         "brand/icon256.ico",
         include_bytes!("../../../assets/icons/brand/icon256.ico"),
     ),
     (
         "brand/icon512.png",
         include_bytes!("../../../assets/icons/brand/icon512.png"),
+    ),
+    (
+        "brand/icon_round512@2x.png",
+        include_bytes!("../../../assets/icons/brand/icon_round512@2x.png"),
     ),
     (
         "brand/logo_256.png",
@@ -169,6 +169,10 @@ pub(crate) const ASSET_ENTRIES: [(&str, &[u8]); 126] = [
     (
         "ui/common/forward.png",
         include_bytes!("../../../assets/icons/ui/common/forward.png"),
+    ),
+    (
+        "ui/common/intro_qr_plane.png",
+        include_bytes!("../../../assets/icons/ui/common/intro_qr_plane.png"),
     ),
     (
         "ui/common/lock.png",

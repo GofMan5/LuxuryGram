@@ -414,7 +414,7 @@ fn render_dialog_badges(
                             gpui::rgba(0xFFFF_FFFF)
                         })
                         .text_size(px(10.5))
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .child("@"),
                 )
             },
@@ -435,7 +435,7 @@ fn render_dialog_badges(
                         .bg(pill_bg)
                         .text_color(pill_text)
                         .text_size(px(10.5))
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .child(SharedString::from(formatted.as_str())),
                 )
             },

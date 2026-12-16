@@ -60,6 +60,8 @@ fn launch_gui(launch: &LaunchOptions) -> Result<()> {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .with_assets(assets::LuxuryAssetSource::new())
         .run(move |cx: &mut App| {
+            luxurygram_ui::fonts::register_bundled_fonts(cx);
+
             let Some(bridge) = bridge_cell.borrow_mut().take() else {
                 tracing::error!("UiBridge already consumed before main window creation");
                 cx.quit();

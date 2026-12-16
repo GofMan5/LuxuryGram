@@ -3,7 +3,7 @@ product = "LuxuryGram"
 source_root = "Telegram/Resources/art/luxury"
 total_app_icons = 12
 total_brand_assets = 6
-total_ui_icons = 96
+total_ui_icons = 97
 
 [[app_icons]]
 id = "default"
@@ -1528,3 +1528,15 @@ height = 36
 has_alpha = true
 bytes = 384
 blake3 = "98c7611a3f97a77050a59077e0937c4b7adbabeb6af21d6531e33ca2f805fd48"
+
+[[ui_icons]]
+id = "intro_qr_plane"
+category = "common"
+path = "ui/common/intro_qr_plane.png"
+source_path = "Telegram/Resources/icons/intro_qr_plane@3x.png"
+format = "png"
+width = 105
+height = 105
+has_alpha = true
+bytes = 1921
+blake3 = "97eae5685f39cdbc24951d19aa702c9522c908c347bb210c50bc1a70cf99f05c"

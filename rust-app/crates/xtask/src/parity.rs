@@ -31,7 +31,7 @@ pub(crate) struct ParityReport {
     pub(crate) app_icons: usize,
     /// Number of synced brand assets verified (`6`).
     pub(crate) brand_assets: usize,
-    /// Number of synced UI, folder, and common icons verified (`96`).
+    /// Number of synced UI, folder, and common icons verified (`97`).
     pub(crate) ui_icons: usize,
 }
 

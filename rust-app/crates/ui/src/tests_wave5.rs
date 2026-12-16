@@ -20,7 +20,10 @@ use luxurygram_domain::{
 };
 use smallvec::SmallVec;
 
-use crate::fonts::{ISSUE_4_UNICODE_SAMPLES, RARE_UNICODE_FALLBACK_FAMILIES, luxury_ui_font};
+use crate::fonts::{
+    ISSUE_4_UNICODE_SAMPLES, PERSIAN_UI_FONT_FAMILY, PRIMARY_UI_FONT_FAMILY,
+    RARE_UNICODE_FALLBACK_FAMILIES, luxury_mono_font, luxury_ui_font,
+};
 use crate::modal_state::{
     ContextMenuState, ContextMenuTarget, MessageShotOptions, can_select_between,
     select_range_between, toggle_with_range_extension,
@@ -103,13 +106,25 @@ fn issue_6_persistent_select_between_extends_above_and_below() {
 #[test]
 fn issue_4_rare_unicode_fallbacks_and_utf16_input_work() {
     let font = luxury_ui_font();
-    let fallbacks = font.fallbacks.as_ref().expect("fallback chain must exist");
+    assert_eq!(font.family.as_ref(), PRIMARY_UI_FONT_FAMILY);
+    let fallback_list = font
+        .fallbacks
+        .as_ref()
+        .expect("fallback chain must exist")
+        .fallback_list();
+    assert!(fallback_list.iter().any(|f| f == PERSIAN_UI_FONT_FAMILY));
     for expected in RARE_UNICODE_FALLBACK_FAMILIES {
         assert!(
-            fallbacks.fallback_list().iter().any(|f| f == expected),
+            fallback_list.iter().any(|f| f == expected),
             "missing fallback font family {expected}"
         );
     }
+    let emoji_idx = fallback_list.iter().position(|f| f == "Segoe UI Emoji");
+    let symbol_idx = fallback_list.iter().position(|f| f == "Segoe UI Symbol");
+    assert!(
+        matches!((emoji_idx, symbol_idx), (Some(e), Some(s)) if e < s),
+        "color emoji must precede symbol"
+    );
 
     let mut app = TestApp::new();
     let (bridge, _, _) = UiBridge::standalone(UiSnapshot::default());
@@ -123,6 +138,25 @@ fn issue_4_rare_unicode_fallbacks_and_utf16_input_work() {
 
     let composer = window.read(|shell, _| shell.composer_input.clone());
     window.update(|_, win, cx| {
+        let font_names = win.text_system().all_font_names();
+        if !font_names.is_empty() {
+            assert!(font_names.iter().any(|f| f == PRIMARY_UI_FONT_FAMILY));
+            assert!(font_names.iter().any(|f| f == PERSIAN_UI_FONT_FAMILY));
+        }
+
+        let mono_sample = "fn main() { let s = \"Привет سلام 🔥\"; }";
+        let mono_shaped = win.text_system().shape_line(
+            mono_sample.into(),
+            px(12.0),
+            &[TextRun {
+                len: mono_sample.len(),
+                font: luxury_mono_font(""),
+                color: gpui::black(),
+                ..Default::default()
+            }],
+        );
+        assert!(mono_shaped.width >= px(0.0));
+
         let shaped = win.text_system().shape_line(
             sample_str.clone().into(),
             px(14.0),

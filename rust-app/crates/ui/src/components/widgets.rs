@@ -13,7 +13,8 @@ use crate::icons::decode_inline_image;
 use crate::theme::{LuxuryTheme, peer_identity_color, with_alpha};
 
 pub use super::tdesktop::{
-    checkbox_control, flat_text_btn, render_qr_matrix, render_toast_host, tdesktop_section_divider,
+    checkbox_control, flat_text_btn, render_qr_center_badge, render_qr_matrix, render_toast_host,
+    tdesktop_section_divider,
 };
 
 /// Visual tone for [`action_pill`] buttons.

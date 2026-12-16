@@ -1,5 +1,5 @@
 //! Full-screen 1:1 Telegram Desktop (`intro.style`) onboarding and authentication flow:
-//! borderless `#17212B` canvas, `216x216` rounded-`14px` QR screen, clickable country picker,
+//! borderless `#17212B` canvas, `204x204` rounded-`8px` QR screen, clickable country picker,
 //! underline Phone/OTP/2FA inputs, `QuickSettings` trigger, and `LuxuryGram Desktop` footer.
 
 use core::fmt;
@@ -325,22 +325,19 @@ fn render_phone_intro(
     theme: &LuxuryTheme,
     actions: &OnboardingActions,
 ) -> Div {
-    let switch_qr = Rc::clone(&actions.on_switch_mode);
     let submit = Rc::clone(&actions.on_submit_active_field);
     let open_countries = Rc::clone(&actions.on_open_overlay);
     let hover_bg = theme.row_hover;
-    let (title, desc, cta_label, qr_link) = match locale {
+    let (title, desc, cta_label) = match locale {
         Locale::Ru => (
             "Ваш номер телефона",
             "Проверьте код страны и введите номер телефона.",
             "ПРОДОЛЖИТЬ",
-            "Быстрый вход по QR-коду",
         ),
         _ => (
             "Your Phone Number",
             "Please confirm your country code and enter your phone number.",
             "NEXT",
-            "Quick login using QR code",
         ),
     };
     let (country_name, country_tag) = resolve_phone_country_hint(inputs.phone_preview, locale);
@@ -410,19 +407,45 @@ fn render_phone_intro(
             theme,
             move |window, cx| submit(window, cx),
         ))
-        .child(
-            div()
-                .flex()
-                .justify_center()
-                .w_full()
-                .child(render_intro_link_btn(
-                    "onboarding-back-to-qr",
-                    qr_link,
-                    theme.active_text,
-                    with_alpha(theme.active_text, 0.08),
-                    move |window, cx| switch_qr(OnboardingMode::QrCode, window, cx),
-                )),
-        )
+        .child(render_phone_footer_links(
+            locale,
+            theme,
+            &actions.on_switch_mode,
+        ))
+}
+
+fn render_phone_footer_links(
+    locale: Locale,
+    theme: &LuxuryTheme,
+    on_switch_mode: &UiValueCallback<OnboardingMode>,
+) -> Div {
+    let switch_qr = Rc::clone(on_switch_mode);
+    let switch_bot = Rc::clone(on_switch_mode);
+    let (qr_label, bot_label) = match locale {
+        Locale::Ru => ("Быстрый вход по QR-коду", "Вход по токену бота"),
+        _ => ("Quick login using QR code", "Bot Token"),
+    };
+    let hover_bg = with_alpha(theme.active_text, 0.08);
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(4.0))
+        .w_full()
+        .child(render_intro_link_btn(
+            "onboarding-back-to-qr",
+            qr_label,
+            theme.active_text,
+            hover_bg,
+            move |window, cx| switch_qr(OnboardingMode::QrCode, window, cx),
+        ))
+        .child(render_intro_link_btn(
+            "onboarding-use-bot-token",
+            bot_label,
+            theme.active_text,
+            hover_bg,
+            move |window, cx| switch_bot(OnboardingMode::BotToken, window, cx),
+        ))
 }
 
 fn render_phone_dial_and_field(inputs: &OnboardingInputs<'_>, theme: &LuxuryTheme) -> Div {

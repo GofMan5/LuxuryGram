@@ -247,7 +247,7 @@ const BRAND_ASSET_SPECS: [BrandAssetSpec; 6] = [
 ];
 
 /// Complete `LuxuryGram` UI, folder, and common icon catalog synced under `assets/icons/ui/`.
-const UI_ICON_SPECS: [UiIconSpec; 96] = [
+const UI_ICON_SPECS: [UiIconSpec; 97] = [
     // --- LuxuryGram signature icons (`ui/luxury/`) ---
     UiIconSpec {
         id: "luxury_burnt",
@@ -923,6 +923,13 @@ const UI_ICON_SPECS: [UiIconSpec; 96] = [
         source_rel: "folders/svg/section_stickers.svg",
         format: UiIconFormat::Svg,
     },
+    UiIconSpec {
+        id: "intro_qr_plane",
+        category: "common",
+        target_rel: "ui/common/intro_qr_plane.png",
+        source_rel: "intro_qr_plane@3x.png",
+        format: UiIconFormat::Png,
+    },
 ];
 
 /// Machine-readable manifest describing all synced `LuxuryGram` icons and brand assets.
@@ -938,7 +945,7 @@ pub(crate) struct AssetManifest {
     pub(crate) total_app_icons: usize,
     /// Total synced brand logo assets (`6`).
     pub(crate) total_brand_assets: usize,
-    /// Total synced UI, folder, and common icons (`96`).
+    /// Total synced UI, folder, and common icons (`97`).
     pub(crate) total_ui_icons: usize,
     /// Ordered metadata for all 12 app icon variants.
     pub(crate) app_icons: Vec<AppIconManifestEntry>,
@@ -1038,7 +1045,7 @@ pub(crate) struct AssetSyncReport {
     pub(crate) app_icon_count: usize,
     /// Number of brand logo assets validated (`6`).
     pub(crate) brand_asset_count: usize,
-    /// Number of UI/folder/common icons validated (`96`).
+    /// Number of UI/folder/common icons validated (`97`).
     pub(crate) ui_icon_count: usize,
     /// Number of files newly written or updated during sync (`0` when already up to date).
     pub(crate) files_written: usize,
@@ -1144,6 +1151,20 @@ pub(crate) fn sync_assets(paths: &WorkspacePaths, mode: SyncMode) -> Result<Asse
 
     verify_no_unexpected_files(&paths.assets_icons_dir, &expected_rel_paths)?;
 
+    let app_src_dir = paths.rust_app_root.join("crates").join("app").join("src");
+    if app_src_dir.is_dir() {
+        let catalog_source = render_app_asset_catalog(&expected_rel_paths);
+        let mut catalog_written = 0_usize;
+        let mut catalog_unchanged = 0_usize;
+        sync_single_file(
+            &app_src_dir.join("asset_catalog.rs"),
+            catalog_source.as_bytes(),
+            mode,
+            &mut catalog_written,
+            &mut catalog_unchanged,
+        )?;
+    }
+
     Ok(AssetSyncReport {
         app_icon_count: manifest.total_app_icons,
         brand_asset_count: manifest.total_brand_assets,
@@ -1152,6 +1173,42 @@ pub(crate) fn sync_assets(paths: &WorkspacePaths, mode: SyncMode) -> Result<Asse
         files_unchanged,
         manifest_path,
     })
+}
+
+fn render_app_asset_catalog(expected_rel_paths: &BTreeSet<String>) -> String {
+    use std::fmt::Write as _;
+
+    let asset_paths: Vec<&str> = expected_rel_paths
+        .iter()
+        .map(String::as_str)
+        .filter(|rel| *rel != "manifest.toml")
+        .collect();
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "//! Embedded `LuxuryGram` application, brand, and UI icon catalog (`{}` verified assets).\n",
+        asset_paths.len()
+    );
+    let _ = writeln!(
+        out,
+        "/// Static slice of `(relative_asset_path, bytes)` entries compiled into the binary."
+    );
+    let _ = writeln!(
+        out,
+        "pub(crate) const ASSET_ENTRIES: [(&str, &[u8]); {}] = [",
+        asset_paths.len()
+    );
+    for rel in asset_paths {
+        let _ = writeln!(out, "    (");
+        let _ = writeln!(out, "        \"{rel}\",");
+        let _ = writeln!(
+            out,
+            "        include_bytes!(\"../../../assets/icons/{rel}\"),"
+        );
+        let _ = writeln!(out, "    ),");
+    }
+    let _ = writeln!(out, "];");
+    out
 }
 
 fn sync_app_icons(
@@ -1820,8 +1877,8 @@ mod tests {
         assert_eq!(BRAND_ASSET_SPECS.len(), 6, "expected 6 brand assets");
         assert_eq!(
             UI_ICON_SPECS.len(),
-            96,
-            "expected 96 UI/folder/common icons"
+            97,
+            "expected 97 UI/folder/common icons"
         );
 
         let all_kinds = [
@@ -1904,7 +1961,7 @@ mod tests {
         let first = sync_assets(&isolated, SyncMode::Sync).expect("first sync");
         assert_eq!(first.app_icon_count, 12, "must sync 12 app icons");
         assert_eq!(first.brand_asset_count, 6, "must sync 6 brand assets");
-        assert_eq!(first.ui_icon_count, 96, "must sync 96 UI icons");
+        assert_eq!(first.ui_icon_count, 97, "must sync 97 UI icons");
         assert!(first.files_written > 0, "first sync must write assets");
 
         let second = sync_assets(&isolated, SyncMode::Sync).expect("second sync");
@@ -1914,8 +1971,8 @@ mod tests {
         );
         assert_eq!(
             second.files_unchanged,
-            12 * 2 + 6 + 96 + 1,
-            "all 127 synced files must remain unchanged"
+            12 * 2 + 6 + 97 + 1,
+            "all 128 synced files must remain unchanged"
         );
 
         let manifest = verify_synced_assets(&isolated).expect("verify synced manifest");
@@ -1926,8 +1983,8 @@ mod tests {
         );
         assert_eq!(
             manifest.ui_icons.len(),
-            96,
-            "manifest must contain 96 UI icons"
+            97,
+            "manifest must contain 97 UI icons"
         );
 
         // Simulate Windows Git core.autocrlf=true checkout by converting text assets to CRLF.
