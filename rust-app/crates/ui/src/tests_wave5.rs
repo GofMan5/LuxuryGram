@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use bytes::Bytes;
 use compact_str::CompactString;
 use gpui::{EntityInputHandler as _, TestApp, TextRun, px};
 use luxurygram_domain::features::{
@@ -9,9 +10,10 @@ use luxurygram_domain::features::{
     FunStatSnapshot, FunStatSummaryItem, MediaAttachmentKind, MediaMeta, PlayerSnapshot,
 };
 use luxurygram_domain::models::{
-    AccountNetworkPower, AccountProfile, AuthState, EntityKind, EntitySpan, FolderIcon, FolderSpec,
+    AccountNetworkPower, AccountProfile, AuthState, DialogFilterFlags, EntityKind, EntitySpan,
+    FolderIcon, FolderSpec,
 };
-use luxurygram_domain::settings::{GeneralToggles, MsgFlags, SpyToggles};
+use luxurygram_domain::settings::{GeneralToggles, MsgFlags, SpyToggles, ThemePreset};
 use luxurygram_domain::{
     AccountId, ConnectionPhase, CoreEvent, DcId, DialogRowFlags, DialogRowSnapshot, FullMsgId,
     MessageRowSnapshot, MsgId, PeerId, SessionKeyId, ToggleState, TopicId, UiSnapshot,
@@ -52,6 +54,8 @@ fn msg_row(
         revision_count: 0,
         translated_text: None,
         media,
+        avatar_bytes: None,
+        media_bytes: None,
     }
 }
 
@@ -267,24 +271,17 @@ fn populated_wave5_snapshot() -> UiSnapshot {
                 id: ix,
                 title: CompactString::from(format!("F{ix}")),
                 icon: FolderIcon::Custom(u32::try_from(ix).unwrap_or(0)),
-                unread_count: 0,
+                unread_count: u32::try_from(ix).unwrap_or(0),
+                has_unmuted_unread: ix % 2 == 1,
+                flags: DialogFilterFlags::empty(),
+                pinned_peers: Vec::new(),
                 include_peers: Vec::new(),
                 exclude_peers: Vec::new(),
+                color_id: Some(ix),
             })
             .collect::<Vec<_>>()
             .into(),
-        dialogs: vec![DialogRowSnapshot {
-            peer,
-            topic: TopicId::NONE,
-            title: CompactString::const_new("Luxury Channel"),
-            preview: CompactString::const_new("Hello"),
-            time_label: CompactString::const_new("12:00"),
-            unread_count: 2,
-            unread_mentions: 0,
-            flags: DialogRowFlags::PINNED | DialogRowFlags::MUTED | DialogRowFlags::WATCHED,
-            action_label: Some(CompactString::const_new("Draft: wip")),
-        }]
-        .into(),
+        dialogs: vec![sample_wave5_dialog(peer)].into(),
         active_chat: Some(peer),
         messages: messages.into(),
         player: PlayerSnapshot {
@@ -332,6 +329,30 @@ fn populated_wave5_snapshot() -> UiSnapshot {
         GeneralToggles::FIT_ALL_FOLDER_TABS | GeneralToggles::COMPACT_SELECTION_TOOLBAR;
     snap.control_center.settings.spy |= SpyToggles::RECEIVE_ONLY_MODE;
     snap
+}
+
+fn sample_wave5_dialog(peer: PeerId) -> DialogRowSnapshot {
+    DialogRowSnapshot {
+        peer,
+        topic: TopicId::NONE,
+        title: CompactString::const_new("Luxury Channel"),
+        preview: CompactString::const_new("Line1\nLine2\tLine3"),
+        time_label: CompactString::const_new("12:00"),
+        unread_count: 2,
+        unread_mentions: 0,
+        flags: DialogRowFlags::PINNED
+            | DialogRowFlags::MUTED
+            | DialogRowFlags::WATCHED
+            | DialogRowFlags::LAST_OUT
+            | DialogRowFlags::LAST_READ,
+        action_label: Some(CompactString::const_new("Draft: wip")),
+        status_label: CompactString::const_new("online"),
+        folder_tags: SmallVec::from_iter([
+            (CompactString::const_new("AI"), Some(2)),
+            (CompactString::const_new("Только чаты"), Some(0)),
+        ]),
+        avatar_bytes: None,
+    }
 }
 
 #[test]
@@ -393,4 +414,47 @@ fn wave5_overlays_media_kinds_and_message_shot_png_render_cleanly() {
         });
         window.draw();
     }
+}
+
+#[test]
+fn wave6_tdesktop_classic_dark_main_menu_avatars_and_inline_media_render() {
+    let default_theme = crate::theme::LuxuryTheme::default();
+    assert_eq!(default_theme.preset, ThemePreset::ClassicDark);
+    assert_eq!(default_theme.window_bg, gpui::rgba(0x0E16_21FF));
+    assert_eq!(default_theme.sidebar_bg, gpui::rgba(0x1721_2BFF));
+    assert_eq!(default_theme.input_bg, gpui::rgba(0x242F_3DFF));
+
+    let png_bytes = Bytes::from(
+        encode_message_shot_png(MessageShotOptions::default()).expect("valid PNG fixture"),
+    );
+    let mut snap = populated_wave5_snapshot();
+    let mut dialogs = snap.dialogs.to_vec();
+    dialogs[0].avatar_bytes = Some(png_bytes.clone());
+    snap.dialogs = dialogs.into();
+    let mut messages = snap.messages.to_vec();
+    messages[0].avatar_bytes = Some(png_bytes.clone());
+    messages[0].media_bytes = Some(png_bytes);
+    messages[0].text = CompactString::default();
+    messages[0].flags.remove(MsgFlags::EDITED);
+    snap.messages = messages.into();
+
+    let mut app = TestApp::new();
+    let (bridge, _, _) = UiBridge::standalone(snap);
+    let mut window = app.open_window(|w, cx| LuxuryGramShell::new(bridge, w, cx));
+    window.draw();
+
+    window.update(|shell, _, cx| {
+        shell.state.main_menu_open = ToggleState::Enabled;
+        shell.state.main_menu_accounts_expanded = ToggleState::Enabled;
+        cx.notify();
+    });
+    window.draw();
+
+    window.read(|shell, cx| {
+        assert!(shell.state.main_menu_open.is_enabled());
+        assert_eq!(
+            crate::theme::LuxuryTheme::of(cx).preset,
+            ThemePreset::ClassicDark
+        );
+    });
 }

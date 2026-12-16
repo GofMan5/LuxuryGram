@@ -1,16 +1,21 @@
 //! Reusable luxury visual primitives: squircle avatars, glass cards, pill badges,
 //! switches, QR matrices, and floating toasts.
 
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, AnyElement, App, ClickEvent, Div, ElementId, FontWeight,
+    ImageSource, InteractiveElement, IntoElement, ObjectFit, ParentElement, Rgba, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, StyledImage as _, Window, div, ease_out_quint,
+    img, prelude::FluentBuilder as _, px,
 };
 use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_domain::ToggleState;
+use luxurygram_domain::settings::AppIconKind;
 
+use crate::icons::{app_icon_emblem, decode_inline_image};
 use crate::state::{QrMatrixCache, ToastBanner, ToastSeverity};
-use crate::theme::{LuxuryTheme, peer_identity_color, with_alpha};
+use crate::theme::{LuxuryTheme, MotionSetting, peer_identity_color, with_alpha};
 
 /// Visual tone for [`action_pill`] buttons.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -96,10 +101,59 @@ pub fn squircle_avatar(
     watch_ring: AvatarWatchRing,
     theme: &LuxuryTheme,
 ) -> Div {
+    peer_avatar(peer_id, title, None, size_px, presence, watch_ring, theme)
+}
+
+/// Renders a circular/squircle peer avatar preferring decoded [`gpui::Image`] bytes when loaded,
+/// cleanly falling back to peer-colored initials in headless tests or before avatar sync.
+#[must_use]
+pub fn peer_avatar(
+    peer_id: i64,
+    title: &str,
+    avatar_bytes: Option<&[u8]>,
+    size_px: f32,
+    presence: PeerStatusDot,
+    watch_ring: AvatarWatchRing,
+    theme: &LuxuryTheme,
+) -> Div {
     let base_color = peer_identity_color(peer_id);
     let corner_scale = (theme.avatar_corners / 23.0).clamp(0.0, 1.0);
     let radius = (size_px * 0.5) * corner_scale;
     let font_px = (size_px * 0.36).max(11.0);
+    let initials = format_peer_initials(title);
+
+    let fallback_badge = {
+        let txt = initials;
+        move || {
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(size_px))
+                .h(px(size_px))
+                .rounded(px(radius))
+                .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
+                .bg(base_color)
+                .text_color(gpui::rgb(0xFF_FFFF))
+                .text_size(px(font_px))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(txt.clone())
+                .into_any_element()
+        }
+    };
+
+    let avatar_el = if let Some(decoded) = avatar_bytes.and_then(decode_inline_image) {
+        img(ImageSource::Image(decoded))
+            .w(px(size_px))
+            .h(px(size_px))
+            .rounded(px(radius))
+            .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
+            .object_fit(ObjectFit::Cover)
+            .with_fallback(fallback_badge)
+            .into_any_element()
+    } else {
+        fallback_badge()
+    };
 
     let mut frame = div()
         .relative()
@@ -111,23 +165,20 @@ pub fn squircle_avatar(
         .h(px(size_px))
         .rounded(px(radius))
         .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-        .bg(base_color)
-        .text_color(gpui::rgb(0xFF_FFFF))
-        .text_size(px(font_px))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(format_peer_initials(title));
+        .overflow_hidden()
+        .child(avatar_el);
 
     if watch_ring == AvatarWatchRing::Watched {
-        frame = frame.border_2().border_color(theme.gold_badge);
+        frame = frame.border_2().border_color(theme.accent);
     }
 
     if presence == PeerStatusDot::Online {
-        let dot_size = (size_px * 0.28).clamp(8.0, 14.0);
+        let dot_size = (size_px * 0.26).clamp(8.0, 12.0);
         frame = frame.child(
             div()
                 .absolute()
-                .bottom(px(-1.0))
-                .right(px(-1.0))
+                .bottom(px(0.0))
+                .right(px(0.0))
                 .w(px(dot_size))
                 .h(px(dot_size))
                 .rounded_full()
@@ -182,7 +233,7 @@ pub fn action_pill(
         ButtonVariant::Primary => (
             theme.accent,
             theme.accent_hover,
-            gpui::rgba(0x1111_16FF),
+            gpui::rgba(theme.tokens.fg_on_accent),
             theme.accent,
         ),
         ButtonVariant::Secondary => (
@@ -338,16 +389,28 @@ pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryT
     }
 
     div()
+        .relative()
         .flex()
         .items_center()
         .justify_center()
-        .p(px(14.0))
-        .rounded(px(18.0))
+        .p(px(16.0))
+        .rounded(px(16.0))
         .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
         .bg(theme.qr_light)
-        .border_2()
-        .border_color(theme.gold_badge)
+        .border_1()
+        .border_color(theme.border_subtle)
         .child(rows_col)
+        .child(
+            div()
+                .absolute()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(4.0))
+                .rounded(px(12.0))
+                .bg(theme.qr_light)
+                .child(app_icon_emblem(AppIconKind::Default, 32.0, theme)),
+        )
 }
 
 /// Renders the bottom-right floating toast notification stack.
@@ -363,8 +426,8 @@ pub fn render_toast_host(
 
     let mut stack = div()
         .absolute()
-        .bottom(px(24.0))
-        .right(px(24.0))
+        .bottom(px(64.0))
+        .right(px(20.0))
         .flex()
         .flex_col()
         .gap(px(8.0))
@@ -394,7 +457,17 @@ pub fn render_toast_host(
             .on_click(move |_, window, cx| dismiss(toast_id, window, cx))
             .child(div().w(px(4.0)).h(px(20.0)).rounded_full().bg(stripe_color))
             .child(div().flex_1().child(toast.message.to_string()));
-        stack = stack.child(row);
+        let row_el = if theme.motion == MotionSetting::Normal {
+            row.with_animation(
+                ("toast-enter", toast_id),
+                Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                |el, delta| el.opacity(delta).mt(px(6.0 * (1.0 - delta))),
+            )
+            .into_any_element()
+        } else {
+            row.into_any_element()
+        };
+        stack = stack.child(row_el);
     }
 
     Some(stack.into_any_element())

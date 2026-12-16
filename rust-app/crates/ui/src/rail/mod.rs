@@ -1,5 +1,5 @@
-//! Slim left folder navigation rail with multi-account avatar switcher, unread badges,
-//! and quick Ghost Mode / Control Center shortcuts.
+//! Slim `68px` Telegram Desktop left folder navigation rail with top Hamburger drawer
+//! button (`≡`), vertical `24px` folder tabs, and unmuted-red / muted-slate unread badges.
 
 mod accounts_popover;
 
@@ -7,26 +7,25 @@ use core::fmt;
 use std::rc::Rc;
 
 use gpui::{
-    Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
-use luxurygram_design_tokens::{SQUIRCLE_CORNER_SMOOTHING, WINDOW_FILTERS_WIDTH};
-use luxurygram_domain::features::DownloadStatus;
-use luxurygram_domain::models::{AccountNetworkPower, AccountProfile, FolderIcon, FolderSpec};
-use luxurygram_domain::settings::GeneralToggles;
+use luxurygram_domain::models::{DialogFilterFlags, FolderIcon, FolderSpec};
+use luxurygram_domain::settings::{GeneralToggles, ToggleState};
 use luxurygram_domain::{CoreCommand, UiSnapshot};
-use luxurygram_l10n::{LangKey, Locale, format_compact_counter, lookup};
+use luxurygram_l10n::{Locale, format_compact_counter};
 
 use crate::callbacks::{ActiveFlag, CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::tooltips::build_hover_tooltip;
-use crate::components::widgets::{AvatarWatchRing, PeerStatusDot, pill_badge, squircle_avatar};
 use crate::icons::{
-    UiIconRef, common_icons, folder_icon_asset_path, luxury_icons, render_ui_icon, themed_svg_icon,
+    UiIconRef, common_icons, folder_icon_asset_path, render_ui_icon, themed_svg_icon,
 };
-use crate::state::{AccountDrawerState, ActiveOverlay, ControlCenterTab};
+use crate::state::{AccountDrawerState, ActiveOverlay};
 use crate::theme::{LuxuryTheme, with_alpha};
 
 use accounts_popover::render_accounts_popover;
+
+const FOLDER_RAIL_WIDTH: f32 = 68.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RailCounterMode {
@@ -37,9 +36,11 @@ enum RailCounterMode {
 /// Interactive callbacks dispatched by [`render_rail`].
 #[derive(Clone)]
 pub struct RailActions {
+    /// Toggles the animated `276px` slide-in Hamburger main menu drawer.
+    pub on_toggle_main_menu: UiVoidCallback,
     /// Toggles the expandable multi-account switcher popover.
     pub on_toggle_accounts: UiVoidCallback,
-    /// Opens an overlay (`ControlCenter`, `TelemetryHud`).
+    /// Opens an overlay (`ControlCenter`, `TelemetryHud`, `HiddenVault`).
     pub on_open_overlay: UiValueCallback<ActiveOverlay>,
     /// Toggles master Ghost Mode.
     pub on_toggle_ghost: UiVoidCallback,
@@ -67,11 +68,12 @@ enum FolderTabDensity {
     CompactFit,
 }
 
-/// Renders the fixed `72px` left navigation rail plus floating account switcher drawer if open.
+/// Renders the clean `68px` tdesktop-style left folder rail with Hamburger button + folder tabs.
 #[must_use]
 pub fn render_rail(
     snapshot: &UiSnapshot,
     locale: Locale,
+    main_menu_open: ToggleState,
     account_drawer: AccountDrawerState,
     theme: &LuxuryTheme,
     actions: &RailActions,
@@ -93,39 +95,27 @@ pub fn render_rail(
     } else {
         AllChatsFolderVisibility::Shown
     };
-
-    let active_account = snapshot
-        .accounts
-        .iter()
-        .find(|acct| Some(acct.id) == snapshot.active_account)
-        .or_else(|| snapshot.accounts.first());
-
     let tab_density = if settings
         .general
         .contains(GeneralToggles::FIT_ALL_FOLDER_TABS)
-        && snapshot.folders.len() > 5
+        && snapshot.folders.len() > 7
     {
         FolderTabDensity::CompactFit
     } else {
         FolderTabDensity::Normal
     };
 
-    let avatar_button = render_account_switcher_button(
-        active_account,
-        account_drawer,
-        counter_mode,
-        theme,
-        &actions.on_toggle_accounts,
-    );
+    let hamburger_button =
+        render_hamburger_button(main_menu_open, locale, theme, &actions.on_toggle_main_menu);
     let folder_column = render_folder_list(
         snapshot,
         all_chats_visibility,
         counter_mode,
         tab_density,
+        locale,
         theme,
         &actions.on_command,
     );
-    let footer = render_rail_footer(snapshot, locale, theme, actions);
 
     div()
         .relative()
@@ -133,19 +123,57 @@ pub fn render_rail(
         .flex_none()
         .flex_col()
         .items_center()
-        .justify_between()
-        .w(px(WINDOW_FILTERS_WIDTH))
+        .w(px(FOLDER_RAIL_WIDTH))
         .h_full()
-        .pt(px(12.0))
+        .pt(px(8.0))
+        .pb(px(8.0))
+        .gap(px(6.0))
         .bg(theme.rail_bg)
         .border_r_1()
         .border_color(theme.border_subtle)
-        .child(avatar_button)
+        .child(hamburger_button)
         .child(folder_column)
-        .child(footer)
         .when(account_drawer == AccountDrawerState::Open, |rail| {
             rail.child(render_accounts_popover(snapshot, locale, theme, actions))
         })
+}
+
+fn render_hamburger_button(
+    menu_open: ToggleState,
+    locale: Locale,
+    theme: &LuxuryTheme,
+    on_toggle_menu: &UiVoidCallback,
+) -> impl IntoElement {
+    let toggle_cb = Rc::clone(on_toggle_menu);
+    let hover_bg = theme.row_hover;
+    let fg = if menu_open.is_enabled() {
+        theme.accent_hover
+    } else {
+        theme.text_secondary
+    };
+    let tip = match locale {
+        Locale::Ru => "Меню",
+        _ => "Menu",
+    };
+    let tip_theme = theme.clone();
+
+    div()
+        .id("rail-hamburger-menu-btn")
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(52.0))
+        .h(px(40.0))
+        .rounded(px(10.0))
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |_, cx| build_hover_tooltip(SharedString::from(tip), &tip_theme, cx))
+        .on_click(move |_, window, cx| toggle_cb(window, cx))
+        .child(render_ui_icon(
+            UiIconRef::new(common_icons::MENU_SVG, "≡", 22.0),
+            fg,
+        ))
 }
 
 fn render_folder_list(
@@ -153,20 +181,25 @@ fn render_folder_list(
     all_chats_visibility: AllChatsFolderVisibility,
     counter_mode: RailCounterMode,
     tab_density: FolderTabDensity,
+    locale: Locale,
     theme: &LuxuryTheme,
     on_command: &CommandCallback,
-) -> Div {
+) -> gpui::Stateful<Div> {
     let hide_all_chats = all_chats_visibility == AllChatsFolderVisibility::Hidden;
     let gap_px = match tab_density {
-        FolderTabDensity::CompactFit => 2.5,
-        FolderTabDensity::Normal => 6.0,
+        FolderTabDensity::CompactFit => 2.0,
+        FolderTabDensity::Normal => 4.0,
     };
     let mut folder_column = div()
+        .id("rail-folder-scroll")
         .flex()
+        .flex_1()
         .flex_col()
         .items_center()
         .gap(px(gap_px))
-        .flex_1();
+        .w_full()
+        .overflow_y_scroll();
+
     for folder in snapshot.folders.iter() {
         if hide_all_chats && folder.id == 0 {
             continue;
@@ -183,13 +216,21 @@ fn render_folder_list(
     }
 
     if snapshot.folders.is_empty() && !hide_all_chats {
+        let all_title = match locale {
+            Locale::Ru => "Все чаты",
+            _ => "All Chats",
+        };
         let synthetic = FolderSpec {
             id: 0,
-            title: compact_str::CompactString::const_new("All"),
+            title: compact_str::CompactString::from(all_title),
             icon: FolderIcon::All,
             unread_count: 0,
+            has_unmuted_unread: false,
+            flags: DialogFilterFlags::empty(),
+            pinned_peers: Vec::new(),
             include_peers: Vec::new(),
             exclude_peers: Vec::new(),
+            color_id: None,
         };
         folder_column = folder_column.child(render_folder_button(
             &synthetic,
@@ -203,141 +244,6 @@ fn render_folder_list(
     folder_column
 }
 
-fn render_rail_footer(
-    snapshot: &UiSnapshot,
-    locale: Locale,
-    theme: &LuxuryTheme,
-    actions: &RailActions,
-) -> Div {
-    let ghost_active = ActiveFlag::from(
-        snapshot
-            .control_center
-            .effective_ghost
-            .any_packet_suppressed(),
-    );
-    let active_downloads = snapshot
-        .downloads
-        .items
-        .iter()
-        .filter(|d| {
-            matches!(
-                d.status,
-                DownloadStatus::Downloading | DownloadStatus::Queued
-            )
-        })
-        .count();
-    let downloads_active = ActiveFlag::from(active_downloads > 0);
-    let downloads_label: SharedString = if active_downloads > 0 {
-        SharedString::from(format!("DL {active_downloads}"))
-    } else {
-        SharedString::from("DL")
-    };
-    let on_ghost = Rc::clone(&actions.on_toggle_ghost);
-    let on_dl = Rc::clone(&actions.on_open_overlay);
-    let on_watcher = Rc::clone(&actions.on_open_overlay);
-    let on_settings = Rc::clone(&actions.on_open_overlay);
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(5.0))
-        .pb(px(10.0))
-        .child(render_utility_icon_btn(
-            "rail-ghost-btn",
-            UiIconRef::new(luxury_icons::GHOST, "G", 17.0),
-            lookup(locale, LangKey::TitlebarGhostBadge),
-            "Toggle Ghost Mode (Shift = Lock)",
-            ghost_active,
-            theme,
-            move |window, cx| on_ghost(window, cx),
-        ))
-        .child(render_utility_icon_btn(
-            "rail-downloads-btn",
-            UiIconRef::new(common_icons::DOWNLOAD, "↓", 16.0),
-            downloads_label,
-            "Downloads Manager",
-            downloads_active,
-            theme,
-            move |window, cx| on_dl(ActiveOverlay::DownloadsModal, window, cx),
-        ))
-        .child(render_utility_icon_btn(
-            "rail-watcher-btn",
-            UiIconRef::new(luxury_icons::EDITS_HISTORY, "W", 16.0),
-            "Watch",
-            "Watcher & Edits Modal",
-            ActiveFlag::Inactive,
-            theme,
-            move |window, cx| on_watcher(ActiveOverlay::WatcherModal, window, cx),
-        ))
-        .child(render_utility_icon_btn(
-            "rail-control-center-btn",
-            UiIconRef::new(common_icons::SETTINGS, "CC", 16.0),
-            "Prefs",
-            lookup(locale, LangKey::CategoryGeneral),
-            ActiveFlag::Inactive,
-            theme,
-            move |window, cx| {
-                on_settings(
-                    ActiveOverlay::ControlCenter(ControlCenterTab::GhostMode),
-                    window,
-                    cx,
-                );
-            },
-        ))
-}
-
-fn render_account_switcher_button(
-    active: Option<&AccountProfile>,
-    drawer: AccountDrawerState,
-    counter_mode: RailCounterMode,
-    theme: &LuxuryTheme,
-    on_toggle: &UiVoidCallback,
-) -> impl IntoElement {
-    let (peer_id, title, unread, powered_off) = match active {
-        Some(acct) => (
-            acct.id.get(),
-            acct.display_name.as_str(),
-            acct.unread_count,
-            acct.network_power == AccountNetworkPower::PoweredOff,
-        ),
-        None => (0, "Luxury", 0, false),
-    };
-    let presence = if powered_off {
-        PeerStatusDot::Offline
-    } else {
-        PeerStatusDot::Online
-    };
-    let ring = if drawer == AccountDrawerState::Open {
-        AvatarWatchRing::Watched
-    } else {
-        AvatarWatchRing::Inactive
-    };
-    let toggle_cb = Rc::clone(on_toggle);
-
-    div()
-        .id("rail-account-switcher")
-        .cursor_pointer()
-        .relative()
-        .pb(px(12.0))
-        .on_click(move |_, window, cx| toggle_cb(window, cx))
-        .child(squircle_avatar(peer_id, title, 40.0, presence, ring, theme))
-        .when(counter_mode == RailCounterMode::Shown && unread > 0, |el| {
-            let count_txt = format_compact_counter(u64::from(unread));
-            el.child(
-                div()
-                    .absolute()
-                    .top(px(-4.0))
-                    .right(px(-6.0))
-                    .child(pill_badge(
-                        SharedString::from(count_txt.as_str()),
-                        theme.accent,
-                        gpui::rgba(0x1111_16FF),
-                    )),
-            )
-        })
-}
-
 fn render_folder_button(
     folder: &FolderSpec,
     active: ActiveFlag,
@@ -347,55 +253,43 @@ fn render_folder_button(
     on_command: &CommandCallback,
 ) -> impl IntoElement {
     let bg = if active.is_active() {
-        theme.accent_subtle
+        with_alpha(theme.accent, 0.14)
     } else {
-        with_alpha(theme.surface_card, 0.0)
+        with_alpha(theme.rail_bg, 0.0)
     };
-    let hover_bg = theme.surface_elevated;
+    let hover_bg = theme.row_hover;
     let fg = if active.is_active() {
-        theme.accent
+        theme.accent_hover
     } else {
         theme.text_secondary
     };
     let (icon_px, label_px, py_px) = match tab_density {
-        FolderTabDensity::CompactFit => (16.0, 9.0, 3.5),
-        FolderTabDensity::Normal => (20.0, 10.5, 7.0),
+        FolderTabDensity::CompactFit => (20.0, 9.5, 4.0),
+        FolderTabDensity::Normal => (24.0, 10.0, 6.0),
     };
     let folder_id_u64 = u64::from(u32::from_ne_bytes(folder.id.to_ne_bytes()));
     let folder_id = folder.id;
     let emit = Rc::clone(on_command);
     let tip_title = SharedString::from(folder.title.as_str());
     let tip_theme = theme.clone();
+    let badge_bg = if folder.has_unmuted_unread {
+        theme.unread_unmuted_bg
+    } else {
+        theme.unread_muted_bg
+    };
 
-    div()
-        .id(("rail-folder", folder_id_u64))
-        .cursor_pointer()
+    let icon_wrap = div()
         .relative()
         .flex()
-        .flex_col()
         .items_center()
         .justify_center()
-        .gap(px(2.0))
-        .w(px(58.0))
-        .py(px(py_px))
-        .rounded(px(theme.menu_radius))
-        .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-        .bg(bg)
-        .hover(move |s| s.bg(hover_bg))
-        .tooltip(move |_, cx| build_hover_tooltip(tip_title.clone(), &tip_theme, cx))
-        .on_click(move |_, _, _| emit(CoreCommand::SelectFolder { folder_id }))
+        .w(px(40.0))
+        .h(px(icon_px + 4.0))
         .child(themed_svg_icon(
             folder_icon_asset_path(folder.icon),
             icon_px,
             fg,
         ))
-        .child(
-            div()
-                .text_color(fg)
-                .text_size(px(label_px))
-                .font_weight(FontWeight::MEDIUM)
-                .child(folder.title.to_string()),
-        )
         .when(
             counter_mode == RailCounterMode::Shown && folder.unread_count > 0,
             |el| {
@@ -403,58 +297,50 @@ fn render_folder_button(
                 el.child(
                     div()
                         .absolute()
-                        .top(px(2.0))
-                        .right(px(4.0))
-                        .child(pill_badge(
-                            SharedString::from(txt.as_str()),
-                            theme.accent,
-                            gpui::rgba(0x1111_16FF),
-                        )),
+                        .top(px(-2.0))
+                        .right(px(-2.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .min_w(px(16.0))
+                        .h(px(15.0))
+                        .px(px(4.0))
+                        .rounded_full()
+                        .bg(badge_bg)
+                        .text_color(gpui::rgba(0xFFFF_FFFF))
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::BOLD)
+                        .child(SharedString::from(txt.as_str())),
                 )
             },
-        )
-}
-
-fn render_utility_icon_btn(
-    id: impl Into<ElementId>,
-    icon: UiIconRef,
-    label: impl Into<SharedString>,
-    tooltip_text: impl Into<SharedString>,
-    highlighted: ActiveFlag,
-    theme: &LuxuryTheme,
-    on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    let bg = if highlighted.is_active() {
-        theme.accent_subtle
-    } else {
-        theme.surface_card
-    };
-    let fg = if highlighted.is_active() {
-        theme.accent
-    } else {
-        theme.text_secondary
-    };
-    let hover_bg = theme.surface_elevated;
-    let tip: SharedString = tooltip_text.into();
-    let tip_theme = theme.clone();
+        );
 
     div()
-        .id(id)
+        .id(("rail-folder", folder_id_u64))
         .cursor_pointer()
         .flex()
+        .flex_none()
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(px(2.0))
-        .w(px(56.0))
-        .py(px(5.0))
-        .rounded(px(theme.menu_radius))
+        .gap(px(3.0))
+        .w(px(62.0))
+        .py(px(py_px))
+        .px(px(2.0))
+        .rounded(px(10.0))
         .bg(bg)
-        .border_1()
-        .border_color(theme.border_subtle)
         .hover(move |s| s.bg(hover_bg))
-        .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(render_ui_icon(icon, fg))
-        .child(div().text_color(fg).text_size(px(9.5)).child(label.into()))
+        .tooltip(move |_, cx| build_hover_tooltip(tip_title.clone(), &tip_theme, cx))
+        .on_click(move |_, _, _| emit(CoreCommand::SelectFolder { folder_id }))
+        .child(icon_wrap)
+        .child(
+            div()
+                .w(px(58.0))
+                .text_center()
+                .text_color(fg)
+                .text_size(px(label_px))
+                .font_weight(FontWeight::MEDIUM)
+                .truncate()
+                .child(folder.title.to_string()),
+        )
 }

@@ -36,8 +36,9 @@ pub use kernels::{
     strip_tracking_in_text, strip_tracking_params,
 };
 pub use models::{
-    AccountNetworkPower, AccountProfile, AuthState, EntityKind, EntitySpan, FolderIcon, FolderSpec,
-    MessageRecord, OnlineSession, ReactionCount, RegexFilterSpec, WatcherEvent, WatcherEventKind,
+    AccountNetworkPower, AccountProfile, AuthState, DialogFilterFlags, EntityKind, EntitySpan,
+    FolderIcon, FolderSpec, MessageRecord, OnlineSession, ReactionCount, RegexFilterSpec,
+    WatcherEvent, WatcherEventKind,
 };
 pub use ports::{
     ArchivePageQuery, ArchiveRepository, ArchiveTopicScope, AudioEnginePort, BoxFuture, ClockPort,
@@ -384,5 +385,20 @@ mod tests {
         let dbg = format!("{meta:?}");
         assert!(dbg.contains("waveform_len: Some(4)"));
         assert!(dbg.contains("thumbnail_len: Some(3)"));
+    }
+
+    #[test]
+    fn wave6_defaults_use_classic_dark_circle_avatars_and_hidden_peer_ids() {
+        let defaults = LuxurySettings::default();
+        assert_eq!(defaults.theme_preset, ThemePreset::ClassicDark);
+        assert_eq!(ThemePreset::default(), ThemePreset::ClassicDark);
+        assert_eq!(defaults.avatar_corners, 23);
+        assert_eq!(defaults.show_peer_id, ShowPeerIdMode::Hidden);
+        assert_eq!(ShowPeerIdMode::default(), ShowPeerIdMode::Hidden);
+        assert!(defaults.validate().is_ok());
+
+        let flags = DialogFilterFlags::CONTACTS | DialogFilterFlags::EXCLUDE_ARCHIVED;
+        assert!(flags.contains(DialogFilterFlags::CONTACTS));
+        assert!(flags.contains(DialogFilterFlags::EXCLUDE_ARCHIVED));
     }
 }

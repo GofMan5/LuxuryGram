@@ -19,6 +19,7 @@ impl LuxuryGramShell {
         let w_edit = cx.entity().downgrade();
         let w_insp = cx.entity().downgrade();
         let w_copy = cx.entity().downgrade();
+        let w_ghost = cx.entity().downgrade();
         let live_rows = Rc::clone(&self.live_rendered_rows);
         let sel = build_selection_callbacks(cx);
 
@@ -71,6 +72,12 @@ impl LuxuryGramShell {
             on_open_context_menu: sel.open_context_menu,
             on_toggle_spoiler: sel.toggle_spoiler,
             on_select_between: sel.select_between,
+            on_toggle_ghost: Rc::new(move |_, cx| {
+                let _ = w_ghost.update(cx, |shell, _| {
+                    let snap = shell.bridge.snapshot();
+                    shell.toggle_master_ghost(&snap);
+                });
+            }),
             on_report_visible_count: Rc::new(move |row_ix| {
                 let mut frame = live_rows.get();
                 frame.record_row(row_ix);

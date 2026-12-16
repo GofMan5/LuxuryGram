@@ -1,12 +1,13 @@
-//! Intelligent message composer: reply/edit banner, staged attachments, formatting
-//! toolbar, emoji quick-drawer, Ghost silent indicator, and multi-line IME text input.
+//! Clean `46px` Telegram Desktop / `LuxuryGram` composer bar: attach button, borderless
+//! multi-line IME text input, emoji drawer toggle, and dynamic voice/send action button.
 
 use core::fmt;
 use std::rc::Rc;
 
 use compact_str::CompactString;
 use gpui::{
-    App, Div, Entity, ParentElement, SharedString, Styled, Window, div,
+    App, Div, Entity, FontWeight, InteractiveElement as _, MouseButton, ParentElement,
+    SharedString, StatefulInteractiveElement as _, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
 use luxurygram_domain::settings::{ComposerVisibility, GhostSendWithoutSound, SpyToggles};
@@ -15,10 +16,10 @@ use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{ActiveFlag, CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::tooltips::icon_tool_button;
+use crate::components::tooltips::build_hover_tooltip;
 use crate::components::widgets::{ButtonVariant, action_pill, pill_badge};
 use crate::composer_drawers::{render_attachments_strip, render_auxiliary_drawer};
-use crate::icons::{UiIconRef, common_icons, luxury_icons};
+use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
 use crate::state::{ComposerDraftState, ComposerDrawer};
 use crate::theme::{LuxuryTheme, with_alpha};
 
@@ -52,7 +53,7 @@ impl fmt::Debug for ComposerActions {
     }
 }
 
-/// Renders the intelligent composer anchored below the active chat timeline.
+/// Renders the `46px` Telegram-style message composer anchored below the chat timeline.
 #[must_use]
 pub fn render_composer(
     snapshot: &UiSnapshot,
@@ -72,22 +73,25 @@ pub fn render_composer(
         .spy
         .contains(SpyToggles::RECEIVE_ONLY_MODE);
 
+    let has_content =
+        ActiveFlag::from(!draft_preview_text.trim().is_empty() || !draft.attachments.is_empty());
     let mention_chip = detect_mention_by_id(draft_preview_text).map(|uid| {
         pill_badge(
-            SharedString::from(format!("Mention-by-ID: @{uid} -> MentionName")),
+            SharedString::from(format!("Mention-by-ID: @{uid}")),
             theme.accent_subtle,
             theme.accent,
         )
     });
-    let banner = render_context_banner(draft, theme, &actions.on_clear_context);
+    let banner = render_context_banner(draft, locale, theme, &actions.on_clear_context);
     let attachments_strip = render_attachments_strip(draft, theme, &actions.on_remove_attachment);
     let aux_drawer = render_auxiliary_drawer(draft.drawer, theme, &actions.on_insert_snippet);
-    let input_row = render_composer_input_row(
+    let input_row = render_composer_bar(
         snapshot,
         active_peer,
         active_topic,
         draft,
         composer_input,
+        has_content,
         ghost_silent,
         locale,
         theme,
@@ -97,25 +101,29 @@ pub fn render_composer(
     Some(
         div()
             .flex()
+            .flex_none()
             .flex_col()
-            .gap(px(6.0))
             .w_full()
-            .px(px(16.0))
-            .py(px(10.0))
             .bg(theme.sidebar_bg)
             .border_t_1()
             .border_color(theme.border_subtle)
             .when(receive_only, |el| {
-                el.child(pill_badge(
+                el.child(div().px(px(14.0)).pt(px(6.0)).child(pill_badge(
                     "Receive-Only Mode active — outgoing messages blocked",
-                    with_alpha(theme.warning, 0.18),
+                    with_alpha(theme.warning, 0.16),
                     theme.warning,
-                ))
+                )))
             })
-            .when_some(mention_chip, ParentElement::child)
+            .when_some(mention_chip, |el, chip| {
+                el.child(div().px(px(14.0)).pt(px(6.0)).child(chip))
+            })
             .when_some(banner, ParentElement::child)
-            .when_some(attachments_strip, ParentElement::child)
-            .when_some(aux_drawer, ParentElement::child)
+            .when_some(attachments_strip, |el, strip| {
+                el.child(div().px(px(14.0)).pt(px(6.0)).child(strip))
+            })
+            .when_some(aux_drawer, |el, drawer| {
+                el.child(div().px(px(14.0)).pt(px(6.0)).child(drawer))
+            })
             .child(input_row),
     )
 }
@@ -132,128 +140,182 @@ fn detect_mention_by_id(text: &str) -> Option<&str> {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "renders unified composer toolbar from active chat & draft callbacks"
+    reason = "composer 46px row coordinates attach, borderless input, emoji, and dynamic send/voice button"
 )]
-fn render_composer_input_row(
+fn render_composer_bar(
     snapshot: &UiSnapshot,
     active_peer: PeerId,
     active_topic: TopicId,
     draft: &ComposerDraftState,
     composer_input: &Entity<LuxuryTextInput>,
+    has_content: ActiveFlag,
     ghost_silent: ActiveFlag,
     locale: Locale,
     theme: &LuxuryTheme,
     actions: &ComposerActions,
 ) -> Div {
     let visibility = snapshot.control_center.settings.composer_visibility;
-    let on_voice_attach = Rc::clone(&actions.on_attach_files);
-    let on_sound = Rc::clone(&actions.on_cycle_sound);
-    let on_send = Rc::clone(&actions.on_send);
-
-    let sound_label = sound_pill_label(draft.sound_override, ghost_silent, locale);
-    let sound_variant = match draft.sound_override {
-        SendSoundOverride::ForceSilent => ButtonVariant::Secondary,
-        SendSoundOverride::ForceWithSound => ButtonVariant::Primary,
-        _ if ghost_silent.is_active() => ButtonVariant::Secondary,
-        _ => ButtonVariant::Ghost,
-    };
-
-    render_composer_left_tools(visibility, draft.drawer, theme, actions)
-        .child(div().flex_1().child(composer_input.clone()))
-        .when(
-            visibility.contains(ComposerVisibility::VOICE_OR_ROUND),
-            |el| {
-                el.child(icon_tool_button(
-                    "composer-voice-btn",
-                    UiIconRef::new(luxury_icons::MSG_VOICE, "🎙", 18.0),
-                    "Attach Audio / Voice Note",
-                    ButtonVariant::Ghost,
-                    theme,
-                    move |_, window, cx| on_voice_attach(window, cx),
-                ))
-            },
-        )
-        .child(icon_tool_button(
-            "composer-ttl-sound-btn",
-            UiIconRef::new(luxury_icons::MSG_TTL, "🔔", 16.0),
-            sound_label,
-            sound_variant,
-            theme,
-            move |_, window, cx| on_sound(window, cx),
-        ))
-        .child(icon_tool_button(
-            "composer-send-btn",
-            UiIconRef::new(common_icons::SEND, "➤", 18.0),
-            if draft.editing.is_some() {
-                lookup(locale, LangKey::ActionSave)
-            } else {
-                lookup(locale, LangKey::ComposerSend)
-            },
-            ButtonVariant::Primary,
-            theme,
-            move |_, window, cx| on_send(active_peer, active_topic, window, cx),
-        ))
-}
-
-fn render_composer_left_tools(
-    visibility: ComposerVisibility,
-    drawer: ComposerDrawer,
-    theme: &LuxuryTheme,
-    actions: &ComposerActions,
-) -> Div {
     let on_attach = Rc::clone(&actions.on_attach_files);
-    let on_cmd_insert = Rc::clone(&actions.on_insert_snippet);
-    let on_fmt = Rc::clone(&actions.on_toggle_drawer);
     let on_emoji = Rc::clone(&actions.on_toggle_drawer);
+    let on_sound = Rc::clone(&actions.on_cycle_sound);
+
+    let show_send = ActiveFlag::from(has_content.is_active() || draft.editing.is_some());
+    let is_editing = ActiveFlag::from(draft.editing.is_some());
+    let sound_badge = sound_hint_label(draft.sound_override, ghost_silent, locale);
+    let hover_bg = theme.row_hover;
 
     div()
         .flex()
         .items_center()
-        .gap(px(6.0))
+        .gap(px(4.0))
         .w_full()
+        .h(px(46.0))
+        .px(px(8.0))
         .when(visibility.contains(ComposerVisibility::ATTACH), |el| {
-            el.child(icon_tool_button(
+            el.child(clean_composer_icon_btn(
                 "composer-attach-btn",
-                UiIconRef::new(luxury_icons::MSG_ATTACH, "📎", 18.0),
+                UiIconRef::new(luxury_icons::MSG_ATTACH, "📎", 20.0),
+                theme.text_secondary,
+                hover_bg,
                 "Attach Files",
-                ButtonVariant::Ghost,
                 theme,
-                move |_, window, cx| on_attach(window, cx),
+                move |window, cx| on_attach(window, cx),
             ))
         })
-        .child(icon_tool_button(
-            "composer-commands-btn",
-            UiIconRef::new(luxury_icons::MSG_COMMANDS, "/", 18.0),
-            "Insert Bot Command (/)",
-            ButtonVariant::Ghost,
-            theme,
-            move |_, window, cx| on_cmd_insert("/", window, cx),
-        ))
-        .child(action_pill(
-            "composer-formatting-btn",
-            "Aa",
-            if drawer == ComposerDrawer::Formatting {
-                ButtonVariant::Secondary
-            } else {
-                ButtonVariant::Ghost
-            },
-            theme,
-            move |_, window, cx| on_fmt(ComposerDrawer::Formatting, window, cx),
-        ))
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .child(composer_input.clone()),
+        )
+        .when_some(sound_badge, |el, tip| {
+            let click_sound = Rc::clone(&on_sound);
+            el.child(clean_composer_icon_btn(
+                "composer-ttl-sound-btn",
+                UiIconRef::new(luxury_icons::MSG_TTL, "🔕", 16.0),
+                theme.accent,
+                hover_bg,
+                tip,
+                theme,
+                move |window, cx| click_sound(window, cx),
+            ))
+        })
         .when(visibility.contains(ComposerVisibility::EMOJI), |el| {
-            el.child(icon_tool_button(
+            let emoji_color = if draft.drawer == ComposerDrawer::EmojiStickers {
+                theme.accent
+            } else {
+                theme.text_secondary
+            };
+            el.child(clean_composer_icon_btn(
                 "composer-emoji-btn",
-                UiIconRef::new(luxury_icons::MSG_EMOJI, "☺", 18.0),
+                UiIconRef::new(luxury_icons::MSG_EMOJI, "☺", 20.0),
+                emoji_color,
+                hover_bg,
                 "Emoji & Quick Reactions",
-                if drawer == ComposerDrawer::EmojiStickers {
-                    ButtonVariant::Secondary
-                } else {
-                    ButtonVariant::Ghost
-                },
                 theme,
-                move |_, window, cx| on_emoji(ComposerDrawer::EmojiStickers, window, cx),
+                move |window, cx| on_emoji(ComposerDrawer::EmojiStickers, window, cx),
             ))
         })
+        .child(render_composer_send_or_voice(
+            active_peer,
+            active_topic,
+            show_send,
+            is_editing,
+            visibility,
+            locale,
+            theme,
+            actions,
+        ))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "switches composer trailing trigger cleanly between voice note and send/save button"
+)]
+fn render_composer_send_or_voice(
+    active_peer: PeerId,
+    active_topic: TopicId,
+    show_send: ActiveFlag,
+    is_editing: ActiveFlag,
+    visibility: ComposerVisibility,
+    locale: Locale,
+    theme: &LuxuryTheme,
+    actions: &ComposerActions,
+) -> gpui::Stateful<Div> {
+    let hover_bg = theme.row_hover;
+    let on_voice = Rc::clone(&actions.on_attach_files);
+    let on_send = Rc::clone(&actions.on_send);
+    let on_sound = Rc::clone(&actions.on_cycle_sound);
+
+    if show_send.is_active() || is_editing.is_active() {
+        let send_tip = if is_editing.is_active() {
+            lookup(locale, LangKey::ActionSave)
+        } else {
+            lookup(locale, LangKey::ComposerSend)
+        };
+        clean_composer_icon_btn(
+            "composer-send-btn",
+            UiIconRef::new(common_icons::SEND, "➤", 20.0),
+            theme.accent_hover,
+            hover_bg,
+            send_tip,
+            theme,
+            move |window, cx| on_send(active_peer, active_topic, window, cx),
+        )
+        .on_mouse_down(MouseButton::Right, move |_, window, cx| {
+            cx.stop_propagation();
+            on_sound(window, cx);
+        })
+    } else if visibility.contains(ComposerVisibility::VOICE_OR_ROUND) {
+        clean_composer_icon_btn(
+            "composer-voice-btn",
+            UiIconRef::new(luxury_icons::MSG_VOICE, "🎙", 20.0),
+            theme.text_secondary,
+            hover_bg,
+            "Attach Audio / Voice Note",
+            theme,
+            move |window, cx| on_voice(window, cx),
+        )
+    } else {
+        clean_composer_icon_btn(
+            "composer-send-btn",
+            UiIconRef::new(common_icons::SEND, "➤", 20.0),
+            theme.text_muted,
+            hover_bg,
+            lookup(locale, LangKey::ComposerSend),
+            theme,
+            move |window, cx| on_send(active_peer, active_topic, window, cx),
+        )
+    }
+}
+
+fn clean_composer_icon_btn(
+    id: &'static str,
+    icon: UiIconRef,
+    fg: gpui::Rgba,
+    hover_bg: gpui::Rgba,
+    tooltip_text: impl Into<SharedString>,
+    theme: &LuxuryTheme,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    let tip: SharedString = tooltip_text.into();
+    let tip_theme = theme.clone();
+    div()
+        .id(id)
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(36.0))
+        .h(px(36.0))
+        .rounded_full()
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(render_ui_icon(icon, fg))
 }
 
 fn resolve_ghost_silent(snapshot: &UiSnapshot) -> ActiveFlag {
@@ -275,19 +337,28 @@ fn resolve_ghost_silent(snapshot: &UiSnapshot) -> ActiveFlag {
 
 fn render_context_banner(
     draft: &ComposerDraftState,
+    locale: Locale,
     theme: &LuxuryTheme,
     on_clear: &UiVoidCallback,
 ) -> Option<Div> {
-    let (badge, snippet): (&str, SharedString) = if let Some(edit_id) = draft.editing {
+    let (title, snippet): (String, SharedString) = if let Some(edit_id) = draft.editing {
         (
-            "Editing",
+            lookup(locale, LangKey::ActionSave).to_owned(),
             SharedString::from(format!("Message #{}", edit_id.msg.get())),
         )
     } else if let Some((reply_id, preview)) = &draft.reply_to {
-        (
-            "Reply",
-            SharedString::from(format!("#{} · {preview}", reply_id.get())),
-        )
+        let one_line: String = preview
+            .chars()
+            .map(|c| {
+                if matches!(c, '\r' | '\n' | '\t') {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .take(80)
+            .collect();
+        (format!("Reply #{reply_id}"), SharedString::from(one_line))
     } else {
         return None;
     };
@@ -298,32 +369,40 @@ fn render_context_banner(
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(8.0))
-            .px(px(10.0))
+            .gap(px(10.0))
+            .px(px(14.0))
             .py(px(6.0))
-            .rounded(px(theme.menu_radius))
-            .bg(theme.surface_card)
-            .border_1()
+            .border_b_1()
             .border_color(theme.border_subtle)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(10.0))
                     .flex_1()
-                    .overflow_hidden()
-                    .child(pill_badge(
-                        badge,
-                        with_alpha(theme.accent, 0.2),
-                        theme.accent,
-                    ))
+                    .min_w_0()
+                    .child(div().w(px(2.0)).h(px(26.0)).rounded_full().bg(theme.accent))
                     .child(
                         div()
+                            .flex()
+                            .flex_col()
                             .flex_1()
-                            .overflow_hidden()
-                            .text_color(theme.text_secondary)
-                            .text_size(px(12.0))
-                            .child(snippet),
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_color(theme.accent)
+                                    .text_size(px(12.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .text_color(theme.text_secondary)
+                                    .text_size(px(12.0))
+                                    .truncate()
+                                    .child(snippet),
+                            ),
                     ),
             )
             .child(action_pill(
@@ -336,19 +415,19 @@ fn render_context_banner(
     )
 }
 
-fn sound_pill_label(
+fn sound_hint_label(
     override_mode: SendSoundOverride,
     ghost_silent: ActiveFlag,
     locale: Locale,
-) -> SharedString {
+) -> Option<SharedString> {
     match override_mode {
-        SendSoundOverride::ForceSilent => SharedString::from("🔕 Silent"),
-        SendSoundOverride::ForceWithSound => SharedString::from(format!(
-            "🔊 {}",
-            lookup(locale, LangKey::ComposerSendWithSound)
-        )),
-        _ if ghost_silent.is_active() => SharedString::from("🔕 Ghost"),
-        _ => SharedString::from("🔔"),
+        SendSoundOverride::ForceSilent => Some(SharedString::from("Silent send (click to cycle)")),
+        SendSoundOverride::ForceWithSound => Some(SharedString::from(lookup(
+            locale,
+            LangKey::ComposerSendWithSound,
+        ))),
+        _ if ghost_silent.is_active() => Some(SharedString::from("Ghost silent send")),
+        _ => None,
     }
 }
 

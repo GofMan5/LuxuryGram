@@ -33,6 +33,7 @@ pub mod context_menus;
 pub mod control_center;
 pub mod dialogs;
 mod dialogs_header;
+mod dialogs_row;
 pub mod error;
 pub mod fonts;
 pub mod icons;
@@ -269,9 +270,20 @@ impl LuxuryGramShell {
 
     fn sync_snapshot_derived(&mut self, snap: &UiSnapshot, cx: &mut Context<'_, Self>) {
         self.state.sync_from_snapshot(snap);
+        let locale = self.state.locale;
+        let (search_ph, composer_ph) = match locale {
+            luxurygram_l10n::Locale::Ru => ("Поиск", "Сообщение..."),
+            _ => ("Search", "Message..."),
+        };
+        self.search_input
+            .update(cx, |input, _| input.set_placeholder(search_ph));
+        self.composer_input
+            .update(cx, |input, _| input.set_placeholder(composer_ph));
         cx.update_global::<LuxuryTheme, _>(|theme, _| {
             theme.sync_from_settings(&snap.control_center.settings);
         });
+        let reduce_motion = LuxuryTheme::of(cx).motion == MotionSetting::Reduced;
+        cx.set_reduce_motion(reduce_motion);
 
         let active_pair = snap.active_chat.map(|p| (p, snap.active_topic));
         let msg_count = snap.messages.len();
@@ -377,9 +389,20 @@ impl Render for LuxuryGramShell {
             .bg(theme.window_bg)
             .text_color(theme.text_primary)
             .child(titlebar_el)
-            .child(workspace_el)
-            .when_some(overlay_el, ParentElement::child)
-            .when_some(toasts_el, ParentElement::child)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .w_full()
+                    .overflow_hidden()
+                    .child(workspace_el)
+                    .when(self.state.main_menu_open.is_enabled(), |el| {
+                        el.child(self.build_main_menu_overlay(&snap, &theme, cx))
+                    })
+                    .when_some(overlay_el, ParentElement::child)
+                    .when_some(toasts_el, ParentElement::child),
+            )
     }
 }
 

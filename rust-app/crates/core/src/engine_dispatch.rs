@@ -22,6 +22,9 @@ use crate::engine_ops::{
     handle_delete_messages, handle_forward_messages, handle_send_text, ingest_and_filter_page,
     sync_webapp_proxy,
 };
+use crate::engine_prefetch::{
+    ensure_qr_poller, spawn_avatar_prefetch, spawn_media_prefetch, stop_qr_poller,
+};
 use crate::engine_preview::proxy_to_webapp_config;
 use crate::engine_updates::sync_account_workspace;
 use crate::runtime::StorageWriteOp;
@@ -78,8 +81,13 @@ fn apply_auth_outcome(
 ) {
     match res {
         Ok(next_auth) => {
-            if let AuthState::Authorized { account } = next_auth {
-                sync_account_workspace(state, account);
+            match &next_auth {
+                AuthState::QrTokenPending { .. } => ensure_qr_poller(state),
+                AuthState::Authorized { account } => {
+                    stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify);
+                    sync_account_workspace(state, *account);
+                }
+                _ => stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify),
             }
             state.auth = next_auth.clone();
             state.publisher.emit(CoreEvent::AuthChanged(next_auth));
@@ -158,6 +166,11 @@ fn dispatch_nav_and_auth(state: &mut EngineState, cmd: CoreCommand) {
                         .fetch_history_page(acc, peer, topic, None, 50),
                 )
             {
+                if state.start_mode == crate::engine::EngineStartMode::Live {
+                    spawn_media_prefetch(state, acc, &page);
+                    let senders: Vec<_> = page.iter().map(|m| m.sender).collect();
+                    spawn_avatar_prefetch(state, acc, senders);
+                }
                 ingest_and_filter_page(state, acc, peer, topic, page);
             }
         }
@@ -408,6 +421,7 @@ fn dispatch_settings_and_network(state: &mut EngineState, cmd: CoreCommand) {
                     ToggleState::Disabled
                 };
                 state.player.set_remember_all(remember_all);
+                state.locale_overridden = true;
                 state.settings = next;
                 state.persist_settings();
             }

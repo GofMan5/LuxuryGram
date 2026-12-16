@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use bytes::Bytes;
 use compact_str::CompactString;
 use foldhash::HashMap;
 use luxurygram_domain::{
@@ -15,6 +16,9 @@ use luxurygram_domain::{
 use luxurygram_l10n::{Locale, format_peer_id};
 
 use crate::accounts::{CounterVisibility, MultiAccountManager};
+use crate::engine_folders::{
+    collect_dialog_folder_tags, compute_folder_badge, matches_folder, sanitize_single_line,
+};
 use crate::filters::FilterEngine;
 use crate::ghost::{GhostEngine, ProxyPresence};
 use crate::timeline::{FilterDisplayMode, TimelineManager, TimestampPrecision};
@@ -35,6 +39,7 @@ pub(crate) struct DialogEntry {
     pub(crate) unread_count: u32,
     pub(crate) unread_mentions: u32,
     pub(crate) flags: DialogRowFlags,
+    pub(crate) status_label: CompactString,
     pub(crate) is_admin: ToggleState,
     pub(crate) action_label: Option<CompactString>,
     pub(crate) folder_ids: Vec<i32>,
@@ -133,17 +138,16 @@ pub(crate) fn compute_connection_phase(
     {
         return ConnectionPhase::PoweredOff;
     }
-    if matches!(auth, AuthState::LoggedOut) {
-        return ConnectionPhase::Connected {
-            via_websocket: matches!(settings.ws_transport_mode, WsTransportMode::Always),
-            dc_id: DcId::DC1,
-            rtt_ms,
-        };
+    if !matches!(auth, AuthState::Authorized { .. }) || rtt_ms == 0 {
+        return ConnectionPhase::Connecting;
     }
+    let dc_id = active
+        .and_then(|id| accounts.get(id))
+        .map_or(DcId::DC1, |p| p.home_dc);
     ConnectionPhase::Connected {
         via_websocket: !matches!(settings.ws_transport_mode, WsTransportMode::Off)
             && !settings.proxy.is_explicit_proxy(),
-        dc_id: DcId::DC1,
+        dc_id,
         rtt_ms,
     }
 }
@@ -165,6 +169,8 @@ pub(crate) struct SnapshotInputs<'a> {
     pub(crate) revision_counts: &'a HashMap<FullMsgId, u16>,
     pub(crate) translations: &'a HashMap<FullMsgId, CompactString>,
     pub(crate) rekeys: Arc<[(FullMsgId, FullMsgId)]>,
+    pub(crate) avatars: &'a HashMap<PeerId, Bytes>,
+    pub(crate) media_thumbs: &'a HashMap<FullMsgId, Bytes>,
     pub(crate) downloads: DownloadsSnapshot,
     pub(crate) player: PlayerSnapshot,
     pub(crate) funstat: FunStatSnapshot,
@@ -186,7 +192,7 @@ pub(crate) fn build_ui_snapshot(inputs: SnapshotInputs<'_>) -> UiSnapshot {
     } else {
         CounterVisibility::Visible
     };
-    let folders = project_folder_rows(inputs.folders, inputs.settings, counter_vis);
+    let folders = project_folder_rows(inputs.folders, inputs.dialogs, inputs.settings, counter_vis);
     let dialogs = project_dialog_rows(&inputs, active_account, counter_vis);
 
     let precision = if inputs
@@ -200,9 +206,8 @@ pub(crate) fn build_ui_snapshot(inputs: SnapshotInputs<'_>) -> UiSnapshot {
     };
 
     let messages: Arc<[MessageRowSnapshot]> = if let Some(peer) = inputs.active_chat {
-        inputs
-            .timeline
-            .build_snapshot_rows(&crate::timeline::TimelineSnapshotQuery {
+        inputs.timeline.build_snapshot_rows_cached(
+            &crate::timeline::TimelineSnapshotQuery {
                 peer,
                 topic: inputs.active_topic,
                 precision,
@@ -210,7 +215,10 @@ pub(crate) fn build_ui_snapshot(inputs: SnapshotInputs<'_>) -> UiSnapshot {
                 revision_counts: inputs.revision_counts,
                 translations: inputs.translations,
                 utc_offset_seconds: 0,
-            })
+            },
+            Some(inputs.avatars),
+            Some(inputs.media_thumbs),
+        )
     } else {
         Arc::from([])
     };
@@ -275,6 +283,7 @@ pub(crate) fn build_ui_snapshot(inputs: SnapshotInputs<'_>) -> UiSnapshot {
 
 fn project_folder_rows(
     folders: &[FolderSpec],
+    dialogs: &[DialogEntry],
     settings: &LuxurySettings,
     counter_vis: CounterVisibility,
 ) -> Vec<FolderSpec> {
@@ -288,6 +297,11 @@ fn project_folder_rows(
         .map(|mut folder| {
             if counter_vis == CounterVisibility::Hidden {
                 folder.unread_count = 0;
+                folder.has_unmuted_unread = false;
+            } else {
+                let (unread, has_unmuted) = compute_folder_badge(dialogs, &folder);
+                folder.unread_count = unread;
+                folder.has_unmuted_unread = has_unmuted;
             }
             folder
         })
@@ -301,10 +315,18 @@ fn project_dialog_rows(
 ) -> Vec<DialogRowSnapshot> {
     let hide_counters = counter_vis == CounterVisibility::Hidden;
     let revealed = inputs.hidden_entries_revealed.is_enabled();
+    let active_folder = inputs
+        .folders
+        .iter()
+        .find(|f| f.id == inputs.active_folder_id);
+
     let mut filtered: Vec<&DialogEntry> = inputs
         .dialogs
         .iter()
-        .filter(|d| inputs.active_folder_id == 0 || d.folder_ids.contains(&inputs.active_folder_id))
+        .filter(|d| match active_folder {
+            Some(folder) => matches_folder(d, folder),
+            None => inputs.active_folder_id == 0 && !d.flags.contains(DialogRowFlags::IS_ARCHIVED),
+        })
         .filter(|d| revealed || !inputs.settings.hidden_chats.contains(&d.peer))
         .filter(|d| match inputs.settings.dialog_filter_bar {
             DialogFilterBar::Unread => d.unread_count > 0 || d.unread_mentions > 0,
@@ -313,9 +335,19 @@ fn project_dialog_rows(
         })
         .collect();
 
+    let is_folder_pinned = |d: &DialogEntry| -> bool {
+        if let Some(folder) = active_folder
+            && folder.id != 0
+        {
+            folder.pinned_peers.contains(&d.peer)
+        } else {
+            d.flags.contains(DialogRowFlags::PINNED)
+        }
+    };
+
     match inputs.settings.dialog_sort_mode {
         DialogSortMode::Default => {
-            filtered.sort_by_key(|d| !d.flags.contains(DialogRowFlags::PINNED));
+            filtered.sort_by_key(|d| !is_folder_pinned(d));
         }
         DialogSortMode::DateNewestFirst => {
             filtered.sort_by(|a, b| {
@@ -338,6 +370,7 @@ fn project_dialog_rows(
         .into_iter()
         .map(|d| {
             let mut flags = d.flags;
+            flags.set(DialogRowFlags::PINNED, is_folder_pinned(d));
             if let Some(acc) = active_account {
                 let watched = inputs.watcher.is_watched(acc, d.peer) == WatchedDialogState::Watched;
                 flags.set(DialogRowFlags::WATCHED, watched);
@@ -350,13 +383,16 @@ fn project_dialog_rows(
                 preview: if streamer {
                     CompactString::const_new("[hidden in streamer mode]")
                 } else {
-                    d.preview.clone()
+                    sanitize_single_line(&d.preview)
                 },
                 time_label: d.time_label.clone(),
                 unread_count: if hide_counters { 0 } else { d.unread_count },
                 unread_mentions: if hide_counters { 0 } else { d.unread_mentions },
                 flags,
                 action_label: d.action_label.clone(),
+                status_label: d.status_label.clone(),
+                folder_tags: collect_dialog_folder_tags(d, inputs.folders),
+                avatar_bytes: inputs.avatars.get(&d.peer).cloned(),
             }
         })
         .collect()
@@ -404,6 +440,12 @@ fn build_inspector_snapshot(
                         revision_count: inputs.revision_counts.get(&rec.id).copied().unwrap_or(0),
                         translated_text: None,
                         media: rec.media.clone(),
+                        avatar_bytes: inputs.avatars.get(&rec.sender).cloned(),
+                        media_bytes: inputs
+                            .media_thumbs
+                            .get(&rec.id)
+                            .cloned()
+                            .or_else(|| rec.media.as_ref().and_then(|m| m.thumbnail_bytes.clone())),
                     }
                 })
                 .collect();

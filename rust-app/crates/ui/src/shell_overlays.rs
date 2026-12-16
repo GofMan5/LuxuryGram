@@ -9,10 +9,12 @@ use luxurygram_domain::{CoreCommand, FullMsgId, TopicId, UiSnapshot};
 use crate::LuxuryGramShell;
 use crate::command_palette::{CommandPaletteActions, PaletteAction, render_command_palette};
 use crate::control_center::{ControlCenterActions, ControlCenterInputs, render_control_center};
-use crate::state::{ActiveOverlay, ControlCenterTab};
+use crate::modals::{MainMenuActions, render_main_menu_drawer};
+use crate::state::{ActiveOverlay, ControlCenterTab, InspectorVisibility};
 use crate::telemetry_hud::render_telemetry_hud;
 use crate::theme::LuxuryTheme;
 use crate::timeline::{ForwardModalActions, render_forward_modal};
+use crate::titlebar::next_streamer_command;
 
 impl LuxuryGramShell {
     pub(super) fn render_active_overlay(
@@ -246,5 +248,82 @@ impl LuxuryGramShell {
             &actions,
         )
         .into_any_element()
+    }
+
+    pub(super) fn build_main_menu_overlay(
+        &self,
+        snap: &UiSnapshot,
+        theme: &LuxuryTheme,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let b = Arc::clone(&self.bridge);
+        let w_close = cx.entity().downgrade();
+        let w_acct = cx.entity().downgrade();
+        let w_ov = cx.entity().downgrade();
+        let w_insp = cx.entity().downgrade();
+        let w_ghost = cx.entity().downgrade();
+        let w_stream = cx.entity().downgrade();
+        let w_add = cx.entity().downgrade();
+
+        let actions = MainMenuActions {
+            on_close: Rc::new(move |_, cx| {
+                let _ = w_close.update(cx, |shell, cx| {
+                    shell.state.main_menu_open = luxurygram_domain::ToggleState::Disabled;
+                    shell.state.main_menu_accounts_expanded =
+                        luxurygram_domain::ToggleState::Disabled;
+                    cx.notify();
+                });
+            }),
+            on_toggle_accounts: Rc::new(move |_, cx| {
+                let _ = w_acct.update(cx, |shell, cx| {
+                    shell.state.main_menu_accounts_expanded =
+                        if shell.state.main_menu_accounts_expanded.is_enabled() {
+                            luxurygram_domain::ToggleState::Disabled
+                        } else {
+                            luxurygram_domain::ToggleState::Enabled
+                        };
+                    cx.notify();
+                });
+            }),
+            on_command: Rc::new(move |cmd| b.dispatch(cmd)),
+            on_open_overlay: Rc::new(move |ov, _, cx| {
+                let _ = w_ov.update(cx, |shell, cx| {
+                    shell.state.overlay = ov.clone();
+                    cx.notify();
+                });
+            }),
+            on_open_inspector: Rc::new(move |tab, _, cx| {
+                let _ = w_insp.update(cx, |shell, cx| {
+                    shell.state.inspector_visibility = InspectorVisibility::Expanded;
+                    shell.state.inspector_tab = tab;
+                    cx.notify();
+                });
+            }),
+            on_toggle_ghost: Rc::new(move |_, cx| {
+                let _ = w_ghost.update(cx, |shell, _| {
+                    let s = shell.bridge.snapshot();
+                    shell.toggle_master_ghost(&s);
+                });
+            }),
+            on_toggle_streamer: Rc::new(move |_, cx| {
+                let _ = w_stream.update(cx, |shell, _| {
+                    let s = shell.bridge.snapshot();
+                    shell.bridge.dispatch(next_streamer_command(&s));
+                });
+            }),
+            on_add_account: Rc::new(move |_, cx| {
+                let _ = w_add.update(cx, |shell, _| {
+                    shell.bridge.dispatch(CoreCommand::StartQrLogin);
+                });
+            }),
+        };
+
+        render_main_menu_drawer(
+            snap,
+            self.state.main_menu_accounts_expanded,
+            self.state.locale,
+            theme,
+            &actions,
+        )
     }
 }

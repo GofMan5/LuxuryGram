@@ -54,14 +54,18 @@ impl AssetSource for LuxuryAssetSource {
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let prefix = normalize_asset_key(path);
-        Ok(ASSET_ENTRIES
-            .iter()
-            .filter_map(|&(entry_path, _)| {
-                (prefix.is_empty() || entry_path.starts_with(prefix))
-                    .then_some(SharedString::from(entry_path))
-            })
-            .collect())
+        let trimmed = path.trim_start_matches('/');
+        let mut out = Vec::with_capacity(ASSET_ENTRIES.len() * 2);
+        for &(entry_path, _) in &ASSET_ENTRIES {
+            let prefixed = format!("icons/{entry_path}");
+            if trimmed.is_empty() || prefixed.starts_with(trimmed) {
+                out.push(SharedString::from(prefixed));
+            }
+            if trimmed.is_empty() || entry_path.starts_with(trimmed) {
+                out.push(SharedString::from(entry_path));
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -116,25 +120,24 @@ mod tests {
 
         let source = LuxuryAssetSource::new();
         let listed = source.list("").expect("asset listing must succeed");
-        assert_eq!(listed.len(), 126);
+        assert_eq!(listed.len(), ASSET_ENTRIES.len() * 2);
 
-        let loaded = source
-            .load("brand/icon256.ico")
-            .expect("asset lookup must succeed")
-            .expect("brand/icon256.ico must be embedded");
-        assert_eq!(loaded.len(), 128_880);
-
-        for ui_key in [
+        let registry = gpui::AssetRegistry::from(source);
+        for required_key in [
             "icons/default/app.png",
-            "icons/ui/luxury/ghost.png",
             "icons/ui/folders/folders_all.svg",
+            "icons/ui/common/close.svg",
+            "icons/ui/luxury/ghost.png",
             "icons/ui/common/search.png",
+            "brand/icon256.ico",
         ] {
-            let payload = source
-                .load(ui_key)
-                .expect("UI asset lookup must succeed")
-                .expect("synced UI asset must be embedded");
-            assert!(!payload.is_empty(), "embedded UI asset must not be empty");
+            let loaded = registry
+                .load(required_key)
+                .unwrap_or_else(|| panic!("AssetRegistry missing required key `{required_key}`"));
+            assert!(
+                !loaded.is_empty(),
+                "embedded asset `{required_key}` must not be empty"
+            );
         }
     }
 }

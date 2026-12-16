@@ -2,16 +2,22 @@
 
 use std::sync::Arc;
 
+use bytes::Bytes;
 use compact_str::CompactString;
 use luxurygram_domain::{
-    AccountId, AuthState, CoreEvent, DialogRowFlags, FolderIcon, FolderSpec, FullMsgId,
-    MediaDownloadOutput, MessageRecord, MsgFlags, MsgId, PeerId, SpyToggles, ToggleState, TopicId,
-    TransportDialog, TransportTransferProgress, TransportUpdate, WatcherEventKind,
+    AccountId, AuthState, CoreEvent, DcId, DialogFilterFlags, DialogRowFlags, DomainError,
+    FolderIcon, FolderSpec, FullMsgId, MediaDownloadOutput, MessageRecord, MsgFlags, MsgId, PeerId,
+    SpyToggles, ToggleState, TopicId, TransportDialog, TransportTransferProgress, TransportUpdate,
+    WatcherEventKind,
 };
 use luxurygram_l10n::format_deleted_count;
 
 use crate::engine::EngineState;
+use crate::engine_folders::detect_russian_from_workspace;
 use crate::engine_ops::ingest_and_filter_page;
+use crate::engine_prefetch::{
+    ensure_qr_poller, spawn_avatar_prefetch, spawn_media_prefetch, spawn_rtt_probe, stop_qr_poller,
+};
 use crate::engine_preview::DialogEntry;
 use crate::message_details::format_clock_time;
 use crate::runtime::StorageWriteOp;
@@ -28,6 +34,16 @@ pub(crate) enum EngineAsyncMsg {
         id: FullMsgId,
         result: Result<MediaDownloadOutput, String>,
     },
+    AvatarLoaded {
+        peer: PeerId,
+        bytes: Option<Bytes>,
+    },
+    MediaThumbLoaded {
+        id: FullMsgId,
+        bytes: Option<Bytes>,
+    },
+    QrLoginResult(Box<Result<AuthState, DomainError>>),
+    ProbeRttMs(u32),
 }
 
 /// Ensures one background `subscribe_updates` listener is active for `account`.
@@ -55,11 +71,13 @@ pub(crate) fn spawn_account_update_listener(state: &mut EngineState, account: Ac
 
 /// Synchronizes account profile, dialogs, and folder tabs after authorization or account switch.
 pub(crate) fn sync_account_workspace(state: &mut EngineState, account: AccountId) {
+    let mut home_dc = DcId::DC1;
     if let Ok(profile) = state
         .pools
         .tokio_handle()
         .block_on(state.ports.transport.fetch_account_profile(account))
     {
+        home_dc = profile.home_dc;
         let _ = state.accounts.upsert_account(profile);
     }
     let _ = state.accounts.select_account(account);
@@ -90,19 +108,33 @@ pub(crate) fn sync_account_workspace(state: &mut EngineState, account: AccountId
                     title: CompactString::const_new("All Chats"),
                     icon: FolderIcon::All,
                     unread_count: 0,
+                    has_unmuted_unread: false,
+                    flags: DialogFilterFlags::empty(),
+                    pinned_peers: Vec::new(),
                     include_peers: Vec::new(),
                     exclude_peers: Vec::new(),
+                    color_id: None,
                 },
             );
         }
         state.folders = fetched_folders;
     }
 
+    if !state.locale_overridden
+        && state.settings.locale_code != "ru"
+        && detect_russian_from_workspace(&state.dialogs, &state.folders)
+    {
+        state.settings.locale_code = CompactString::const_new("ru");
+    }
+
+    let dialog_peers: Vec<PeerId> = state.dialogs.iter().map(|d| d.peer).collect();
+    spawn_avatar_prefetch(state, account, dialog_peers);
+    spawn_rtt_probe(state, home_dc);
     spawn_account_update_listener(state, account);
 }
 
 fn dialog_entry_from_transport(td: TransportDialog) -> DialogEntry {
-    let mut flags = DialogRowFlags::empty();
+    let mut flags = td.dialog_flags;
     flags.set(DialogRowFlags::PINNED, td.is_pinned);
     flags.set(DialogRowFlags::MUTED, td.is_muted);
     flags.set(DialogRowFlags::ONLINE, td.is_online);
@@ -122,6 +154,7 @@ fn dialog_entry_from_transport(td: TransportDialog) -> DialogEntry {
         unread_count: td.unread_count,
         unread_mentions: td.unread_mentions,
         flags,
+        status_label: td.status_label,
         is_admin: td.admin,
         action_label: None,
         folder_ids: td.folder_ids,
@@ -157,6 +190,49 @@ pub(crate) fn apply_async_msg(state: &mut EngineState, msg: EngineAsyncMsg) {
                 state.emit_error(&err);
             }
         },
+        EngineAsyncMsg::AvatarLoaded { peer, bytes } => {
+            if let Some(raw) = bytes {
+                state.avatars.insert(peer, raw);
+            }
+        }
+        EngineAsyncMsg::MediaThumbLoaded { id, bytes } => {
+            if let Some(raw) = bytes {
+                state.media_thumbs.insert(id, raw);
+            }
+        }
+        EngineAsyncMsg::QrLoginResult(res) => handle_async_qr_result(state, *res),
+        EngineAsyncMsg::ProbeRttMs(rtt) => {
+            state.last_rtt_ms = rtt;
+        }
+    }
+}
+
+fn handle_async_qr_result(state: &mut EngineState, res: Result<AuthState, DomainError>) {
+    if !matches!(
+        state.auth,
+        AuthState::LoggedOut | AuthState::QrTokenPending { .. }
+    ) {
+        stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify);
+        return;
+    }
+    match res {
+        Ok(AuthState::LoggedOut) => {}
+        Ok(next_auth) => {
+            match &next_auth {
+                AuthState::QrTokenPending { .. } => ensure_qr_poller(state),
+                AuthState::Authorized { account } => {
+                    stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify);
+                    sync_account_workspace(state, *account);
+                }
+                _ => stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify),
+            }
+            state.auth = next_auth.clone();
+            state.publisher.emit(CoreEvent::AuthChanged(next_auth));
+        }
+        Err(err) => {
+            stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify);
+            state.emit_error(&err);
+        }
     }
 }
 
@@ -214,6 +290,10 @@ fn handle_new_message_update(state: &mut EngineState, account: AccountId, messag
     let date_unix = message.date_unix;
 
     if state.accounts.active_account().is_none_or(|a| a == account) {
+        if state.start_mode == crate::engine::EngineStartMode::Live {
+            spawn_media_prefetch(state, account, std::slice::from_ref(&message));
+            spawn_avatar_prefetch(state, account, vec![message.sender]);
+        }
         ingest_and_filter_page(state, account, peer, topic, vec![message]);
     }
 

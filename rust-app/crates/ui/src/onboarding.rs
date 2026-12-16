@@ -11,9 +11,7 @@ use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{
-    ButtonVariant, action_pill, glass_card, pill_badge, render_qr_matrix,
-};
+use crate::components::widgets::{ButtonVariant, action_pill, glass_card, render_qr_matrix};
 use crate::onboarding_cards::{render_bot_token_card, render_lock_card, render_password_card};
 use crate::state::{OnboardingMode, QrMatrixCache};
 use crate::theme::{LuxuryTheme, with_alpha};
@@ -68,7 +66,59 @@ pub fn render_onboarding_workspace(
         snapshot.auth,
         AuthState::LoggedOut | AuthState::QrTokenPending { .. } | AuthState::AwaitingPhone
     );
-    let card_body = match &snapshot.auth {
+    let card_body = render_onboarding_card_body(snapshot, locale, mode, inputs, theme, actions);
+
+    let notice_banner = inputs.inline_notice.map(|msg| {
+        div()
+            .w_full()
+            .p(px(10.0))
+            .rounded(px(theme.menu_radius))
+            .bg(with_alpha(theme.danger, 0.16))
+            .border_1()
+            .border_color(theme.danger)
+            .text_color(theme.danger)
+            .text_size(px(12.5))
+            .child(msg.to_string())
+    });
+
+    let mode_switcher = if is_entry_stage {
+        Some(render_entry_mode_tabs(mode, theme, &actions.on_switch_mode))
+    } else {
+        None
+    };
+
+    let card = glass_card(theme)
+        .w(px(440.0))
+        .p(px(28.0))
+        .gap(px(16.0))
+        .bg(theme.sidebar_bg)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .child(render_onboarding_header(locale, theme))
+        .when_some(mode_switcher, ParentElement::child)
+        .when_some(notice_banner, ParentElement::child)
+        .child(card_body);
+
+    div()
+        .flex()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .w_full()
+        .h_full()
+        .bg(theme.window_bg)
+        .child(card)
+}
+
+fn render_onboarding_card_body(
+    snapshot: &UiSnapshot,
+    locale: Locale,
+    mode: OnboardingMode,
+    inputs: &OnboardingInputs<'_>,
+    theme: &LuxuryTheme,
+    actions: &OnboardingActions,
+) -> Div {
+    match &snapshot.auth {
         AuthState::LoggedOut | AuthState::QrTokenPending { .. }
             if mode == OnboardingMode::QrCode =>
         {
@@ -127,76 +177,38 @@ pub fn render_onboarding_workspace(
             &actions.on_submit_active_field,
         ),
         _ => div().child("Ready"),
-    };
-
-    let notice_banner = inputs.inline_notice.map(|msg| {
-        div()
-            .w_full()
-            .p(px(10.0))
-            .rounded(px(theme.menu_radius))
-            .bg(with_alpha(theme.danger, 0.16))
-            .border_1()
-            .border_color(theme.danger)
-            .text_color(theme.danger)
-            .text_size(px(12.5))
-            .child(msg.to_string())
-    });
-
-    let mode_switcher = if is_entry_stage {
-        Some(render_entry_mode_tabs(mode, theme, &actions.on_switch_mode))
-    } else {
-        None
-    };
-
-    let card = glass_card(theme)
-        .w(px(460.0))
-        .p(px(28.0))
-        .gap(px(16.0))
-        .child(render_onboarding_header(locale, theme))
-        .when_some(mode_switcher, ParentElement::child)
-        .when_some(notice_banner, ParentElement::child)
-        .child(card_body);
-
-    div()
-        .flex()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .w_full()
-        .h_full()
-        .bg(theme.window_bg)
-        .child(card)
+    }
 }
 
 fn render_onboarding_header(locale: Locale, theme: &LuxuryTheme) -> Div {
     div()
         .flex()
         .items_center()
-        .justify_between()
+        .gap(px(12.0))
+        .child(crate::icons::app_icon_emblem(
+            luxurygram_domain::settings::AppIconKind::Default,
+            40.0,
+            theme,
+        ))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
+                .gap(px(3.0))
                 .child(
                     div()
                         .text_color(theme.text_primary)
-                        .text_size(px(22.0))
+                        .text_size(px(20.0))
                         .font_weight(FontWeight::BOLD)
                         .child(lookup(locale, LangKey::AuthWelcomeTitle)),
                 )
                 .child(
                     div()
                         .text_color(theme.text_secondary)
-                        .text_size(px(13.0))
+                        .text_size(px(12.5))
                         .child(lookup(locale, LangKey::AuthWelcomeSubtitle)),
                 ),
         )
-        .child(pill_badge(
-            "LuxuryGram",
-            with_alpha(theme.gold_badge, 0.2),
-            theme.gold_badge,
-        ))
 }
 
 fn render_qr_card(
@@ -209,21 +221,32 @@ fn render_qr_card(
 ) -> Div {
     let emit = Rc::clone(on_command);
     let switch_phone = Rc::clone(on_switch_phone);
+    let loading_label = match locale {
+        Locale::Ru => "Загрузка QR-кода…",
+        _ => "Loading QR code…",
+    };
     let qr_widget = match (auth, qr_cache) {
-        (AuthState::QrTokenPending { .. }, Some(matrix)) => render_qr_matrix(matrix, 196.0, theme),
+        (AuthState::QrTokenPending { .. }, Some(matrix)) => render_qr_matrix(matrix, 200.0, theme),
         _ => div()
             .flex()
+            .flex_col()
             .items_center()
             .justify_center()
-            .w(px(210.0))
-            .h(px(210.0))
-            .rounded(px(18.0))
-            .bg(theme.surface_elevated)
+            .gap(px(10.0))
+            .w(px(224.0))
+            .h(px(224.0))
+            .rounded(px(16.0))
+            .bg(theme.input_bg)
             .border_1()
             .border_color(theme.border_subtle)
             .text_color(theme.text_secondary)
             .text_size(px(12.5))
-            .child(lookup(locale, LangKey::TitlebarConnecting)),
+            .child(crate::icons::app_icon_emblem(
+                luxurygram_domain::settings::AppIconKind::Default,
+                36.0,
+                theme,
+            ))
+            .child(loading_label),
     };
 
     div()

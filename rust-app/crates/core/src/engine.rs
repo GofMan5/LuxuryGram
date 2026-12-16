@@ -3,22 +3,27 @@
 
 use core::fmt;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::thread::JoinHandle;
 
+use bytes::Bytes;
 use compact_str::CompactString;
 use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use luxurygram_domain::{
-    AccountId, AudioEnginePort, AuthState, ClockPort, CoreCommand, CoreEvent, DomainError,
-    FullMsgId, FunStatSnapshot, GeneralToggles, LuxurySettings, MediaCachePort, PeerId, SpyToggles,
+    AccountId, AudioEnginePort, AuthState, ClockPort, CoreCommand, CoreEvent, FullMsgId,
+    FunStatSnapshot, GeneralToggles, LuxurySettings, MediaCachePort, PeerId, SpyToggles,
     ToggleState, TopicId, TranslatorPort, TransportPort, UiSnapshot,
 };
 use luxurygram_l10n::Locale;
 use parking_lot::Mutex;
+use tokio::sync::Notify;
 
 use crate::accounts::MultiAccountManager;
 use crate::engine_dispatch::handle_command;
 use crate::engine_downloads::DownloadsManager;
 use crate::engine_features::PlayerController;
+use crate::engine_folders::detect_system_russian_locale;
+use crate::engine_prefetch::{spawn_auto_qr_login, spawn_luxury_worker, stop_qr_poller};
 use crate::engine_preview::{
     DialogEntry, SnapshotInputs, build_ui_snapshot, proxy_to_webapp_config, resolve_locale,
 };
@@ -27,7 +32,7 @@ use crate::engine_updates::{EngineAsyncMsg, apply_async_msg, spawn_account_updat
 use crate::error::CoreError;
 use crate::filters::FilterEngine;
 use crate::funstat::FunStatClient;
-use crate::ghost::{GhostEngine, LUXURY_WORKER_INTERVAL, LuxuryWorker, OfflineStatusSender};
+use crate::ghost::{GhostEngine, LuxuryWorker};
 use crate::runtime::{
     ComputeBudget, EngineHandles, RuntimePools, SnapshotPublisher, StoragePorts, StorageWriteOp,
     StorageWriterActor, create_engine_buses,
@@ -72,19 +77,6 @@ pub enum EngineStartMode {
     PreviewWorkspace,
 }
 
-struct TransportOfflineSender {
-    transport: Arc<dyn TransportPort>,
-}
-
-impl OfflineStatusSender for TransportOfflineSender {
-    fn send_offline_packet(
-        &self,
-        account: AccountId,
-    ) -> luxurygram_domain::BoxFuture<'_, Result<(), DomainError>> {
-        self.transport.set_offline_status(account)
-    }
-}
-
 pub(crate) struct EngineState {
     pub(crate) ports: CorePorts,
     pub(crate) pools: RuntimePools,
@@ -94,6 +86,14 @@ pub(crate) struct EngineState {
     pub(crate) webapp_proxy: Option<WebAppLoopbackProxy>,
     pub(crate) async_tx: flume::Sender<EngineAsyncMsg>,
     pub(crate) subscribed_accounts: HashSet<AccountId>,
+    pub(crate) avatars: HashMap<PeerId, Bytes>,
+    pub(crate) avatar_attempted: HashSet<PeerId>,
+    pub(crate) media_thumbs: HashMap<FullMsgId, Bytes>,
+    pub(crate) media_attempted: HashSet<FullMsgId>,
+    pub(crate) locale_overridden: bool,
+    pub(crate) start_mode: EngineStartMode,
+    pub(crate) qr_poll_running: Arc<AtomicBool>,
+    pub(crate) qr_stop_notify: Arc<Notify>,
     pub(crate) downloads: DownloadsManager,
     pub(crate) player: PlayerController,
     pub(crate) funstat: FunStatSnapshot,
@@ -156,10 +156,12 @@ impl CoreEngine {
         let (async_tx, async_rx) = flume::bounded::<EngineAsyncMsg>(512);
         let mut state =
             build_initial_engine_state(ports, pools, publisher, storage_actor, async_tx, mode)?;
-        if mode == EngineStartMode::Live
-            && let Some(active_acc) = state.accounts.active_account()
-        {
-            spawn_account_update_listener(&mut state, active_acc);
+        if mode == EngineStartMode::Live {
+            if let Some(active_acc) = state.accounts.active_account() {
+                spawn_account_update_listener(&mut state, active_acc);
+            } else if matches!(state.auth, AuthState::LoggedOut) {
+                spawn_auto_qr_login(&state);
+            }
         }
         state.publish_snapshot(0);
 
@@ -214,6 +216,35 @@ impl Drop for CoreEngine {
     }
 }
 
+fn load_initial_settings(
+    ports: &CorePorts,
+    pools: &RuntimePools,
+) -> (
+    LuxurySettings,
+    bool,
+    Vec<luxurygram_domain::RegexFilterSpec>,
+) {
+    let mut settings = pools
+        .tokio_handle()
+        .block_on(ports.storage.settings.load_settings())
+        .unwrap_or_default();
+    let locale_overridden = settings != LuxurySettings::default();
+    if !locale_overridden && detect_system_russian_locale() {
+        settings.locale_code = CompactString::const_new("ru");
+    }
+    let loaded_filters = pools
+        .tokio_handle()
+        .block_on(ports.storage.archive.load_filters())
+        .unwrap_or_default();
+    let receive_only = if settings.spy.contains(SpyToggles::RECEIVE_ONLY_MODE) {
+        ToggleState::Enabled
+    } else {
+        ToggleState::Disabled
+    };
+    let _ = ports.transport.set_receive_only_mode(None, receive_only);
+    (settings, locale_overridden, loaded_filters)
+}
+
 fn build_initial_engine_state(
     ports: CorePorts,
     pools: RuntimePools,
@@ -222,14 +253,7 @@ fn build_initial_engine_state(
     async_tx: flume::Sender<EngineAsyncMsg>,
     mode: EngineStartMode,
 ) -> Result<EngineState, CoreError> {
-    let settings = pools
-        .tokio_handle()
-        .block_on(ports.storage.settings.load_settings())
-        .unwrap_or_default();
-    let loaded_filters = pools
-        .tokio_handle()
-        .block_on(ports.storage.archive.load_filters())
-        .unwrap_or_default();
+    let (settings, locale_overridden, loaded_filters) = load_initial_settings(&ports, &pools);
     let mut accounts = MultiAccountManager::new();
     let mut ghost = GhostEngine::new(settings.ghost.clone());
     ghost.force_cli_ghost(ToggleState::Disabled);
@@ -256,12 +280,6 @@ fn build_initial_engine_state(
     } else {
         PreviewSeedData::default()
     };
-    let receive_only = if settings.spy.contains(SpyToggles::RECEIVE_ONLY_MODE) {
-        ToggleState::Enabled
-    } else {
-        ToggleState::Disabled
-    };
-    let _ = ports.transport.set_receive_only_mode(None, receive_only);
     let remember_all = if settings
         .general
         .contains(GeneralToggles::REMEMBER_ALL_PLAYBACK_POSITIONS)
@@ -293,6 +311,14 @@ fn build_initial_engine_state(
         webapp_proxy,
         async_tx,
         subscribed_accounts: HashSet::new(),
+        avatars: seed_data.avatars,
+        avatar_attempted: HashSet::new(),
+        media_thumbs: HashMap::new(),
+        media_attempted: HashSet::new(),
+        locale_overridden,
+        start_mode: mode,
+        qr_poll_running: Arc::new(AtomicBool::new(false)),
+        qr_stop_notify: Arc::new(Notify::new()),
         downloads,
         player,
         funstat: seed_data.funstat,
@@ -314,35 +340,10 @@ fn build_initial_engine_state(
         revision_counts,
         translations: HashMap::new(),
         pending_msg_seq: -1,
-        last_rtt_ms: 42,
+        last_rtt_ms: 0,
         last_db_read_us: 0,
         last_search_us: 0,
     })
-}
-
-fn spawn_luxury_worker(
-    pools: &RuntimePools,
-    worker: &Arc<LuxuryWorker>,
-    transport: &Arc<dyn TransportPort>,
-    settings: &LuxurySettings,
-) {
-    let worker_arc = Arc::clone(worker);
-    let sender: Arc<dyn OfflineStatusSender> = Arc::new(TransportOfflineSender {
-        transport: Arc::clone(transport),
-    });
-    let fallback_flags = settings.ghost.global.flags;
-    pools.tokio_handle().spawn(async move {
-        worker_arc
-            .run_loop(
-                LUXURY_WORKER_INTERVAL,
-                move |_acc| {
-                    fallback_flags
-                        .contains(luxurygram_domain::GhostFlags::SEND_OFFLINE_AFTER_ONLINE)
-                },
-                sender,
-            )
-            .await;
-    });
 }
 
 pub(crate) fn configure_filters_from_settings(
@@ -404,6 +405,7 @@ fn run_command_loop(
             LoopEvent::Async(Err(_)) => {}
         }
     }
+    stop_qr_poller(&state.qr_poll_running, &state.qr_stop_notify);
     state.luxury_worker.stop();
     if let Some(proxy) = state.webapp_proxy.take() {
         proxy.shutdown();
@@ -436,6 +438,8 @@ impl EngineState {
             revision_counts: &self.revision_counts,
             translations: &self.translations,
             rekeys,
+            avatars: &self.avatars,
+            media_thumbs: &self.media_thumbs,
             downloads,
             player,
             funstat,

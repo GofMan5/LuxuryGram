@@ -6,6 +6,7 @@ use bytes::Bytes;
 use compact_str::CompactString;
 use serde::{Deserialize, Serialize};
 
+use crate::boundary::DialogRowFlags;
 use crate::ids::{AccountId, FullMsgId, MsgId, PeerId, TopicId};
 use crate::models::MessageRecord;
 use crate::settings::ToggleState;
@@ -21,7 +22,7 @@ pub struct TransportDialog {
     pub title: CompactString,
     /// Optional `@username` without `@`.
     pub username: Option<CompactString>,
-    /// Latest message snippet.
+    /// Latest single-line sanitized message snippet.
     pub preview: CompactString,
     /// Timestamp of latest message in Unix seconds.
     pub last_message_unix: i64,
@@ -41,6 +42,39 @@ pub struct TransportDialog {
     pub admin: ToggleState,
     /// Cloud folder filter IDs containing this dialog.
     pub folder_ids: Vec<i32>,
+    /// Peer presence/member status subtitle (`"в сети"`, `"last seen recently"`, `"N members"`).
+    #[serde(default)]
+    pub status_label: CompactString,
+    /// Extended dialog metadata flags (`LAST_OUT`, `LAST_READ`, `IS_CONTACT`, `IS_BOT`, `IS_ARCHIVED`, etc.).
+    #[serde(default)]
+    pub dialog_flags: DialogRowFlags,
+}
+
+impl TransportDialog {
+    /// Returns `true` if peer is an address-book contact.
+    pub const fn is_contact(&self) -> bool {
+        self.dialog_flags.contains(DialogRowFlags::IS_CONTACT)
+    }
+
+    /// Returns `true` if peer is a Telegram bot.
+    pub const fn is_bot(&self) -> bool {
+        self.dialog_flags.contains(DialogRowFlags::IS_BOT)
+    }
+
+    /// Returns `true` if dialog is archived (`folder_id == 1`).
+    pub const fn is_archived(&self) -> bool {
+        self.dialog_flags.contains(DialogRowFlags::IS_ARCHIVED)
+    }
+
+    /// Returns `true` if the top message was sent outgoing by the active user.
+    pub const fn last_message_out(&self) -> bool {
+        self.dialog_flags.contains(DialogRowFlags::LAST_OUT)
+    }
+
+    /// Returns `true` if the top outgoing message has been read by the peer.
+    pub const fn last_message_read(&self) -> bool {
+        self.dialog_flags.contains(DialogRowFlags::LAST_READ)
+    }
 }
 
 /// Incremental file transfer progress emitted by [`crate::TransportPort::download_media_file`].

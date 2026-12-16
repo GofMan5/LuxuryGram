@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
+use bytes::Bytes;
 use compact_str::CompactString;
-use foldhash::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use luxurygram_domain::{
-    AccountId, AccountNetworkPower, AccountProfile, DcId, DialogRowFlags, DownloadCategory,
-    DownloadItemSnapshot, DownloadStatus, FolderIcon, FolderSpec, FullMsgId, FunStatSnapshot,
-    FunStatSummaryItem, MsgId, PeerId, PlayerSnapshot, RegexFilterSpec, SessionKeyId, ToggleState,
-    TopicId,
+    AccountId, AccountNetworkPower, AccountProfile, DcId, DialogFilterFlags, DialogRowFlags,
+    DownloadCategory, DownloadItemSnapshot, DownloadStatus, FolderIcon, FolderSpec, FullMsgId,
+    FunStatSnapshot, FunStatSummaryItem, MsgId, PeerId, PlayerSnapshot, RegexFilterSpec,
+    SessionKeyId, ToggleState, TopicId,
 };
 
 use crate::accounts::MultiAccountManager;
@@ -24,6 +25,7 @@ use crate::watcher::AntiRecallAndWatcher;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PreviewSeedData {
     pub(crate) active_chat: Option<PeerId>,
+    pub(crate) avatars: HashMap<PeerId, Bytes>,
     pub(crate) downloads: Vec<DownloadItemSnapshot>,
     pub(crate) player: PlayerSnapshot,
     pub(crate) funstat: FunStatSnapshot,
@@ -110,10 +112,40 @@ pub(crate) fn seed_preview_workspace(
 
     Ok(PreviewSeedData {
         active_chat: Some(peers.alice),
+        avatars: seed_preview_avatars(&peers),
         downloads: seed_downloads(acc_id, acc_alt, &peers),
         player,
         funstat: seed_funstat(peers.alice),
     })
+}
+
+fn seed_preview_avatars(peers: &PreviewPeers) -> HashMap<PeerId, Bytes> {
+    let mut map = HashMap::new();
+    map.insert(
+        peers.alice,
+        build_tiny_preview_png(32, 32, [212, 168, 83], [120, 74, 34]),
+    );
+    map.insert(
+        peers.group,
+        build_tiny_preview_png(32, 32, [82, 136, 193], [36, 68, 108]),
+    );
+    map.insert(
+        peers.channel,
+        build_tiny_preview_png(32, 32, [74, 178, 134], [28, 82, 62]),
+    );
+    map.insert(
+        peers.music,
+        build_tiny_preview_png(32, 32, [168, 102, 214], [74, 38, 112]),
+    );
+    map.insert(
+        peers.bot,
+        build_tiny_preview_png(32, 32, [96, 152, 220], [42, 72, 128]),
+    );
+    map.insert(
+        peers.saved,
+        build_tiny_preview_png(32, 32, [68, 132, 206], [28, 66, 118]),
+    );
+    map
 }
 
 fn seed_folders_and_dialogs(
@@ -132,39 +164,61 @@ fn seed_folders(peers: &PreviewPeers, folders: &mut Vec<FolderSpec>) {
             title: CompactString::const_new("All Chats"),
             icon: FolderIcon::All,
             unread_count: 5,
+            has_unmuted_unread: true,
+            flags: DialogFilterFlags::empty(),
+            pinned_peers: Vec::new(),
             include_peers: Vec::new(),
             exclude_peers: Vec::new(),
+            color_id: None,
         },
         FolderSpec {
             id: 1,
             title: CompactString::const_new("Work"),
             icon: FolderIcon::Groups,
             unread_count: 4,
+            has_unmuted_unread: true,
+            flags: DialogFilterFlags::CONTACTS | DialogFilterFlags::GROUPS,
+            pinned_peers: vec![peers.alice],
             include_peers: vec![peers.alice, peers.group, peers.saved],
             exclude_peers: Vec::new(),
+            color_id: Some(2),
         },
         FolderSpec {
             id: 2,
             title: CompactString::const_new("Channels"),
             icon: FolderIcon::Channels,
             unread_count: 1,
+            has_unmuted_unread: true,
+            flags: DialogFilterFlags::BROADCASTS,
+            pinned_peers: Vec::new(),
             include_peers: vec![peers.channel, peers.music],
             exclude_peers: Vec::new(),
+            color_id: Some(4),
         },
         FolderSpec {
             id: 3,
             title: CompactString::const_new("Bots"),
             icon: FolderIcon::Bots,
             unread_count: 0,
+            has_unmuted_unread: false,
+            flags: DialogFilterFlags::BOTS,
+            pinned_peers: Vec::new(),
             include_peers: vec![peers.bot],
             exclude_peers: Vec::new(),
+            color_id: Some(5),
         },
     ];
 }
 
 fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
     let base_ts = 1_760_000_000_i64;
-    *dialogs = vec![
+    let mut entries = seed_primary_dialogs(peers, base_ts);
+    entries.extend(seed_secondary_dialogs(peers, base_ts));
+    *dialogs = entries;
+}
+
+fn seed_primary_dialogs(peers: &PreviewPeers, base_ts: i64) -> Vec<DialogEntry> {
+    vec![
         DialogEntry {
             peer: peers.alice,
             topic: TopicId::NONE,
@@ -176,7 +230,13 @@ fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
             last_message_unix: base_ts,
             unread_count: 1,
             unread_mentions: 0,
-            flags: DialogRowFlags::PINNED | DialogRowFlags::ONLINE | DialogRowFlags::WATCHED,
+            flags: DialogRowFlags::PINNED
+                | DialogRowFlags::ONLINE
+                | DialogRowFlags::WATCHED
+                | DialogRowFlags::IS_CONTACT
+                | DialogRowFlags::LAST_OUT
+                | DialogRowFlags::LAST_READ,
+            status_label: CompactString::const_new("в сети"),
             is_admin: ToggleState::Disabled,
             action_label: None,
             folder_ids: vec![0, 1],
@@ -193,6 +253,7 @@ fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
             unread_count: 3,
             unread_mentions: 1,
             flags: DialogRowFlags::PINNED,
+            status_label: CompactString::const_new("1,420 members"),
             is_admin: ToggleState::Enabled,
             action_label: Some(CompactString::const_new("typing...")),
             folder_ids: vec![0, 1],
@@ -209,10 +270,16 @@ fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
             unread_count: 1,
             unread_mentions: 0,
             flags: DialogRowFlags::empty(),
+            status_label: CompactString::const_new("48,200 subscribers"),
             is_admin: ToggleState::Enabled,
             action_label: None,
             folder_ids: vec![0, 2],
         },
+    ]
+}
+
+fn seed_secondary_dialogs(peers: &PreviewPeers, base_ts: i64) -> Vec<DialogEntry> {
+    vec![
         DialogEntry {
             peer: peers.music,
             topic: TopicId::NONE,
@@ -225,6 +292,7 @@ fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
             unread_count: 0,
             unread_mentions: 0,
             flags: DialogRowFlags::MUTED,
+            status_label: CompactString::const_new("12,400 subscribers"),
             is_admin: ToggleState::Enabled,
             action_label: None,
             folder_ids: vec![0, 2],
@@ -240,7 +308,8 @@ fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
             last_message_unix: base_ts - 11_000,
             unread_count: 0,
             unread_mentions: 0,
-            flags: DialogRowFlags::empty(),
+            flags: DialogRowFlags::IS_BOT,
+            status_label: CompactString::const_new("bot"),
             is_admin: ToggleState::Disabled,
             action_label: None,
             folder_ids: vec![0, 3],
@@ -256,12 +325,15 @@ fn seed_dialogs(peers: &PreviewPeers, dialogs: &mut Vec<DialogEntry>) {
             last_message_unix: base_ts - 17_000,
             unread_count: 0,
             unread_mentions: 0,
-            flags: DialogRowFlags::empty(),
+            flags: DialogRowFlags::IS_CONTACT
+                | DialogRowFlags::LAST_OUT
+                | DialogRowFlags::LAST_READ,
+            status_label: CompactString::const_new("last seen recently"),
             is_admin: ToggleState::Disabled,
             action_label: None,
             folder_ids: vec![0, 1],
         },
-    ];
+    ]
 }
 
 fn seed_downloads(

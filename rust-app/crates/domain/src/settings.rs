@@ -387,11 +387,11 @@ impl Default for GeneralToggles {
 #[non_exhaustive]
 pub enum ShowPeerIdMode {
     /// Hide numeric peer IDs.
+    #[default]
     Hidden,
     /// Show raw Telegram API peer ID.
     TelegramApi,
     /// Show Bot API signed peer ID (`-100...` for channels/supergroups).
-    #[default]
     BotApi,
 }
 
@@ -428,9 +428,9 @@ pub enum TranslatorProvider {
 #[non_exhaustive]
 pub enum ThemePreset {
     /// Signature Luxury Midnight / Obsidian Gold dark theme.
-    #[default]
     ObsidianGold,
     /// Telegram Desktop Classic Dark (`night.tdesktop-theme`).
+    #[default]
     ClassicDark,
     /// Tinted Deep Blue / Twilight dark theme.
     TintedBlue,
@@ -762,13 +762,13 @@ pub struct LuxurySettings {
 impl Default for LuxurySettings {
     fn default() -> Self {
         Self {
-            theme_preset: ThemePreset::ObsidianGold,
+            theme_preset: ThemePreset::ClassicDark,
             app_icon: AppIconKind::Default,
             ghost: GhostConfig::default(),
             spy: SpyToggles::default(),
             general: GeneralToggles::default(),
             composer_visibility: ComposerVisibility::default(),
-            show_peer_id: ShowPeerIdMode::BotApi,
+            show_peer_id: ShowPeerIdMode::Hidden,
             channel_bottom_button: ChannelBottomButton::DiscussWithFallback,
             translator_provider: TranslatorProvider::Telegram,
             ws_transport_mode: WsTransportMode::Auto,
@@ -779,7 +779,7 @@ impl Default for LuxurySettings {
             hidden_chats: Vec::new(),
             hidden_accounts: Vec::new(),
             hotkeys: Vec::new(),
-            avatar_corners: 18,
+            avatar_corners: 23,
             menu_radius: 10,
             message_bubble_radius: 16,
             wide_multiplier: 1.0,

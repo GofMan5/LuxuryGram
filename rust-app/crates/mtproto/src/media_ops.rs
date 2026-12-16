@@ -5,7 +5,7 @@ use std::path::Path;
 use bytes::Bytes;
 use compact_str::CompactString;
 use grammers_client::Client;
-use grammers_client::media::{ChatPhoto, Media};
+use grammers_client::media::{Downloadable, Media, PhotoSize};
 use grammers_tl_types as tl;
 use luxurygram_domain::{
     DomainError, FullMsgId, MediaAttachmentKind, MediaDownloadOutput, MediaMeta, MsgId, PeerId,
@@ -245,7 +245,7 @@ fn summarize_photo_sizes(
             }
             tl::enums::PhotoSize::PhotoStrippedSize(stripped) => {
                 if !stripped.bytes.is_empty() {
-                    thumb = Some(Bytes::copy_from_slice(&stripped.bytes));
+                    thumb = expand_stripped_jpeg(&stripped.bytes);
                 }
             }
             tl::enums::PhotoSize::Empty(_) | tl::enums::PhotoSize::PhotoPathSize(_) => {}
@@ -478,20 +478,185 @@ pub(crate) async fn download_message_media(
     let raw_media = msg_obj.media.ok_or(DomainError::Unsupported {
         reason: "message contains no media attachment",
     })?;
+
+    if let tl::enums::MessageMedia::WebPage(wp) = &raw_media {
+        return download_webpage_preview(client, full_id, wp, progress).await;
+    }
+
     let downloadable = Media::from_raw(raw_media).ok_or(DomainError::Unsupported {
         reason: "attachment type does not expose a downloadable file stream",
     })?;
+
+    if progress.is_none()
+        && let Some(preview) =
+            download_inline_raster_preview(client, full_id, &downloadable, meta.as_ref()).await?
+    {
+        return Ok(preview);
+    }
 
     let expected_total = downloadable
         .size()
         .and_then(|s| u64::try_from(s).ok())
         .or_else(|| meta.as_ref().and_then(|m| m.size_bytes));
+    let buffer =
+        stream_downloadable(client, &downloadable, full_id, expected_total, progress).await?;
+
+    Ok(MediaDownloadOutput {
+        id: full_id,
+        bytes: Bytes::from(buffer),
+        file_name: meta.as_ref().and_then(|m| m.file_name.clone()),
+        mime_type: meta.and_then(|m| m.mime_type),
+    })
+}
+
+async fn download_webpage_preview(
+    client: &Client,
+    full_id: FullMsgId,
+    wp: &tl::types::MessageMediaWebPage,
+    progress: Option<flume::Sender<TransportTransferProgress>>,
+) -> Result<MediaDownloadOutput, DomainError> {
+    let tl::enums::WebPage::Page(page) = &wp.webpage else {
+        return Err(DomainError::Unsupported {
+            reason: "webpage preview has no downloadable photo",
+        });
+    };
+    let Some(tl::enums::Photo::Photo(photo)) = &page.photo else {
+        return Err(DomainError::Unsupported {
+            reason: "webpage preview photo is missing",
+        });
+    };
+    let wrapped = tl::enums::MessageMedia::Photo(tl::types::MessageMediaPhoto {
+        spoiler: false,
+        photo: Some(tl::enums::Photo::Photo(photo.clone())),
+        ttl_seconds: None,
+        live_photo: false,
+        video: None,
+    });
+    let downloadable = Media::from_raw(wrapped).ok_or(DomainError::Unsupported {
+        reason: "webpage photo not downloadable",
+    })?;
+    let expected = downloadable.size().and_then(|s| u64::try_from(s).ok());
+    let buf = stream_downloadable(client, &downloadable, full_id, expected, progress).await?;
+    Ok(MediaDownloadOutput {
+        id: full_id,
+        bytes: Bytes::from(buf),
+        file_name: None,
+        mime_type: Some(CompactString::const_new("image/jpeg")),
+    })
+}
+
+async fn download_inline_raster_preview(
+    client: &Client,
+    full_id: FullMsgId,
+    media: &Media,
+    meta: Option<&MediaMeta>,
+) -> Result<Option<MediaDownloadOutput>, DomainError> {
+    match media {
+        Media::Photo(photo) => {
+            let thumbs = photo.thumbs();
+            if let Some(best) = select_best_raster_thumb(&thumbs) {
+                let target = PhotoThumbTarget {
+                    thumb: best,
+                    dc_id: photo.dc_id(),
+                };
+                if let Ok(bytes) = stream_downloadable(client, &target, full_id, None, None).await
+                    && !bytes.is_empty()
+                {
+                    return Ok(Some(MediaDownloadOutput {
+                        id: full_id,
+                        bytes: Bytes::from(bytes),
+                        file_name: meta.and_then(|m| m.file_name.clone()),
+                        mime_type: Some(CompactString::const_new("image/jpeg")),
+                    }));
+                }
+            }
+            if let Some(inline) = meta.and_then(|m| m.thumbnail_bytes.clone()) {
+                return Ok(Some(MediaDownloadOutput {
+                    id: full_id,
+                    bytes: inline,
+                    file_name: meta.and_then(|m| m.file_name.clone()),
+                    mime_type: Some(CompactString::const_new("image/jpeg")),
+                }));
+            }
+            Ok(None)
+        }
+        Media::Sticker(sticker) => {
+            let mime = sticker.document.mime_type().unwrap_or("");
+            if mime.starts_with("image/") {
+                return Ok(None);
+            }
+            download_document_thumb_output(client, full_id, &sticker.document, meta).await
+        }
+        Media::Document(doc) => {
+            let mime = doc.mime_type().unwrap_or("");
+            if mime.starts_with("image/") {
+                return Ok(None);
+            }
+            download_document_thumb_output(client, full_id, doc, meta).await
+        }
+        _ => Ok(None),
+    }
+}
+
+async fn download_document_thumb_output(
+    client: &Client,
+    full_id: FullMsgId,
+    doc: &grammers_client::media::Document,
+    meta: Option<&MediaMeta>,
+) -> Result<Option<MediaDownloadOutput>, DomainError> {
+    let thumbs = doc.thumbs();
+    if let Some(best) = select_best_raster_thumb(&thumbs) {
+        let target = PhotoThumbTarget {
+            thumb: best,
+            dc_id: doc.dc_id(),
+        };
+        if let Ok(bytes) = stream_downloadable(client, &target, full_id, None, None).await
+            && !bytes.is_empty()
+        {
+            return Ok(Some(MediaDownloadOutput {
+                id: full_id,
+                bytes: Bytes::from(bytes),
+                file_name: meta.and_then(|m| m.file_name.clone()),
+                mime_type: Some(CompactString::const_new("image/jpeg")),
+            }));
+        }
+    }
+    Ok(meta.and_then(|m| {
+        m.thumbnail_bytes.clone().map(|bytes| MediaDownloadOutput {
+            id: full_id,
+            bytes,
+            file_name: m.file_name.clone(),
+            mime_type: Some(CompactString::const_new("image/jpeg")),
+        })
+    }))
+}
+
+fn select_best_raster_thumb(thumbs: &[PhotoSize]) -> Option<PhotoSize> {
+    let best_remote = thumbs
+        .iter()
+        .filter(|t| matches!(t, PhotoSize::Size(_) | PhotoSize::Progressive(_)))
+        .max_by_key(|t| t.size())
+        .cloned();
+    best_remote.or_else(|| {
+        thumbs
+            .iter()
+            .find(|t| matches!(t, PhotoSize::Cached(_) | PhotoSize::Stripped(_)))
+            .cloned()
+    })
+}
+
+async fn stream_downloadable<D: Downloadable>(
+    client: &Client,
+    downloadable: &D,
+    full_id: FullMsgId,
+    expected_total: Option<u64>,
+    progress: Option<flume::Sender<TransportTransferProgress>>,
+) -> Result<Vec<u8>, DomainError> {
     let prealloc = expected_total
         .and_then(|s| usize::try_from(s).ok())
         .map_or(0, |s| s.min(16 * 1024 * 1024));
-
     let mut buffer = Vec::with_capacity(prealloc);
-    let mut iter = client.iter_download(&downloadable);
+    let mut iter = client.iter_download(downloadable);
     while let Some(chunk) = iter
         .next()
         .await
@@ -511,13 +676,51 @@ pub(crate) async fn download_message_media(
             });
         }
     }
+    Ok(buffer)
+}
 
-    Ok(MediaDownloadOutput {
-        id: full_id,
-        bytes: Bytes::from(buffer),
-        file_name: meta.as_ref().and_then(|m| m.file_name.clone()),
-        mime_type: meta.and_then(|m| m.mime_type),
-    })
+struct PhotoThumbTarget {
+    thumb: PhotoSize,
+    dc_id: Option<i32>,
+}
+
+impl Downloadable for PhotoThumbTarget {
+    fn to_raw_input_location(&self) -> Option<tl::enums::InputFileLocation> {
+        self.thumb.to_raw_input_location()
+    }
+
+    fn to_data(&self) -> Option<Vec<u8>> {
+        self.thumb.to_data()
+    }
+
+    fn size(&self) -> Option<usize> {
+        Some(self.thumb.size()).filter(|&s| s > 0)
+    }
+
+    fn dc_id(&self) -> Option<i32> {
+        self.dc_id
+    }
+}
+
+struct AvatarPhotoTarget {
+    location: tl::enums::InputFileLocation,
+    dc_id: i32,
+}
+
+impl Downloadable for AvatarPhotoTarget {
+    fn to_raw_input_location(&self) -> Option<tl::enums::InputFileLocation> {
+        Some(self.location.clone())
+    }
+
+    fn dc_id(&self) -> Option<i32> {
+        Some(self.dc_id)
+    }
+}
+
+struct AvatarPhotoMeta {
+    photo_id: i64,
+    dc_id: i32,
+    stripped_thumb: Option<Vec<u8>>,
 }
 
 /// Fetches a compact peer avatar photo (`Option<Bytes>`) when present.
@@ -530,7 +733,7 @@ pub(crate) async fn fetch_peer_avatar_bytes(
     peer: PeerId,
     input_peer: tl::enums::InputPeer,
 ) -> Result<Option<Bytes>, DomainError> {
-    let photo_id = match &input_peer {
+    let avatar_meta = match &input_peer {
         tl::enums::InputPeer::User(u) => {
             let users = client
                 .invoke(&tl::functions::users::GetUsers {
@@ -541,13 +744,7 @@ pub(crate) async fn fetch_peer_avatar_bytes(
                 })
                 .await
                 .map_err(|err| DomainError::from(map_invocation_error(err)))?;
-            users.into_iter().find_map(|u| match u {
-                tl::enums::User::User(user) => match user.photo {
-                    Some(tl::enums::UserProfilePhoto::Photo(p)) => Some(p.photo_id),
-                    _ => None,
-                },
-                tl::enums::User::Empty(_) => None,
-            })
+            extract_user_avatar_meta(users)
         }
         tl::enums::InputPeer::PeerSelf => {
             let users = client
@@ -556,13 +753,7 @@ pub(crate) async fn fetch_peer_avatar_bytes(
                 })
                 .await
                 .map_err(|err| DomainError::from(map_invocation_error(err)))?;
-            users.into_iter().find_map(|u| match u {
-                tl::enums::User::User(user) => match user.photo {
-                    Some(tl::enums::UserProfilePhoto::Photo(p)) => Some(p.photo_id),
-                    _ => None,
-                },
-                tl::enums::User::Empty(_) => None,
-            })
+            extract_user_avatar_meta(users)
         }
         tl::enums::InputPeer::Chat(c) => {
             let res = client
@@ -571,7 +762,7 @@ pub(crate) async fn fetch_peer_avatar_bytes(
                 })
                 .await
                 .map_err(|err| DomainError::from(map_invocation_error(err)))?;
-            extract_chat_photo_id(res)
+            extract_chat_avatar_meta(res)
         }
         tl::enums::InputPeer::Channel(ch) => {
             let res = client
@@ -583,7 +774,7 @@ pub(crate) async fn fetch_peer_avatar_bytes(
                 })
                 .await
                 .map_err(|err| DomainError::from(map_invocation_error(err)))?;
-            extract_chat_photo_id(res)
+            extract_chat_avatar_meta(res)
         }
         _ => None,
     };
@@ -592,50 +783,103 @@ pub(crate) async fn fetch_peer_avatar_bytes(
         user_id: peer.get().abs().max(1),
     }));
 
-    let Some(photo_id) = photo_id else {
+    let Some(meta) = avatar_meta else {
         return Ok(None);
     };
 
-    let chat_photo = ChatPhoto {
-        raw: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+    let target = AvatarPhotoTarget {
+        location: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
             tl::types::InputPeerPhotoFileLocation {
                 big: false,
                 peer: input_peer,
-                photo_id,
+                photo_id: meta.photo_id,
             },
         ),
+        dc_id: meta.dc_id,
     };
     let mut out = Vec::with_capacity(16 * 1024);
-    let mut iter = client.iter_download(&chat_photo);
-    while let Some(chunk) = iter
-        .next()
-        .await
-        .map_err(|err| DomainError::from(map_invocation_error(err)))?
-    {
+    let mut iter = client.iter_download(&target);
+    while let Ok(Some(chunk)) = iter.next().await {
         if out.len().saturating_add(chunk.len()) > MAX_AVATAR_BYTES {
             break;
         }
         out.extend_from_slice(&chunk);
     }
-    Ok((!out.is_empty()).then(|| Bytes::from(out)))
+    if !out.is_empty() {
+        return Ok(Some(Bytes::from(out)));
+    }
+    Ok(meta
+        .stripped_thumb
+        .as_deref()
+        .and_then(expand_stripped_jpeg))
 }
 
-fn extract_chat_photo_id(res: tl::enums::messages::Chats) -> Option<i64> {
+fn extract_user_avatar_meta(users: Vec<tl::enums::User>) -> Option<AvatarPhotoMeta> {
+    users.into_iter().find_map(|u| match u {
+        tl::enums::User::User(user) => match user.photo {
+            Some(tl::enums::UserProfilePhoto::Photo(p)) => Some(AvatarPhotoMeta {
+                photo_id: p.photo_id,
+                dc_id: p.dc_id,
+                stripped_thumb: p.stripped_thumb,
+            }),
+            _ => None,
+        },
+        tl::enums::User::Empty(_) => None,
+    })
+}
+
+fn extract_chat_avatar_meta(res: tl::enums::messages::Chats) -> Option<AvatarPhotoMeta> {
     let chats = match res {
         tl::enums::messages::Chats::Chats(c) => c.chats,
         tl::enums::messages::Chats::Slice(c) => c.chats,
     };
     chats.into_iter().find_map(|chat| match chat {
         tl::enums::Chat::Chat(c) => match c.photo {
-            tl::enums::ChatPhoto::Photo(p) => Some(p.photo_id),
+            tl::enums::ChatPhoto::Photo(p) => Some(AvatarPhotoMeta {
+                photo_id: p.photo_id,
+                dc_id: p.dc_id,
+                stripped_thumb: p.stripped_thumb,
+            }),
             tl::enums::ChatPhoto::Empty => None,
         },
         tl::enums::Chat::Channel(ch) => match ch.photo {
-            tl::enums::ChatPhoto::Photo(p) => Some(p.photo_id),
+            tl::enums::ChatPhoto::Photo(p) => Some(AvatarPhotoMeta {
+                photo_id: p.photo_id,
+                dc_id: p.dc_id,
+                stripped_thumb: p.stripped_thumb,
+            }),
             tl::enums::ChatPhoto::Empty => None,
         },
         _ => None,
     })
+}
+
+/// Expands Telegram's `PhotoStrippedSize` (`[0x01, h_div8, w_div8, ...entropy]`) into valid JPEG.
+pub(crate) fn expand_stripped_jpeg(raw: &[u8]) -> Option<Bytes> {
+    if raw.len() < 3 || raw[0] != 0x01 {
+        return None;
+    }
+    let dummy_photo = tl::types::Photo {
+        has_stickers: false,
+        id: 0,
+        access_hash: 0,
+        file_reference: Vec::new(),
+        date: 0,
+        sizes: vec![tl::enums::PhotoSize::PhotoStrippedSize(
+            tl::types::PhotoStrippedSize {
+                r#type: "i".to_owned(),
+                bytes: raw.to_vec(),
+            },
+        )],
+        video_sizes: None,
+        dc_id: 2,
+    };
+    let size = grammers_client::media::Photo::from_raw(tl::enums::Photo::Photo(dummy_photo))
+        .thumbs()
+        .into_iter()
+        .next()?;
+    let data = size.to_data()?;
+    (!data.is_empty()).then(|| Bytes::from(data))
 }
 
 fn infer_mime_type(ext: Option<&str>) -> String {

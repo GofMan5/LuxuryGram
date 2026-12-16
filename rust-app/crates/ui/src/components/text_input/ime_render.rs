@@ -11,7 +11,7 @@ use gpui::{
 };
 use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 
-use super::{InputLineMode, InputMaskMode, LuxuryTextInput};
+use super::{InputChromeMode, InputLineMode, InputMaskMode, LuxuryTextInput};
 use crate::callbacks::ActiveFlag;
 use crate::fonts::luxury_ui_font;
 use crate::theme::{LuxuryTheme, with_alpha};
@@ -241,9 +241,30 @@ impl Render for LuxuryTextInput {
         } else {
             theme.border_subtle
         };
-        let min_h = match self.line_mode {
-            InputLineMode::SingleLine => 34.0,
-            InputLineMode::MultiLine => 44.0,
+        let min_h = match self.chrome_mode {
+            InputChromeMode::SearchPill => 34.0,
+            InputChromeMode::Borderless => 28.0,
+            _ => match self.line_mode {
+                InputLineMode::SingleLine => 34.0,
+                InputLineMode::MultiLine => 44.0,
+            },
+        };
+        let (bg, border_col, radius_px, horiz_pad, vert_pad) = match self.chrome_mode {
+            InputChromeMode::SearchPill => (
+                theme.input_bg,
+                with_alpha(theme.border_subtle, 0.0),
+                17.0,
+                14.0,
+                4.0,
+            ),
+            InputChromeMode::Borderless => (
+                with_alpha(theme.input_bg, 0.0),
+                with_alpha(theme.border_subtle, 0.0),
+                0.0,
+                4.0,
+                2.0,
+            ),
+            _ => (theme.input_bg, border, theme.menu_radius, 12.0, 6.0),
         };
 
         let spec = PaintInputSpec {
@@ -287,13 +308,13 @@ impl Render for LuxuryTextInput {
             .items_center()
             .w_full()
             .min_h(px(min_h))
-            .px(px(12.0))
-            .py(px(6.0))
-            .rounded(px(theme.menu_radius))
+            .px(px(horiz_pad))
+            .py(px(vert_pad))
+            .rounded(px(radius_px))
             .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-            .bg(with_alpha(theme.surface_card, 0.85))
+            .bg(bg)
             .border_1()
-            .border_color(border)
+            .border_color(border_col)
             .child(build_input_canvas(view, focus_for_canvas, spec))
     }
 }

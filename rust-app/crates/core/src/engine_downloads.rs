@@ -254,6 +254,7 @@ pub(crate) fn handle_import_settings_backup(
     if let Some(wp) = &state.webapp_proxy {
         wp.update_config(proxy_to_webapp_config(&parsed));
     }
+    state.locale_overridden = true;
     state.settings = parsed;
     state.persist_settings();
     state.emit_toast(CompactString::const_new("Settings backup imported"));

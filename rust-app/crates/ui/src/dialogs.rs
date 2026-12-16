@@ -1,4 +1,5 @@
-//! Virtualized resizable chat dialog list using GPUI `uniform_list`.
+//! Virtualized resizable `310px` tdesktop dialog list using GPUI `uniform_list`
+//! with strict single-line overflow containment, live circular avatars, and folder tags.
 
 use core::fmt;
 use std::ops::Range;
@@ -6,47 +7,22 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Div, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, div,
-    prelude::FluentBuilder as _, px, uniform_list,
+    Div, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
+    UniformListScrollHandle, div, px, uniform_list,
 };
-use luxurygram_design_tokens::{DIALOGS_PHOTO_SIZE, DIALOGS_ROW_HEIGHT, SQUIRCLE_CORNER_SMOOTHING};
 use luxurygram_domain::settings::{GeneralToggles, SpyToggles};
-use luxurygram_domain::{
-    CoreCommand, DialogRowFlags, DialogRowSnapshot, PeerId, PeerKind, ToggleState, UiSnapshot,
-};
-use luxurygram_l10n::{LangKey, Locale, format_compact_counter, lookup};
+use luxurygram_domain::{DialogRowSnapshot, PeerId, ToggleState, UiSnapshot};
+use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{
     ActiveFlag, CommandCallback, UiMouseCallback, UiValueCallback, UiVoidCallback,
 };
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{AvatarWatchRing, PeerStatusDot, pill_badge, squircle_avatar};
 use crate::dialogs_header::render_dialogs_header;
-use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
-use crate::modal_state::{ContextMenuState, ContextMenuTarget};
+use crate::dialogs_row::{CounterVisibility, DialogRowContext, StreamerPrivacy, render_dialog_row};
+use crate::modal_state::ContextMenuState;
 use crate::state::ActiveOverlay;
 use crate::theme::{LuxuryTheme, with_alpha};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CounterVisibility {
-    Shown,
-    Hidden,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StreamerPrivacy {
-    Normal,
-    Redacted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct DialogRowContext {
-    selection: ActiveFlag,
-    counters: CounterVisibility,
-    privacy: StreamerPrivacy,
-    is_hidden: ToggleState,
-}
 
 /// Interactive callbacks wired from [`render_dialogs_column`].
 #[derive(Clone)]
@@ -59,7 +35,7 @@ pub struct DialogsActions {
     pub on_clear_search: UiVoidCallback,
     /// Opens the floating right-click dialog context menu.
     pub on_open_context_menu: UiValueCallback<ContextMenuState>,
-    /// Opens modal overlays (`HiddenVault`).
+    /// Opens modal overlays (`HiddenVault`, `CommandPalette`).
     pub on_open_overlay: UiValueCallback<ActiveOverlay>,
 }
 
@@ -69,7 +45,7 @@ impl fmt::Debug for DialogsActions {
     }
 }
 
-/// Renders the resizable dialog column with search input, `uniform_list`, and resize splitter.
+/// Renders the resizable dialog column with search header, `uniform_list`, and splitter.
 #[must_use]
 pub fn render_dialogs_column(
     snapshot: &UiSnapshot,
@@ -106,13 +82,16 @@ pub fn render_dialogs_column(
     );
 
     let on_resize = Rc::clone(&actions.on_start_resize);
+    let hover_accent = theme.accent;
     let splitter = div()
         .id("dialogs-column-splitter")
         .cursor_col_resize()
-        .w(px(5.0))
+        .w(px(3.0))
         .h_full()
-        .bg(with_alpha(theme.border_subtle, 0.5))
-        .hover(|s| s.bg(theme.accent))
+        .bg(with_alpha(theme.border_subtle, 0.0))
+        .border_l_1()
+        .border_color(theme.border_subtle)
+        .hover(move |s| s.bg(with_alpha(hover_accent, 0.45)))
         .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
             on_resize(ev, window, cx);
         });
@@ -123,6 +102,7 @@ pub fn render_dialogs_column(
         .flex_col()
         .w(px(column_width_px.clamp(260.0, 540.0)))
         .h_full()
+        .overflow_hidden()
         .bg(theme.sidebar_bg)
         .child(render_dialogs_header(
             snapshot,
@@ -231,241 +211,4 @@ fn build_virtualized_dialog_list(
     .track_scroll(scroll_handle)
     .size_full()
     .into_any_element()
-}
-
-fn render_dialog_row(
-    ix: usize,
-    row: &DialogRowSnapshot,
-    row_ctx: DialogRowContext,
-    theme: &LuxuryTheme,
-    emit: &CommandCallback,
-    on_open_menu: &UiValueCallback<ContextMenuState>,
-) -> Stateful<Div> {
-    let peer = row.peer;
-    let topic = row.topic;
-    let emit_click = Rc::clone(emit);
-    let open_menu = Rc::clone(on_open_menu);
-    let is_pinned = if row.flags.contains(DialogRowFlags::PINNED) {
-        ToggleState::Enabled
-    } else {
-        ToggleState::Disabled
-    };
-    let is_muted = if row.flags.contains(DialogRowFlags::MUTED) {
-        ToggleState::Enabled
-    } else {
-        ToggleState::Disabled
-    };
-    let is_watched = if row.flags.contains(DialogRowFlags::WATCHED) {
-        ToggleState::Enabled
-    } else {
-        ToggleState::Disabled
-    };
-    let is_hidden = row_ctx.is_hidden;
-    let row_bg = if row_ctx.selection.is_active() {
-        theme.accent_subtle
-    } else {
-        with_alpha(theme.surface_card, 0.0)
-    };
-    let hover_bg = if row_ctx.selection.is_active() {
-        theme.accent_subtle
-    } else {
-        theme.surface_card
-    };
-
-    let presence = if row.flags.contains(DialogRowFlags::ONLINE) {
-        PeerStatusDot::Online
-    } else {
-        PeerStatusDot::Offline
-    };
-    let watch_ring = if row.flags.contains(DialogRowFlags::WATCHED) {
-        AvatarWatchRing::Watched
-    } else {
-        AvatarWatchRing::Inactive
-    };
-    let (preview_str, preview_color) = format_dialog_preview(row, row_ctx.privacy, theme);
-
-    div()
-        .id(("dialog-row", ix))
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .gap(px(10.0))
-        .w_full()
-        .h(px(DIALOGS_ROW_HEIGHT))
-        .px(px(10.0))
-        .py(px(8.0))
-        .bg(row_bg)
-        .rounded(px(theme.menu_radius))
-        .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-        .hover(move |s| s.bg(hover_bg))
-        .on_click(move |_, _, _| emit_click(CoreCommand::SelectChat { peer, topic }))
-        .on_mouse_down(MouseButton::Right, move |ev, window, cx| {
-            cx.stop_propagation();
-            open_menu(
-                ContextMenuState {
-                    target: ContextMenuTarget::Dialog {
-                        peer,
-                        topic,
-                        is_pinned,
-                        is_muted,
-                        is_watched,
-                        is_hidden,
-                    },
-                    position_x: f32::from(ev.position.x),
-                    position_y: f32::from(ev.position.y),
-                    show_saved_submenu: ToggleState::Disabled,
-                },
-                window,
-                cx,
-            );
-        })
-        .child(squircle_avatar(
-            row.peer.get(),
-            &row.title,
-            DIALOGS_PHOTO_SIZE,
-            presence,
-            watch_ring,
-            theme,
-        ))
-        .child(render_dialog_row_text(
-            row,
-            preview_str,
-            preview_color,
-            row_ctx.counters,
-            theme,
-        ))
-}
-
-fn format_dialog_preview(
-    row: &DialogRowSnapshot,
-    privacy: StreamerPrivacy,
-    theme: &LuxuryTheme,
-) -> (SharedString, gpui::Rgba) {
-    if privacy == StreamerPrivacy::Redacted {
-        return (SharedString::from("••••••••••••"), theme.text_secondary);
-    }
-    if let Some(action) = &row.action_label {
-        let color = if action.starts_with("Draft") {
-            gpui::rgb(0x00DD_4B39)
-        } else {
-            theme.accent
-        };
-        return (SharedString::from(action.to_string()), color);
-    }
-    (
-        SharedString::from(row.preview.to_string()),
-        theme.text_secondary,
-    )
-}
-
-fn render_dialog_row_text(
-    row: &DialogRowSnapshot,
-    preview_str: SharedString,
-    preview_color: gpui::Rgba,
-    counters: CounterVisibility,
-    theme: &LuxuryTheme,
-) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .flex_1()
-        .overflow_hidden()
-        .gap(px(3.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.0))
-                        .flex_1()
-                        .overflow_hidden()
-                        .text_color(theme.text_primary)
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .when(row.peer.kind() == PeerKind::ChannelOrSupergroup, |el| {
-                            el.child(render_ui_icon(
-                                UiIconRef::new(luxury_icons::CHANNEL, "📢", 12.0),
-                                theme.text_muted,
-                            ))
-                        })
-                        .child(row.title.to_string())
-                        .when(row.flags.contains(DialogRowFlags::MUTED), |el| {
-                            el.child(render_ui_icon(
-                                UiIconRef::new(common_icons::MUTE_SVG, "M", 11.0),
-                                theme.text_muted,
-                            ))
-                        }),
-                )
-                .child(
-                    div()
-                        .text_color(theme.text_muted)
-                        .text_size(px(11.0))
-                        .child(row.time_label.to_string()),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .overflow_hidden()
-                        .text_color(preview_color)
-                        .text_size(px(12.0))
-                        .child(preview_str),
-                )
-                .child(render_dialog_badges(row, counters, theme)),
-        )
-}
-
-fn render_dialog_badges(
-    row: &DialogRowSnapshot,
-    counters: CounterVisibility,
-    theme: &LuxuryTheme,
-) -> Div {
-    let muted = row.flags.contains(DialogRowFlags::MUTED);
-    let pill_bg = if muted {
-        theme.surface_elevated
-    } else {
-        theme.accent
-    };
-    let pill_text = if muted {
-        theme.text_secondary
-    } else {
-        gpui::rgba(0x1111_16FF)
-    };
-
-    div()
-        .flex()
-        .items_center()
-        .gap(px(4.0))
-        .when(row.flags.contains(DialogRowFlags::PINNED), |el| {
-            el.child(render_ui_icon(
-                UiIconRef::new(common_icons::PIN, "📌", 11.0),
-                theme.gold_badge,
-            ))
-        })
-        .when(
-            counters == CounterVisibility::Shown && row.unread_mentions > 0,
-            |el| el.child(pill_badge("@", theme.gold_badge, gpui::rgba(0x1111_16FF))),
-        )
-        .when(
-            counters == CounterVisibility::Shown && row.unread_count > 0,
-            |el| {
-                let formatted = format_compact_counter(u64::from(row.unread_count));
-                el.child(pill_badge(
-                    SharedString::from(formatted.as_str()),
-                    pill_bg,
-                    pill_text,
-                ))
-            },
-        )
 }

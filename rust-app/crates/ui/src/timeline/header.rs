@@ -1,26 +1,30 @@
-//! Glassmorphic `56px` chat header bar with Watch Media, Deleted Archive, and Inspector actions.
+//! Clean `52px` Telegram Desktop chat header bar: peer name, real presence/member status,
+//! monochrome action icons (`Search`, `Admins`, `Call`, `Inspector`, `More ⋮`), and mini-player strip.
 
 use std::rc::Rc;
 
 use gpui::{
-    Div, FontWeight, InteractiveElement, ListState, ParentElement, SharedString,
+    Div, FontWeight, InteractiveElement, ListState, MouseButton, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
-use luxurygram_design_tokens::CHAT_HEADER_HEIGHT;
-use luxurygram_domain::settings::{GeneralToggles, SpyToggles};
+use luxurygram_domain::settings::{GeneralToggles, ShowPeerIdMode, SpyToggles};
 use luxurygram_domain::{
-    CoreCommand, DialogRowFlags, DialogRowSnapshot, MsgFlags, PeerId, ToggleState, UiSnapshot,
+    CoreCommand, DialogRowFlags, DialogRowSnapshot, MsgFlags, PeerId, ToggleState, TopicId,
+    UiSnapshot,
 };
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use super::TimelineActions;
-use crate::components::tooltips::icon_tool_button;
-use crate::components::widgets::{
-    AvatarWatchRing, ButtonVariant, PeerStatusDot, action_pill, pill_badge, squircle_avatar,
+use crate::components::tooltips::build_hover_tooltip;
+use crate::components::widgets::{ButtonVariant, action_pill, pill_badge};
+use crate::icons::{
+    UiIconRef, common_icons, inline_bytes_preview, luxury_icons, render_ui_icon, themed_svg_icon,
 };
-use crate::icons::{UiIconRef, common_icons, inline_bytes_preview, luxury_icons, themed_svg_icon};
+use crate::modal_state::{ContextMenuState, ContextMenuTarget};
 use crate::state::{ActiveOverlay, ControlCenterTab, InspectorTab};
 use crate::theme::{LuxuryTheme, with_alpha};
+
+const TD_CHAT_HEADER_HEIGHT: f32 = 52.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StreamerPrivacy {
@@ -43,7 +47,6 @@ pub(super) fn render_chat_header(
     } else {
         StreamerPrivacy::Visible
     };
-    let peer_raw = snapshot.active_chat.map_or(0, PeerId::get);
     let title = if privacy == StreamerPrivacy::Hidden {
         "Hidden Chat".to_owned()
     } else {
@@ -52,28 +55,16 @@ pub(super) fn render_chat_header(
             |d| d.title.to_string(),
         )
     };
-    let watch_ring = if dialog.is_some_and(|d| d.flags.contains(DialogRowFlags::WATCHED)) {
-        AvatarWatchRing::Watched
-    } else {
-        AvatarWatchRing::Inactive
-    };
-    let status_dot = if dialog.is_some_and(|d| d.flags.contains(DialogRowFlags::ONLINE)) {
-        PeerStatusDot::Online
-    } else {
-        PeerStatusDot::Offline
-    };
     let filtered_count = snapshot
         .messages
         .iter()
         .filter(|m| m.flags.contains(MsgFlags::FILTERED))
         .count();
 
-    let identity = render_header_identity(
-        snapshot, peer_raw, title, privacy, status_dot, watch_ring, theme,
-    );
+    let identity = render_header_identity(snapshot, dialog, title, privacy, locale, theme);
     let controls = render_header_controls(
         snapshot,
-        watch_ring,
+        dialog,
         filtered_count,
         reveal_filtered,
         list_state,
@@ -81,6 +72,7 @@ pub(super) fn render_chat_header(
         theme,
         actions,
     );
+
     let top_row = div()
         .flex()
         .flex_none()
@@ -88,7 +80,7 @@ pub(super) fn render_chat_header(
         .justify_between()
         .gap(px(12.0))
         .w_full()
-        .h(px(CHAT_HEADER_HEIGHT))
+        .h(px(TD_CHAT_HEADER_HEIGHT))
         .px(px(16.0))
         .bg(theme.sidebar_bg)
         .border_b_1()
@@ -103,155 +95,110 @@ pub(super) fn render_chat_header(
         .w_full()
         .child(top_row)
         .when_some(
-            render_mini_player_strip(snapshot, locale, theme, actions),
+            render_mini_player_strip(snapshot, theme, actions),
             gpui::ParentElement::child,
         )
 }
 
 fn render_header_identity(
     snapshot: &UiSnapshot,
-    peer_raw: i64,
+    dialog: Option<&DialogRowSnapshot>,
     title: String,
     privacy: StreamerPrivacy,
-    status_dot: PeerStatusDot,
-    watch_ring: AvatarWatchRing,
+    locale: Locale,
     theme: &LuxuryTheme,
 ) -> Div {
+    let settings = &snapshot.control_center.settings;
+    let show_id = privacy == StreamerPrivacy::Visible
+        && settings.show_peer_id != ShowPeerIdMode::Hidden
+        && snapshot.inspector.formatted_peer_id.is_some();
+
+    let status_text = resolve_status_subtitle(dialog, privacy, locale);
+    let is_online = dialog.is_some_and(|d| d.flags.contains(DialogRowFlags::ONLINE));
+    let status_color = if is_online && privacy == StreamerPrivacy::Visible {
+        theme.accent_hover
+    } else {
+        theme.text_muted
+    };
+
     div()
         .flex()
-        .items_center()
-        .gap(px(10.0))
-        .child(squircle_avatar(
-            peer_raw, &title, 36.0, status_dot, watch_ring, theme,
-        ))
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .justify_center()
+        .gap(px(1.0))
         .child(
             div()
                 .flex()
-                .flex_col()
-                .gap(px(2.0))
+                .items_center()
+                .gap(px(6.0))
+                .min_w_0()
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
                         .text_color(theme.text_primary)
                         .text_size(px(14.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(title)
-                        .when(
-                            privacy == StreamerPrivacy::Visible
-                                && snapshot.inspector.formatted_peer_id.is_some(),
-                            |el| {
-                                let id_str = snapshot
-                                    .inspector
-                                    .formatted_peer_id
-                                    .as_deref()
-                                    .unwrap_or("");
-                                el.child(pill_badge(
-                                    SharedString::from(id_str.to_owned()),
-                                    theme.surface_elevated,
-                                    theme.text_muted,
-                                ))
-                            },
-                        ),
+                        .truncate()
+                        .child(title),
                 )
-                .child(
-                    div()
-                        .text_color(theme.text_secondary)
-                        .text_size(px(11.5))
-                        .child(format!("{} messages", snapshot.messages.len())),
-                ),
+                .when(show_id, |el| {
+                    let id_str = snapshot
+                        .inspector
+                        .formatted_peer_id
+                        .as_deref()
+                        .unwrap_or("");
+                    el.child(pill_badge(
+                        SharedString::from(id_str.to_owned()),
+                        theme.input_bg,
+                        theme.text_muted,
+                    ))
+                }),
         )
+        .child(
+            div()
+                .text_color(status_color)
+                .text_size(px(12.0))
+                .truncate()
+                .child(status_text),
+        )
+}
+
+fn resolve_status_subtitle(
+    dialog: Option<&DialogRowSnapshot>,
+    privacy: StreamerPrivacy,
+    locale: Locale,
+) -> String {
+    if privacy == StreamerPrivacy::Hidden {
+        return match locale {
+            Locale::Ru => "скрытый статус".to_owned(),
+            _ => "status hidden".to_owned(),
+        };
+    }
+    if let Some(d) = dialog {
+        if !d.status_label.trim().is_empty() {
+            return d.status_label.to_string();
+        }
+        if d.flags.contains(DialogRowFlags::ONLINE) {
+            return match locale {
+                Locale::Ru => "в сети".to_owned(),
+                _ => "online".to_owned(),
+            };
+        }
+    }
+    match locale {
+        Locale::Ru => "был(а) недавно".to_owned(),
+        _ => "last seen recently".to_owned(),
+    }
 }
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "chat header bar coordinates watch, filter toggle, scroll, search, and inspector actions"
+    reason = "chat header bar coordinates clean tdesktop monochrome controls and inspector triggers"
 )]
 fn render_header_controls(
     snapshot: &UiSnapshot,
-    watch_ring: AvatarWatchRing,
-    filtered_count: usize,
-    reveal_filtered: ToggleState,
-    list_state: &ListState,
-    locale: Locale,
-    theme: &LuxuryTheme,
-    actions: &TimelineActions,
-) -> Div {
-    let watched = matches!(watch_ring, AvatarWatchRing::Watched);
-    let on_watch = Rc::clone(&actions.on_command);
-    let on_deleted = Rc::clone(&actions.on_open_inspector);
-    let on_inspector = Rc::clone(&actions.on_open_inspector);
-    let on_search = Rc::clone(&actions.on_open_overlay);
-    let next_watch = if watched {
-        ToggleState::Disabled
-    } else {
-        ToggleState::Enabled
-    };
-
-    render_header_left_actions(
-        snapshot,
-        filtered_count,
-        reveal_filtered,
-        list_state,
-        locale,
-        theme,
-        actions,
-    )
-    .when_some(snapshot.active_chat, |el, peer| {
-        el.child(icon_tool_button(
-            "chat-header-watch-btn",
-            UiIconRef::new(common_icons::EYE, "👁", 16.0),
-            if watched {
-                "Watching Media"
-            } else {
-                "Watch Media"
-            },
-            if watched {
-                ButtonVariant::Primary
-            } else {
-                ButtonVariant::Ghost
-            },
-            theme,
-            move |_, _, _| {
-                on_watch(CoreCommand::SetWatchChat {
-                    peer,
-                    state: next_watch,
-                });
-            },
-        ))
-    })
-    .child(icon_tool_button(
-        "chat-header-deleted-btn",
-        UiIconRef::new(luxury_icons::TRASH_BIN, "🗑", 16.0),
-        format!(
-            "Deleted History ({})",
-            snapshot.inspector.deleted_history.len()
-        ),
-        ButtonVariant::Ghost,
-        theme,
-        move |_, window, cx| on_deleted(InspectorTab::DeletedHistory, None, window, cx),
-    ))
-    .child(icon_tool_button(
-        "chat-header-search-btn",
-        UiIconRef::new(common_icons::SEARCH, "⌕", 16.0),
-        "Search Chat (Ctrl+K)",
-        ButtonVariant::Ghost,
-        theme,
-        move |_, window, cx| on_search(ActiveOverlay::CommandPalette, window, cx),
-    ))
-    .child(icon_tool_button(
-        "chat-header-inspector-btn",
-        UiIconRef::new(common_icons::PROFILE, "ℹ", 16.0),
-        "Chat Info & Media",
-        ButtonVariant::Secondary,
-        theme,
-        move |_, window, cx| on_inspector(InspectorTab::Profile, None, window, cx),
-    ))
-}
-
-fn render_header_left_actions(
-    snapshot: &UiSnapshot,
+    dialog: Option<&DialogRowSnapshot>,
     filtered_count: usize,
     reveal_filtered: ToggleState,
     list_state: &ListState,
@@ -264,15 +211,25 @@ fn render_header_left_actions(
         .settings
         .general
         .contains(GeneralToggles::QUICK_ADMIN_SHORTCUTS);
-    let on_recent = Rc::clone(&actions.on_open_inspector);
-    let on_admins = Rc::clone(&actions.on_open_overlay);
     let on_reveal = Rc::clone(&actions.on_toggle_reveal_filtered);
-    let scroll_list = list_state.clone();
+    let on_search = Rc::clone(&actions.on_open_overlay);
+    let on_admins = Rc::clone(&actions.on_open_overlay);
+    let on_inspector = Rc::clone(&actions.on_open_inspector);
+    let on_call_inspector = Rc::clone(&actions.on_open_inspector);
+    let on_more_menu = Rc::clone(&actions.on_open_context_menu);
+    let ls = list_state.clone();
+
+    let menu_peer = snapshot.active_chat;
+    let menu_topic = snapshot.active_topic;
+    let is_pinned = dialog_flag_state(dialog, DialogRowFlags::PINNED);
+    let is_muted = dialog_flag_state(dialog, DialogRowFlags::MUTED);
+    let is_watched = dialog_flag_state(dialog, DialogRowFlags::WATCHED);
 
     div()
         .flex()
+        .flex_none()
         .items_center()
-        .gap(px(4.0))
+        .gap(px(2.0))
         .when(filtered_count > 0, |el| {
             let label = if reveal_filtered.is_enabled() {
                 lookup(locale, LangKey::FiltersHideFiltered)
@@ -287,12 +244,20 @@ fn render_header_left_actions(
                 move |_, window, cx| on_reveal(window, cx),
             ))
         })
+        .child(header_icon_btn(
+            "chat-header-search-btn",
+            UiIconRef::new(common_icons::SEARCH, "⌕", 18.0),
+            "Search (Ctrl+K)",
+            theme.text_secondary,
+            theme,
+            move |_, window, cx| on_search(ActiveOverlay::CommandPalette, window, cx),
+        ))
         .when(quick_admins, |el| {
-            el.child(icon_tool_button(
+            el.child(header_icon_btn(
                 "chat-header-admins-btn",
-                UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 16.0),
-                "Quick Admin & FunStat",
-                ButtonVariant::Ghost,
+                UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 18.0),
+                "Admins & FunStat",
+                theme.text_secondary,
                 theme,
                 move |_, window, cx| {
                     on_admins(
@@ -303,27 +268,131 @@ fn render_header_left_actions(
                 },
             ))
         })
-        .child(icon_tool_button(
-            "chat-header-recent-btn",
-            UiIconRef::new(luxury_icons::TOP_BAR_RECENT_ACTIONS, "🕒", 16.0),
-            "Watcher & Recent Actions",
-            ButtonVariant::Ghost,
+        .child(header_icon_btn(
+            "chat-header-call-btn",
+            UiIconRef::new(common_icons::CALL, "📞", 17.0),
+            "Chat Profile & Calls",
+            theme.text_secondary,
             theme,
-            move |_, window, cx| on_recent(InspectorTab::Watcher, None, window, cx),
+            move |_, window, cx| on_call_inspector(InspectorTab::Profile, None, window, cx),
         ))
-        .child(icon_tool_button(
-            "chat-header-to-beginning-btn",
-            UiIconRef::new(luxury_icons::TO_BEGINNING, "⤒", 16.0),
-            "Scroll to Beginning",
-            ButtonVariant::Ghost,
+        .child(header_icon_btn(
+            "chat-header-inspector-btn",
+            UiIconRef::new(common_icons::PROFILE, "◫", 18.0),
+            "Chat Info & Inspector (Ctrl+I)",
+            theme.text_secondary,
             theme,
-            move |_, _, _| scroll_list.scroll_to_reveal_item(0),
+            move |_, window, cx| on_inspector(InspectorTab::Profile, None, window, cx),
         ))
+        .child(header_more_button(
+            menu_peer,
+            menu_topic,
+            is_pinned,
+            is_muted,
+            is_watched,
+            ls,
+            theme,
+            on_more_menu,
+        ))
+}
+
+fn dialog_flag_state(dialog: Option<&DialogRowSnapshot>, flag: DialogRowFlags) -> ToggleState {
+    if dialog.is_some_and(|d| d.flags.contains(flag)) {
+        ToggleState::Enabled
+    } else {
+        ToggleState::Disabled
+    }
+}
+
+fn header_icon_btn(
+    id: &'static str,
+    icon: UiIconRef,
+    tooltip: impl Into<SharedString>,
+    fg: gpui::Rgba,
+    theme: &LuxuryTheme,
+    on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<Div> {
+    let tip: SharedString = tooltip.into();
+    let tip_theme = theme.clone();
+    let hover_bg = theme.row_hover;
+
+    div()
+        .id(id)
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(34.0))
+        .h(px(34.0))
+        .rounded_full()
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
+        .on_click(on_click)
+        .child(render_ui_icon(icon, fg))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "renders ⋮ overflow menu opening dialog Watch, Deleted History, and Scroll-to-Top actions"
+)]
+fn header_more_button(
+    menu_peer: Option<PeerId>,
+    topic: TopicId,
+    is_pinned: ToggleState,
+    is_muted: ToggleState,
+    is_watched: ToggleState,
+    list_state: ListState,
+    theme: &LuxuryTheme,
+    on_open_menu: crate::callbacks::UiValueCallback<ContextMenuState>,
+) -> gpui::Stateful<Div> {
+    let hover_bg = theme.row_hover;
+    let tip_theme = theme.clone();
+
+    div()
+        .id("chat-header-more-btn")
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(34.0))
+        .h(px(34.0))
+        .rounded_full()
+        .text_color(theme.text_secondary)
+        .text_size(px(16.0))
+        .font_weight(FontWeight::BOLD)
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |_, cx| build_hover_tooltip("Chat Actions".into(), &tip_theme, cx))
+        .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+            if let Some(peer) = menu_peer {
+                cx.stop_propagation();
+                on_open_menu(
+                    ContextMenuState {
+                        target: ContextMenuTarget::Dialog {
+                            peer,
+                            topic,
+                            is_pinned,
+                            is_muted,
+                            is_watched,
+                            is_hidden: ToggleState::Disabled,
+                        },
+                        position_x: f32::from(ev.position.x) - 210.0,
+                        position_y: f32::from(ev.position.y) + 14.0,
+                        show_saved_submenu: ToggleState::Disabled,
+                    },
+                    window,
+                    cx,
+                );
+            } else {
+                list_state.scroll_to_reveal_item(0);
+            }
+        })
+        .child("⋮")
 }
 
 fn render_mini_player_strip(
     snapshot: &UiSnapshot,
-    _locale: Locale,
     theme: &LuxuryTheme,
     actions: &TimelineActions,
 ) -> Option<gpui::Stateful<Div>> {
@@ -346,9 +415,8 @@ fn render_mini_player_strip(
     } else {
         UiIconRef::new(common_icons::PLAY, "▶", 14.0)
     };
-    let fallback_accent = accent;
     let cover = inline_bytes_preview(player.cover_bytes.as_deref(), 24.0, 24.0, 5.0, move || {
-        themed_svg_icon(luxury_icons::NO_COVER_SVG, 20.0, fallback_accent)
+        themed_svg_icon(luxury_icons::NO_COVER_SVG, 20.0, accent)
     });
 
     Some(
@@ -373,49 +441,72 @@ fn render_mini_player_strip(
                     .flex()
                     .items_center()
                     .gap(px(8.0))
+                    .min_w_0()
                     .child(cover)
                     .child(
                         div()
                             .text_color(theme.text_primary)
                             .text_size(px(12.0))
                             .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
                             .child(player.track_title.to_string()),
                     )
                     .child(
                         div()
                             .text_color(theme.text_secondary)
                             .text_size(px(11.5))
+                            .truncate()
                             .child(format!("· {}", player.artist)),
                     ),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .text_color(theme.text_muted)
-                            .text_size(px(11.0))
-                            .child(format!(
-                                "{:02}:{:02} / {:02}:{:02}",
-                                player.position_secs / 60,
-                                player.position_secs % 60,
-                                player.duration_secs / 60,
-                                player.duration_secs % 60,
-                            )),
-                    )
-                    .child(icon_tool_button(
-                        "mini-player-toggle-play",
-                        play_icon,
-                        "Play / Pause (Space)",
-                        ButtonVariant::Primary,
-                        theme,
-                        move |_, _, cx| {
-                            cx.stop_propagation();
-                            toggle_play(CoreCommand::PlayerTogglePlay);
-                        },
-                    )),
-            ),
+            .child(render_mini_player_right(
+                player,
+                play_icon,
+                theme,
+                toggle_play,
+            )),
     )
+}
+
+fn render_mini_player_right(
+    player: &luxurygram_domain::PlayerSnapshot,
+    play_icon: UiIconRef,
+    theme: &LuxuryTheme,
+    toggle_play: crate::callbacks::CommandCallback,
+) -> Div {
+    let hover_bg = theme.row_hover;
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.0))
+        .child(
+            div()
+                .text_color(theme.text_muted)
+                .text_size(px(11.0))
+                .child(format!(
+                    "{:02}:{:02} / {:02}:{:02}",
+                    player.position_secs / 60,
+                    player.position_secs % 60,
+                    player.duration_secs / 60,
+                    player.duration_secs % 60,
+                )),
+        )
+        .child(
+            div()
+                .id("mini-player-toggle-play")
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(26.0))
+                .h(px(26.0))
+                .rounded_full()
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    toggle_play(CoreCommand::PlayerTogglePlay);
+                })
+                .child(render_ui_icon(play_icon, theme.accent_hover)),
+        )
 }

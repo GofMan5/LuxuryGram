@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use bytes::Bytes;
 use compact_str::CompactString;
 use foldhash::HashMap;
 use luxurygram_domain::{
@@ -251,6 +252,16 @@ impl TimelineManager {
         &self,
         query: &TimelineSnapshotQuery<'_>,
     ) -> Arc<[MessageRowSnapshot]> {
+        self.build_snapshot_rows_cached(query, None, None)
+    }
+
+    /// Projects `SoA` columns with optional in-memory avatar and inline media thumbnail caches.
+    pub(crate) fn build_snapshot_rows_cached(
+        &self,
+        query: &TimelineSnapshotQuery<'_>,
+        avatars: Option<&HashMap<PeerId, Bytes>>,
+        media_thumbs: Option<&HashMap<FullMsgId, Bytes>>,
+    ) -> Arc<[MessageRowSnapshot]> {
         let Some(feed) = self.feeds.get(&(query.peer, query.topic)) else {
             return Arc::from([]);
         };
@@ -305,6 +316,15 @@ impl TimelineManager {
                 .and_then(|reply_msg| feed.index_by_id.get(&FullMsgId::new(query.peer, reply_msg)))
                 .and_then(|&r_ix| usize::try_from(chunk.hot.payload_refs[r_ix]).ok())
                 .map(|r_pay| cut_to_max_chars(&chunk.cold.texts[r_pay], 64));
+            let media = chunk
+                .cold
+                .media_metas
+                .get(payload_ix)
+                .and_then(Clone::clone);
+            let avatar_bytes = avatars.and_then(|map| map.get(&sender).cloned());
+            let media_bytes = media_thumbs
+                .and_then(|map| map.get(&full_id).cloned())
+                .or_else(|| media.as_ref().and_then(|m| m.thumbnail_bytes.clone()));
 
             rows.push(MessageRowSnapshot {
                 id: full_id,
@@ -321,11 +341,9 @@ impl TimelineManager {
                 reactions: chunk.cold.reactions[payload_ix].clone(),
                 revision_count: query.revision_counts.get(&full_id).copied().unwrap_or(0),
                 translated_text: query.translations.get(&full_id).cloned(),
-                media: chunk
-                    .cold
-                    .media_metas
-                    .get(payload_ix)
-                    .and_then(Clone::clone),
+                media,
+                avatar_bytes,
+                media_bytes,
             });
         }
         Arc::from(rows)

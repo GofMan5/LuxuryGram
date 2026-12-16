@@ -8,7 +8,7 @@
 ## Stage 2 — Workspace Foundation & Frozen Contracts
 
 - [x] `Cargo.toml`, `clippy.toml`, `.gitignore`, and workspace skeleton crates (`domain`, `design-tokens`, `zxcvbn-translit`, `l10n`, `mtproto`, `storage`, `core`, `ui`, `win-capture-guard`, `app`, `xtask`)
-- [x] `crates/domain` (`luxurygram-domain`): zero-I/O, zero-UI, `#![forbid(unsafe_code)]`, newtypes, `LuxurySettings`, `GhostConfig`, `SoA` timeline & grouping, Wave 5 models/snapshots/updates (`features.rs`, `updates.rs`), link tracking stripper, URL safety, `CoreCommand`/`CoreEvent`/`UiSnapshot`, and `dyn`-safe port traits (`16/16` tests)
+- [x] `crates/domain` (`luxurygram-domain`): zero-I/O, zero-UI, `#![forbid(unsafe_code)]`, newtypes, `LuxurySettings` (`ClassicDark` default, `avatar_corners = 23`, `ShowPeerIdMode::Hidden`), `GhostConfig`, `SoA` timeline & grouping, Wave 5/6 models/snapshots/updates (`features.rs`, `updates.rs`, `DialogFilterFlags`, `DialogRowFlags`, `avatar_bytes`, `media_bytes`), link tracking stripper, URL safety, `CoreCommand`/`CoreEvent`/`UiSnapshot`, and `dyn`-safe port traits (`17/17` tests)
 - [x] `crates/design-tokens` (`luxurygram-design-tokens`): 51 fork scalar tokens, core layout composites, `argb_to_rgba`, 8-color peer palette, 4 curated themes (`3/3` tests)
 - [x] `crates/zxcvbn-translit` (`luxurygram-zxcvbn-translit`): pure-Rust Cyrillic/Latin passcode strength transliterator (zero `unsafe` FFI, 7/7 parity + `proptest`, `13/13` tests)
 - [x] `crates/l10n` (`luxurygram-l10n`): 318 EN+RU translations, CLDR plural classifier, LuxuryGram branding sanitizer (`7/7` tests)
@@ -18,10 +18,10 @@
 ## Tier P0 — Shippable E2E Core Client (MTProto, Encrypted Storage, GPUI Shell)
 
 ### `crates/mtproto`
-- [x] `grammers-client` / `grammers-mtsender` / `grammers-mtproto` adapter implementing `TransportPort` (Layer 233; all 23 methods incl. live `updates_pump`, `iter_dialogs`, `getDialogFilters`, `import_bot_token`, `poll_qr_login`, `send_media_file`, `download_media_file`, `mark_history_read`, `ReceiveOnlyMode` guard, and open `17349` credentials fallback; unit/contract-tested offline, live Telegram DC server unverified offline)
+- [x] `grammers-client` / `grammers-mtsender` / `grammers-mtproto` adapter implementing `TransportPort` (Layer 233; all 23 methods incl. live `updates_pump`, `iter_dialogs`, `getDialogFilters` w/ full `DialogFilterFlags` + `pinned_peers` + `color_id`, `import_bot_token`, `export_qr_login` `12s` timeout + `poll_qr_login`, `fetch_peer_avatar_bytes` w/ stripped JPEG expansion, `download_media_file` inline thumbs, `send_media_file`, `mark_history_read`, `ReceiveOnlyMode` guard, and open `17349` credentials fallback; unit/contract-tested offline, live Telegram DC server unverified offline)
 - [x] Built-in DC topology (Prod 1–5, 203; Test 1–3) + concurrent DC racing & failover
 - [x] Built-in WebSocket MTProto transport (`wss://kws{1..5|203}[-1].web.telegram.org/apiws`, pinned front `149.154.167.220:443`, `WsRouteTable` cooldown/fallback ladder)
-- [x] Proxy transports: SOCKS5 (`grammers-mtsender`), HTTP CONNECT, MTProto `dd`/`ee` obfuscated2 fake-TLS, plus `vmess://` / `vless://` parser & local loopback SOCKS5/HTTP bridge (`24/24` tests)
+- [x] Proxy transports: SOCKS5 (`grammers-mtsender`), HTTP CONNECT, MTProto `dd`/`ee` obfuscated2 fake-TLS, plus `vmess://` / `vless://` parser & local loopback SOCKS5/HTTP bridge (`25/25` tests)
 - [x] FloodWait handling + `networkSpeedBoost` multi-session scaling (8 -> 16 DC sessions)
 
 ### `crates/storage`
@@ -34,15 +34,15 @@
 ### `crates/core`
 - [x] CPU-aware `ComputeBudget` executor setup (Tokio I/O + Rayon CPU pool reserving 1 UI core + dedicated storage writer thread)
 - [x] Bounded `flume` command/event bus + lock-free `ArcSwap<UiSnapshot>` publisher
-- [x] Auth onboarding engine (`auth.exportLoginToken` QR + `poll_qr_login`, phone/code, 2FA SRP, `@BotFather` `import_bot_token` wired via `TransportPort`; live DC login unverified offline)
-- [x] Dialogs, folders (`FIT_ALL_FOLDER_TABS`, `DialogFilterBar`, `DialogSortMode`, `AdminsOnly`), bidirectional timeline pagination, drafts, sending text & media (`send_text_message` / `send_media_file`), basic search, `SelectBetweenMessages`, `DownloadsManager`, live `TransportUpdate` loop (`37/37` tests; live DC roundtrip unverified offline)
+- [x] Auth onboarding engine (`auth.exportLoginToken` auto-QR + `poll_qr_login`, honest `ConnectionPhase`, phone/code, 2FA SRP, `@BotFather` `import_bot_token` wired via `TransportPort`; live DC login unverified offline)
+- [x] Dialogs, folders (`matches_folder`, `folder_tags`, unread totals, `FIT_ALL_FOLDER_TABS`, `DialogFilterBar`, `DialogSortMode`, `AdminsOnly`), bounded async avatar & media prefetch, bidirectional timeline pagination, drafts, sending text & media (`send_text_message` / `send_media_file`), basic search, `SelectBetweenMessages`, `DownloadsManager`, live `TransportUpdate` loop, Ru system locale auto-detection (`40/40` tests; live DC roundtrip unverified offline)
 
 ### `crates/ui`, `crates/win-capture-guard` & `crates/app`
-- [x] `crates/app`: `mimalloc` allocator, `rustls::crypto::ring` init, `tracing-subscriber`, `clap` CLI flags (`-workdir`, `-key`, `-ghost`, `-noplugins`, `-scale`, `--preview`, `--headless-smoke`), secret-redacting panic hook, `126` embedded icons/brand assets (`asset_catalog.rs`), Win32 Streamer guard observer (`9/9` tests + release `--headless-smoke`)
-- [x] `crates/ui`: `ThemeState` (Obsidian Gold, Classic Dark, Tinted Blue, Daylight) + live switching + `96` synced UI icons (`icons.rs`)
-- [x] 38 px custom titlebar (`WindowControlArea` Snap Layouts + connection pill + active `AppIconKind`), `Ctrl+K` command palette, 72 px folder rail (`FIT_ALL_FOLDER_TABS`)
-- [x] Virtualized `uniform_list` dialogs (filter/sort/Admins/context menu) & `list()` (`ListAlignment::Bottom`, `FollowMode::Tail`) chat feed with anchor `rekeys`, rich `MediaMeta` bubbles, Issue #6 9-item compact selection toolbar & persistent `Select Between`, Issue #4 rare Unicode fallbacks (`𖠋`, `𐙚`, `ᨠᩧ`)
-- [x] `EditableTextState` multi-line IME composer, formatting shortcuts, attachments (`cx.prompt_for_paths`), Bot Token onboarding, 9-tab Control Center, 6 visual modals (`media_viewer`, `message_shot`, `expanded_player`, `watcher_modal`, `funstat_modal`, `downloads_modal`) & About (`LuxuryGram Desktop v1.0.26`) (`7/7` GPUI/unit tests; interactive desktop GPU window visually unverified)
+- [x] `crates/app`: `mimalloc` allocator, `rustls::crypto::ring` init, `tracing-subscriber`, `clap` CLI flags (`-workdir`, `-key`, `-ghost`, `-noplugins`, `-scale`, `--preview`, `--headless-smoke`), secret-redacting panic hook, `126` embedded icons/brand assets (`asset_catalog.rs`, `LuxuryAssetSource::list("")` emitting `"icons/..."` + normalized keys for `gpui::AssetRegistry`), Win32 Streamer guard observer (`9/9` tests + release `--headless-smoke`)
+- [x] `crates/ui`: `ThemeState` (`ClassicDark` default tdesktop Night palette, Obsidian Gold, Tinted Blue, Daylight) + live switching + `96` synced UI icons (`icons.rs`)
+- [x] Clean `28 px` titlebar (`WindowControlArea` Snap Layouts + `LuxuryGram`), `Ctrl+K` command palette, `68 px` folder rail (`FIT_ALL_FOLDER_TABS`, Hamburger `≡` -> animated `276 px` `main_menu` drawer)
+- [x] Virtualized zero-overlap `68 px` `uniform_list` dialogs (`overflow_hidden()`, single-line previews, real `avatar_bytes`, `folder_tags`, filter/sort/Admins/context menu) & `list()` (`ListAlignment::Bottom`, `FollowMode::Tail`) chat feed with anchor `rekeys`, clean bubbles (`33 px` sender avatar, inline `media_bytes` photo/video rendering, floating Ghost/scroll controls), Issue #6 9-item compact selection toolbar & persistent `Select Between`, Issue #4 rare Unicode fallbacks (`𖠋`, `𐙚`, `ᨠᩧ`)
+- [x] Clean `46 px` `EditableTextState` multi-line IME composer, formatting shortcuts, attachments (`cx.prompt_for_paths`), Bot Token onboarding, 9-tab Control Center, 6 visual modals (`media_viewer`, `message_shot`, `expanded_player`, `watcher_modal`, `funstat_modal`, `downloads_modal`) & About (`LuxuryGram Desktop v1.0.26`) (`8/8` GPUI/unit tests; interactive desktop GPU window visually unverified)
 - [x] `crates/win-capture-guard`: isolated single-`unsafe` Win32 `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` -> `WDA_MONITOR` fallback on `ERROR_INVALID_PARAMETER`, `WDA_NONE`; `2/2` tests)
 
 ---

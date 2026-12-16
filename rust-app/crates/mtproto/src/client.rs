@@ -1320,6 +1320,7 @@ impl Drop for LuxuryMtprotoAdapter {
 
 impl LuxuryMtprotoAdapter {
     async fn run_qr_login_step(&self, key: SessionKeyId) -> Result<AuthState, DomainError> {
+        const QR_STEP_TIMEOUT: Duration = Duration::from_secs(12);
         let (api_id, api_hash) = {
             let cfg = self.config.read();
             let creds = cfg.require_credentials().map_err(DomainError::from)?;
@@ -1327,14 +1328,23 @@ impl LuxuryMtprotoAdapter {
         };
         let client = self.ensure_client(&key).map_err(DomainError::from)?;
         let req = build_export_login_token_request(api_id, &api_hash, Vec::new());
-        let raw = match client.invoke(&req).await {
-            Ok(res) => res,
-            Err(InvocationError::Rpc(rpc))
+        let raw = match timeout(QR_STEP_TIMEOUT, client.invoke(&req)).await {
+            Ok(Ok(res)) => res,
+            Ok(Err(InvocationError::Rpc(rpc)))
                 if matches!(classify_rpc_error(&rpc), MtprotoRpcAction::PasswordRequired) =>
             {
                 return Ok(AuthState::AwaitingPassword { hint: None });
             }
-            Err(err) => return Err(map_invocation_error(err).into()),
+            Ok(Err(err)) => {
+                warn!(%err, "auth.exportLoginToken RPC failed");
+                return Err(map_invocation_error(err).into());
+            }
+            Err(_) => {
+                warn!("auth.exportLoginToken timed out after 12s");
+                return Err(DomainError::from(MtprotoError::Timeout {
+                    operation: "QR login token export",
+                }));
+            }
         };
 
         match decode_login_token_response(raw).map_err(DomainError::from)? {
@@ -1346,13 +1356,30 @@ impl LuxuryMtprotoAdapter {
                 expires_at_unix,
             }),
             QrLoginOutcome::MigrateDc { dc_id, token } => {
-                let imported = client
-                    .invoke_in_dc(
+                let imported = match timeout(
+                    QR_STEP_TIMEOUT,
+                    client.invoke_in_dc(
                         i32::from(dc_id.get()),
                         &tl::functions::auth::ImportLoginToken { token },
-                    )
-                    .await
-                    .map_err(|err| DomainError::from(map_invocation_error(err)))?;
+                    ),
+                )
+                .await
+                {
+                    Ok(Ok(res)) => res,
+                    Ok(Err(err)) => {
+                        warn!(%err, dc_id = dc_id.get(), "auth.importLoginToken DC migrate failed");
+                        return Err(map_invocation_error(err).into());
+                    }
+                    Err(_) => {
+                        warn!(
+                            dc_id = dc_id.get(),
+                            "auth.importLoginToken timed out after 12s"
+                        );
+                        return Err(DomainError::from(MtprotoError::Timeout {
+                            operation: "QR DC migration",
+                        }));
+                    }
+                };
                 match decode_login_token_response(imported).map_err(DomainError::from)? {
                     QrLoginOutcome::Authorized { account } => {
                         self.bind_account_session(account, key);
@@ -2804,11 +2831,11 @@ mod tests {
             tl::enums::DialogFilter::Default,
             tl::enums::DialogFilter::Filter(tl::types::DialogFilter {
                 contacts: false,
-                non_contacts: false,
+                non_contacts: true,
                 groups: false,
                 broadcasts: true,
                 bots: false,
-                exclude_muted: false,
+                exclude_muted: true,
                 exclude_read: false,
                 exclude_archived: true,
                 title_noanimate: false,
@@ -2818,8 +2845,11 @@ mod tests {
                     entities: Vec::new(),
                 }),
                 emoticon: None,
-                color: None,
-                pinned_peers: Vec::new(),
+                color: Some(4),
+                pinned_peers: vec![tl::enums::InputPeer::Channel(tl::types::InputPeerChannel {
+                    channel_id: 777,
+                    access_hash: 1,
+                })],
                 include_peers: vec![tl::enums::InputPeer::Channel(tl::types::InputPeerChannel {
                     channel_id: 777,
                     access_hash: 1,
@@ -2832,6 +2862,63 @@ mod tests {
             folders[1].icon,
             luxurygram_domain::FolderIcon::Channels,
             "broadcasts filter must decode as Channels icon"
+        );
+        assert!(
+            folders[1]
+                .flags
+                .contains(luxurygram_domain::DialogFilterFlags::BROADCASTS),
+            "decoded folder must preserve BROADCASTS flag"
+        );
+        assert!(
+            folders[1]
+                .flags
+                .contains(luxurygram_domain::DialogFilterFlags::EXCLUDE_ARCHIVED),
+            "decoded folder must preserve EXCLUDE_ARCHIVED flag"
+        );
+        assert_eq!(
+            folders[1].pinned_peers.len(),
+            1,
+            "decoded folder must preserve pinned_peers"
+        );
+        assert_eq!(
+            folders[1].color_id,
+            Some(4),
+            "decoded folder must preserve color_id"
+        );
+    }
+
+    #[test]
+    fn sanitizes_multiline_dialog_previews_and_expands_stripped_jpegs() {
+        let dirty = "Line one\r\nLine\ttwo\n\n  Line three";
+        let clean = crate::updates_pump::sanitize_single_line_preview(dirty);
+        assert_eq!(
+            clean.as_str(),
+            "Line one Line two Line three",
+            "control/newline characters must collapse to single spaces"
+        );
+        assert!(
+            !clean.contains('\n') && !clean.contains('\r') && !clean.contains('\t'),
+            "sanitized preview must stay single-line"
+        );
+
+        let long = "a".repeat(200);
+        let cut = crate::updates_pump::sanitize_single_line_preview(&long);
+        assert!(
+            cut.chars().count() <= 140,
+            "preview length must be capped at 140 chars"
+        );
+
+        let expanded = crate::media_ops::expand_stripped_jpeg(&[0x01, 0x05, 0x05, 0xAA, 0xBB])
+            .expect("valid stripped thumb");
+        assert_eq!(
+            &expanded[0..4],
+            &[0xFF, 0xD8, 0xFF, 0xE0],
+            "expanded stripped thumb must start with JFIF header"
+        );
+        assert_eq!(
+            &expanded[expanded.len() - 2..],
+            &[0xFF, 0xD9],
+            "expanded stripped thumb must end with JPEG EOI"
         );
     }
 }

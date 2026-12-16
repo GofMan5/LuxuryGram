@@ -282,7 +282,11 @@ impl LuxuryGramShell {
     }
 
     fn handle_escape_key(&mut self, cx: &mut Context<'_, Self>) {
-        if self.state.overlay != ActiveOverlay::None {
+        if self.state.main_menu_open.is_enabled() {
+            self.state.main_menu_open = luxurygram_domain::ToggleState::Disabled;
+            self.state.main_menu_accounts_expanded = luxurygram_domain::ToggleState::Disabled;
+            cx.notify();
+        } else if self.state.overlay != ActiveOverlay::None {
             self.state.overlay = ActiveOverlay::None;
             cx.notify();
         } else if !self.state.composer.selected_messages.is_empty() {

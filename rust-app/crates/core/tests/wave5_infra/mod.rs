@@ -8,12 +8,13 @@ use compact_str::CompactString;
 use luxurygram_core::{CoreEngine, CorePorts, EngineStartMode, StoragePorts};
 use luxurygram_domain::{
     AccountId, AccountNetworkPower, AccountProfile, ArchivePageQuery, ArchiveRepository,
-    AudioEnginePort, AuthState, BoxFuture, ClockPort, DcCluster, DcId, DomainError, FolderIcon,
-    FolderSpec, ForwardAttribution, FullMsgId, LuxurySettings, MediaCachePort, MediaDownloadOutput,
-    MessageRecord, MsgId, OnlineSession, PeerId, ProxyConfig, RegexFilterSpec, SearchIndexPort,
-    SendSoundOverride, SessionBlob, SessionKeyId, SessionVaultPort, SettingsRepository,
-    ToggleState, TopicId, TranslatorPort, TranslatorProvider, TransportDialog, TransportPort,
-    TransportTransferProgress, TransportUpdate, WatcherEvent, WsTransportMode,
+    AudioEnginePort, AuthState, BoxFuture, ClockPort, DcCluster, DcId, DialogFilterFlags,
+    DialogRowFlags, DomainError, FolderIcon, FolderSpec, ForwardAttribution, FullMsgId,
+    LuxurySettings, MediaCachePort, MediaDownloadOutput, MessageRecord, MsgId, OnlineSession,
+    PeerId, ProxyConfig, RegexFilterSpec, SearchIndexPort, SendSoundOverride, SessionBlob,
+    SessionKeyId, SessionVaultPort, SettingsRepository, ToggleState, TopicId, TranslatorPort,
+    TranslatorProvider, TransportDialog, TransportPort, TransportTransferProgress, TransportUpdate,
+    WatcherEvent, WsTransportMode,
 };
 use parking_lot::Mutex;
 
@@ -351,6 +352,8 @@ impl TransportPort for Wave5Infra {
                     is_online: true,
                     admin: ToggleState::Enabled,
                     folder_ids: vec![0, 5],
+                    status_label: CompactString::const_new("142 members"),
+                    dialog_flags: DialogRowFlags::ONLINE,
                 },
                 TransportDialog {
                     peer: peer(502),
@@ -367,6 +370,8 @@ impl TransportPort for Wave5Infra {
                     is_online: false,
                     admin: ToggleState::Disabled,
                     folder_ids: vec![0],
+                    status_label: CompactString::const_new("last seen recently"),
+                    dialog_flags: DialogRowFlags::PINNED | DialogRowFlags::IS_CONTACT,
                 },
             ])
         })
@@ -379,8 +384,12 @@ impl TransportPort for Wave5Infra {
                 title: CompactString::const_new("Admin"),
                 icon: FolderIcon::Groups,
                 unread_count: 3,
+                has_unmuted_unread: true,
+                flags: DialogFilterFlags::GROUPS,
+                pinned_peers: Vec::new(),
                 include_peers: vec![peer(501)],
                 exclude_peers: Vec::new(),
+                color_id: Some(1),
             }])
         })
     }

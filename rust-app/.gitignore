@@ -1,5 +1,7 @@
 /target/
 /dist/
+*.exe
+*.pdb
 **/*.rs.bk
 /pgo-data/
 *.profraw

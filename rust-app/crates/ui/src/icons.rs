@@ -69,6 +69,8 @@ pub mod common_icons {
     pub const ARCHIVE: &str = "icons/ui/common/archive.png";
     /// Back navigation arrow (`back.png`).
     pub const BACK: &str = "icons/ui/common/back.png";
+    /// Voice/video call button (`call.png`).
+    pub const CALL: &str = "icons/ui/common/call.png";
     /// Chat bubble icon (`chat.png`).
     pub const CHAT: &str = "icons/ui/common/chat.png";
     /// Chats list icon (`chats.png`).
@@ -115,6 +117,22 @@ pub mod common_icons {
     pub const REPLY: &str = "icons/ui/common/reply.png";
     /// Search icon (`search.png`).
     pub const SEARCH: &str = "icons/ui/common/search.png";
+    /// Drawer section icon: Chat (`section_chat.svg`).
+    pub const SECTION_CHAT: &str = "icons/ui/common/section_chat.svg";
+    /// Drawer section icon: Folders (`section_folders.svg`).
+    pub const SECTION_FOLDERS: &str = "icons/ui/common/section_folders.svg";
+    /// Drawer section icon: Info (`section_info.svg`).
+    pub const SECTION_INFO: &str = "icons/ui/common/section_info.svg";
+    /// Drawer section icon: Language (`section_language.svg`).
+    pub const SECTION_LANGUAGE: &str = "icons/ui/common/section_language.svg";
+    /// Drawer section icon: Notifications (`section_notifications.svg`).
+    pub const SECTION_NOTIFICATIONS: &str = "icons/ui/common/section_notifications.svg";
+    /// Drawer section icon: Privacy (`section_privacy.svg`).
+    pub const SECTION_PRIVACY: &str = "icons/ui/common/section_privacy.svg";
+    /// Drawer section icon: Settings (`section_settings.svg`).
+    pub const SECTION_SETTINGS: &str = "icons/ui/common/section_settings.svg";
+    /// Drawer section icon: Stickers (`section_stickers.svg`).
+    pub const SECTION_STICKERS: &str = "icons/ui/common/section_stickers.svg";
     /// Select Between / Selection icon (`select.png`).
     pub const SELECT: &str = "icons/ui/common/select.png";
     /// Send icon (`send.png`).
@@ -344,4 +362,41 @@ pub fn inline_bytes_preview(
             .into_any_element();
     }
     fallback()
+}
+
+/// Renders an inline media attachment (`Photo`, `Video`, `Sticker`) with natural aspect ratio
+/// clamped cleanly within `(bound_width, bound_height)`.
+#[must_use]
+pub fn inline_media_image(
+    bytes: Option<&[u8]>,
+    bound_width: f32,
+    bound_height: f32,
+    radius_px: f32,
+    width_hint: Option<u32>,
+    height_hint: Option<u32>,
+    fallback: impl Fn() -> AnyElement + 'static,
+) -> AnyElement {
+    let Some(decoded) = bytes.and_then(decode_inline_image) else {
+        return fallback();
+    };
+    let mut element = img(ImageSource::Image(decoded))
+        .rounded(px(radius_px))
+        .object_fit(ObjectFit::Contain)
+        .with_fallback(fallback);
+    if let (Some(w), Some(h)) = (width_hint, height_hint)
+        && w > 0
+        && h > 0
+    {
+        let wf = f32::from(u16::try_from(w).unwrap_or(u16::MAX));
+        let hf = f32::from(u16::try_from(h).unwrap_or(u16::MAX));
+        let scale = (bound_width / wf).min(bound_height / hf).min(1.0);
+        let fit_w = (wf * scale).max(64.0);
+        let fit_h = (hf * scale).max(64.0);
+        element = element.w(px(fit_w)).h(px(fit_h));
+    } else {
+        element = element
+            .w(px(bound_width.min(300.0)))
+            .max_h(px(bound_height));
+    }
+    element.into_any_element()
 }

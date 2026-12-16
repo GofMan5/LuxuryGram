@@ -326,6 +326,10 @@ pub struct UiWorkspaceState {
     pub overlay: ActiveOverlay,
     /// Account switcher popover state in the left rail.
     pub account_drawer: AccountDrawerState,
+    /// Full tdesktop-style slide-in hamburger drawer state (`modals/main_menu.rs`).
+    pub main_menu_open: ToggleState,
+    /// Expanded account accordion inside the hamburger drawer.
+    pub main_menu_accounts_expanded: ToggleState,
     /// Right inspector drawer visibility.
     pub inspector_visibility: InspectorVisibility,
     /// Selected tab inside the right inspector drawer.
@@ -370,11 +374,13 @@ impl Default for UiWorkspaceState {
             locale: Locale::En,
             overlay: ActiveOverlay::None,
             account_drawer: AccountDrawerState::Closed,
+            main_menu_open: ToggleState::Disabled,
+            main_menu_accounts_expanded: ToggleState::Disabled,
             inspector_visibility: InspectorVisibility::Collapsed,
             inspector_tab: InspectorTab::Profile,
             inspected_message_id: None,
             reveal_filtered: ToggleState::Disabled,
-            dialog_column_width: 340.0,
+            dialog_column_width: 310.0,
             onboarding_mode: OnboardingMode::QrCode,
             composer: ComposerDraftState::default(),
             qr_cache: None,

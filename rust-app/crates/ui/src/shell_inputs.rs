@@ -8,7 +8,9 @@ use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::LuxuryGramShell;
 use crate::bridge::UiBridge;
-use crate::components::text_input::{InputLineMode, InputMaskMode, LuxuryTextInput};
+use crate::components::text_input::{
+    InputChromeMode, InputLineMode, InputMaskMode, LuxuryTextInput,
+};
 
 pub(crate) struct ShellInputEntities {
     pub search: Entity<LuxuryTextInput>,
@@ -60,6 +62,7 @@ pub(crate) fn create_shell_inputs(
     );
     let b = Arc::clone(shared_bridge);
     search.update(cx, |input, _| {
+        input.set_chrome_mode(InputChromeMode::SearchPill);
         input.set_on_change(move |query, _, _| {
             b.dispatch(CoreCommand::Search {
                 query: query.to_owned(),
@@ -71,13 +74,14 @@ pub(crate) fn create_shell_inputs(
     let shell_weak = cx.entity().downgrade();
     let composer = make_shell_text_input(
         "chat-composer-input",
-        "Write a message...",
+        "Message...",
         InputLineMode::MultiLine,
         InputMaskMode::Plain,
         "",
         cx,
     );
     composer.update(cx, |input, _| {
+        input.set_chrome_mode(InputChromeMode::Borderless);
         let weak = shell_weak.clone();
         input.set_on_submit(move |text, window, cx| {
             let _ = weak.update(cx, |shell, cx| {

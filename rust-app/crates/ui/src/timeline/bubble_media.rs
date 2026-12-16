@@ -1,5 +1,5 @@
-//! Rich message bubble media cards (all 7 `MediaAttachmentKind` variants) and
-//! formatted entity rendering (`Pre` copyable code blocks, interactive `Spoiler`, `Blockquote`, URLs).
+//! Rich inline message bubble media (`Photo`, `Video`, `Voice`, `VideoNote`, `Sticker`,
+//! `Document`, `WebPage`) rendering decoded image bytes with tdesktop-style time pill overlays.
 
 use std::rc::Rc;
 
@@ -9,13 +9,33 @@ use gpui::{
 };
 use luxurygram_design_tokens::{SQUIRCLE_CORNER_SMOOTHING, STICKER_ROUNDING_SIZE};
 use luxurygram_domain::features::{DownloadCategory, MediaAttachmentKind, MediaMeta};
-use luxurygram_domain::{CoreCommand, MessageRowSnapshot, is_unsafe_external_url};
+use luxurygram_domain::{CoreCommand, MessageRowSnapshot, MsgFlags, is_unsafe_external_url};
 
 use super::TimelineActions;
 use crate::components::widgets::{ButtonVariant, action_pill, pill_badge};
-use crate::icons::{UiIconRef, common_icons, inline_bytes_preview, render_ui_icon};
+use crate::icons::{
+    UiIconRef, common_icons, inline_bytes_preview, inline_media_image, render_ui_icon,
+};
 use crate::state::ActiveOverlay;
 use crate::theme::{LuxuryTheme, with_alpha};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MediaStampMode {
+    Overlaid,
+    Inline,
+}
+
+pub(super) fn has_standalone_media_overlay(msg: &MessageRowSnapshot) -> bool {
+    let Some(meta) = &msg.media else {
+        return false;
+    };
+    matches!(
+        meta.kind,
+        MediaAttachmentKind::Photo | MediaAttachmentKind::Video | MediaAttachmentKind::Sticker
+    ) && msg.text.trim().is_empty()
+        && !msg.flags.intersects(MsgFlags::DELETED | MsgFlags::EDITED)
+        && msg.reactions.is_empty()
+}
 
 pub(super) fn render_media_attachment(
     ix: usize,
@@ -24,9 +44,14 @@ pub(super) fn render_media_attachment(
     actions: &TimelineActions,
 ) -> Option<AnyElement> {
     let meta = msg.media.as_ref()?;
+    let stamp_mode = if has_standalone_media_overlay(msg) {
+        MediaStampMode::Overlaid
+    } else {
+        MediaStampMode::Inline
+    };
     let card = match meta.kind {
         MediaAttachmentKind::Photo | MediaAttachmentKind::Video => {
-            render_photo_or_video(ix, msg, meta, theme, actions).into_any_element()
+            render_photo_or_video(ix, msg, meta, stamp_mode, theme, actions).into_any_element()
         }
         MediaAttachmentKind::Voice => {
             render_voice_note(ix, msg, meta, theme, actions).into_any_element()
@@ -35,7 +60,7 @@ pub(super) fn render_media_attachment(
             render_video_note(ix, msg, meta, theme, actions).into_any_element()
         }
         MediaAttachmentKind::Sticker => {
-            render_sticker(ix, msg, meta, theme, actions).into_any_element()
+            render_sticker(ix, msg, meta, stamp_mode, theme, actions).into_any_element()
         }
         MediaAttachmentKind::Document => {
             render_document(ix, msg, meta, theme, actions).into_any_element()
@@ -50,6 +75,7 @@ fn render_photo_or_video(
     ix: usize,
     msg: &MessageRowSnapshot,
     meta: &MediaMeta,
+    stamp_mode: MediaStampMode,
     theme: &LuxuryTheme,
     actions: &TimelineActions,
 ) -> gpui::Stateful<Div> {
@@ -60,28 +86,51 @@ fn render_photo_or_video(
     let box_bg = theme.rail_bg;
     let text_col = theme.text_secondary;
     let badge_text = match (is_video, meta.duration_secs, meta.width, meta.height) {
-        (true, Some(secs), _, _) => format!("▶ Video {secs}s"),
+        (true, Some(secs), _, _) => format!("▶ {:02}:{:02}", secs / 60, secs % 60),
         (true, None, _, _) => "▶ Video".to_owned(),
-        (false, _, Some(w), Some(h)) => format!("🖼 Photo {w}×{h}"),
-        (false, _, _, _) => "🖼 Photo".to_owned(),
+        (false, _, Some(w), Some(h)) => format!("Photo {w}×{h}"),
+        (false, _, _, _) => "Photo".to_owned(),
     };
-    let label_copy = badge_text.clone();
-    let preview = inline_bytes_preview(
-        meta.thumbnail_bytes.as_deref(),
-        256.0,
-        152.0,
-        theme.menu_radius,
-        move || {
-            media_placeholder_box(
-                256.0,
-                124.0,
-                theme_radius(8.0),
-                &label_copy,
-                box_bg,
-                text_col,
-            )
-        },
+    let placeholder_label = badge_text.clone();
+    let inline_bytes = msg
+        .media_bytes
+        .as_deref()
+        .or(meta.thumbnail_bytes.as_deref());
+    let has_bytes = inline_bytes.is_some();
+    let preview = inline_media_image(
+        inline_bytes,
+        340.0,
+        340.0,
+        10.0,
+        meta.width,
+        meta.height,
+        move || media_placeholder_box(240.0, 140.0, 10.0, &placeholder_label, box_bg, text_col),
     );
+
+    let frame = div()
+        .relative()
+        .overflow_hidden()
+        .rounded(px(10.0))
+        .child(preview)
+        .when(is_video && has_bytes, |el| {
+            el.child(
+                div()
+                    .absolute()
+                    .top(px(8.0))
+                    .left(px(8.0))
+                    .px(px(7.0))
+                    .py(px(3.0))
+                    .rounded_full()
+                    .bg(with_alpha(gpui::rgba(0x0000_00FF), 0.56))
+                    .text_color(gpui::rgba(0xFFFF_FFFF))
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(badge_text.clone()),
+            )
+        })
+        .when(stamp_mode == MediaStampMode::Overlaid, |el| {
+            el.child(render_media_overlay_stamp(msg, theme))
+        });
 
     div()
         .id(("media-pv", ix))
@@ -97,15 +146,34 @@ fn render_photo_or_video(
             el.child(pill_badge(
                 SharedString::from(format!("Album #{gid}")),
                 theme.accent_subtle,
-                theme.accent,
+                theme.accent_hover,
             ))
         })
-        .child(preview)
-        .child(pill_badge(
-            badge_text,
-            theme.surface_elevated,
-            theme.text_primary,
-        ))
+        .child(frame)
+}
+
+fn render_media_overlay_stamp(msg: &MessageRowSnapshot, theme: &LuxuryTheme) -> Div {
+    let outgoing = msg.flags.contains(MsgFlags::OUTGOING);
+    div()
+        .absolute()
+        .bottom(px(6.0))
+        .right(px(6.0))
+        .flex()
+        .items_center()
+        .gap(px(3.0))
+        .px(px(6.0))
+        .py(px(2.0))
+        .rounded_full()
+        .bg(with_alpha(gpui::rgba(0x0000_00FF), 0.56))
+        .text_color(gpui::rgba(0xFFFF_FFFF))
+        .text_size(px(10.5))
+        .child(msg.time_label.to_string())
+        .when(outgoing, |el| {
+            el.child(render_ui_icon(
+                UiIconRef::new(common_icons::CHECKS, "✓✓", 11.0),
+                theme.read_tick,
+            ))
+        })
 }
 
 fn render_voice_note(
@@ -130,7 +198,7 @@ fn render_voice_note(
                 .w(px(3.0))
                 .h(px(h_px))
                 .rounded(px(1.5))
-                .bg(theme.accent),
+                .bg(theme.accent_hover),
         );
     }
 
@@ -140,10 +208,10 @@ fn render_voice_note(
         .gap(px(8.0))
         .p(px(6.0))
         .rounded(px(10.0))
-        .bg(with_alpha(theme.surface_elevated, 0.7))
+        .bg(with_alpha(theme.input_bg, 0.65))
         .child(action_pill(
             ("voice-play", ix),
-            "▶ Voice",
+            "▶",
             ButtonVariant::Primary,
             theme,
             move |_, _, _| {
@@ -174,61 +242,89 @@ fn render_video_note(
     let open_lightbox = Rc::clone(&actions.on_open_overlay);
     let secs = meta.duration_secs.unwrap_or(0);
     let note_bg = theme.rail_bg;
-    let accent_col = theme.accent;
-    let preview = inline_bytes_preview(
-        meta.thumbnail_bytes.as_deref(),
-        120.0,
-        120.0,
-        999.0,
-        move || media_placeholder_box(120.0, 120.0, 999.0, "◎ VideoNote", note_bg, accent_col),
-    );
+    let accent_col = theme.accent_hover;
+    let inline_bytes = msg
+        .media_bytes
+        .as_deref()
+        .or(meta.thumbnail_bytes.as_deref());
+    let preview = inline_bytes_preview(inline_bytes, 192.0, 192.0, 999.0, move || {
+        media_placeholder_box(192.0, 192.0, 999.0, "◎ VideoNote", note_bg, accent_col)
+    });
 
     div()
         .id(("media-vnote", ix))
         .cursor_pointer()
+        .relative()
         .flex()
         .items_center()
-        .gap(px(8.0))
+        .justify_center()
+        .w(px(192.0))
+        .h(px(192.0))
+        .rounded_full()
+        .overflow_hidden()
+        .border_1()
+        .border_color(theme.border_subtle)
         .on_click(move |_, window, cx| {
             load_cmd(CoreCommand::LoadMediaViewer { id: msg_id });
             open_lightbox(ActiveOverlay::MediaViewer(msg_id), window, cx);
         })
         .child(preview)
-        .child(pill_badge(
-            SharedString::from(format!("Circle {secs}s")),
-            theme.surface_elevated,
-            theme.text_secondary,
-        ))
+        .child(
+            div()
+                .absolute()
+                .bottom(px(8.0))
+                .left(px(12.0))
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded_full()
+                .bg(with_alpha(gpui::rgba(0x0000_00FF), 0.56))
+                .text_color(gpui::rgba(0xFFFF_FFFF))
+                .text_size(px(10.5))
+                .child(format!("{:02}:{:02}", secs / 60, secs % 60)),
+        )
 }
 
 fn render_sticker(
     ix: usize,
     msg: &MessageRowSnapshot,
     meta: &MediaMeta,
+    stamp_mode: MediaStampMode,
     theme: &LuxuryTheme,
     actions: &TimelineActions,
 ) -> gpui::Stateful<Div> {
     let msg_id = msg.id;
     let open_lightbox = Rc::clone(&actions.on_open_overlay);
-    let bg = with_alpha(theme.surface_card, 0.65);
-    let fg = theme.gold_badge;
+    let load_cmd = Rc::clone(&actions.on_command);
+    let bg = with_alpha(theme.surface_card, 0.45);
+    let fg = theme.text_secondary;
     let label = meta.mime_type.as_deref().unwrap_or("Sticker").to_owned();
-    let preview = inline_bytes_preview(
-        meta.thumbnail_bytes.as_deref(),
-        120.0,
-        120.0,
+    let inline_bytes = msg
+        .media_bytes
+        .as_deref()
+        .or(meta.thumbnail_bytes.as_deref());
+    let preview = inline_media_image(
+        inline_bytes,
+        180.0,
+        180.0,
         STICKER_ROUNDING_SIZE,
-        move || media_placeholder_box(120.0, 108.0, STICKER_ROUNDING_SIZE, &label, bg, fg),
+        meta.width,
+        meta.height,
+        move || media_placeholder_box(132.0, 120.0, STICKER_ROUNDING_SIZE, &label, bg, fg),
     );
 
     div()
         .id(("media-sticker", ix))
         .cursor_pointer()
+        .relative()
         .rounded(px(STICKER_ROUNDING_SIZE))
         .on_click(move |_, window, cx| {
+            load_cmd(CoreCommand::LoadMediaViewer { id: msg_id });
             open_lightbox(ActiveOverlay::MediaViewer(msg_id), window, cx);
         })
         .child(preview)
+        .when(stamp_mode == MediaStampMode::Overlaid, |el| {
+            el.child(render_media_overlay_stamp(msg, theme))
+        })
 }
 
 fn render_document(
@@ -254,24 +350,26 @@ fn render_document(
         .p(px(8.0))
         .rounded(px(theme.menu_radius))
         .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-        .bg(theme.surface_elevated)
-        .border_1()
-        .border_color(theme.border_subtle)
+        .bg(with_alpha(theme.input_bg, 0.72))
         .child(
             div()
                 .flex()
                 .flex_col()
+                .flex_1()
+                .min_w_0()
                 .child(
                     div()
                         .text_color(theme.text_primary)
                         .text_size(px(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
+                        .truncate()
                         .child(name.to_owned()),
                 )
                 .child(
                     div()
                         .text_color(theme.text_muted)
                         .text_size(px(11.0))
+                        .truncate()
                         .child(size_text),
                 ),
         )
@@ -289,7 +387,7 @@ fn render_document(
         ))
         .child(render_ui_icon(
             UiIconRef::new(common_icons::DOWNLOAD, "↓", 14.0),
-            theme.accent,
+            theme.accent_hover,
         ))
 }
 
@@ -306,10 +404,10 @@ fn render_webpage(meta: &MediaMeta, theme: &LuxuryTheme) -> Div {
         .pl(px(8.0))
         .py(px(4.0))
         .border_l_2()
-        .border_color(theme.accent)
+        .border_color(theme.accent_hover)
         .child(
             div()
-                .text_color(theme.accent)
+                .text_color(theme.accent_hover)
                 .text_size(px(12.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.to_owned()),
@@ -361,8 +459,4 @@ fn media_placeholder_box(
         .font_weight(FontWeight::MEDIUM)
         .child(label.to_owned())
         .into_any_element()
-}
-
-const fn theme_radius(r: f32) -> f32 {
-    r
 }

@@ -43,6 +43,19 @@ pub enum InputMaskMode {
     Password,
 }
 
+/// Visual chrome preset for [`LuxuryTextInput`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum InputChromeMode {
+    /// Elevated bordered field for auth/settings inputs.
+    #[default]
+    Boxed,
+    /// Rounded pill fill (`#242F3D`) matching Telegram Desktop's dialog search field.
+    SearchPill,
+    /// Flat borderless input embedded cleanly inside the `46px` composer bar.
+    Borderless,
+}
+
 /// Strength classification for 2FA passwords and passcodes powered by `zxcvbn-translit`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -100,6 +113,7 @@ pub struct LuxuryTextInput {
     pub(super) marked_range: Option<Range<usize>>,
     pub(super) line_mode: InputLineMode,
     pub(super) mask_mode: InputMaskMode,
+    pub(super) chrome_mode: InputChromeMode,
     pub(super) last_bounds: Bounds<Pixels>,
     pub(super) on_change: Option<TextCallback>,
     pub(super) on_submit: Option<TextCallback>,
@@ -143,10 +157,21 @@ impl LuxuryTextInput {
             marked_range: None,
             line_mode,
             mask_mode,
+            chrome_mode: InputChromeMode::Boxed,
             last_bounds: Bounds::default(),
             on_change: None,
             on_submit: None,
         }
+    }
+
+    /// Configures visual container chrome ([`InputChromeMode`]).
+    pub fn set_chrome_mode(&mut self, mode: InputChromeMode) {
+        self.chrome_mode = mode;
+    }
+
+    /// Updates placeholder text dynamically when locale changes (`"Search"` / `"Поиск"`, etc.).
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
+        self.placeholder = placeholder.into();
     }
 
     /// Attaches a callback fired whenever the text mutates.

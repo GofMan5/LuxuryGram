@@ -69,6 +69,7 @@ impl LuxuryGramShell {
         let rail = render_rail(
             snap,
             self.state.locale,
+            self.state.main_menu_open,
             self.state.account_drawer,
             theme,
             &self.build_rail_actions(cx),
@@ -173,12 +174,23 @@ impl LuxuryGramShell {
     }
 
     fn build_rail_actions(&self, cx: &mut Context<'_, Self>) -> RailActions {
+        let weak_menu = cx.entity().downgrade();
         let weak_acct = cx.entity().downgrade();
         let weak_ov = cx.entity().downgrade();
         let weak_gh = cx.entity().downgrade();
         let weak_add = cx.entity().downgrade();
         let bridge_rail = Arc::clone(&self.bridge);
         RailActions {
+            on_toggle_main_menu: Rc::new(move |_, cx| {
+                let _ = weak_menu.update(cx, |shell, cx| {
+                    shell.state.main_menu_open = if shell.state.main_menu_open.is_enabled() {
+                        luxurygram_domain::ToggleState::Disabled
+                    } else {
+                        luxurygram_domain::ToggleState::Enabled
+                    };
+                    cx.notify();
+                });
+            }),
             on_toggle_accounts: Rc::new(move |_, cx| {
                 let _ = weak_acct.update(cx, |shell, cx| {
                     shell.state.account_drawer = match shell.state.account_drawer {

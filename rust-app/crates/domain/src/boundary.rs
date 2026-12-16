@@ -1,5 +1,6 @@
 //! Typed command, event, and immutable UI snapshot contracts between `core` and `ui`.
 
+use core::fmt;
 use std::sync::Arc;
 
 use bitflags::bitflags;
@@ -77,7 +78,7 @@ pub enum ConnectionPhase {
 bitflags! {
     /// Compact bitflags for dialog row indicators rendered in `uniform_list`.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-    pub struct DialogRowFlags: u8 {
+    pub struct DialogRowFlags: u16 {
         /// Chat is pinned in this list/folder.
         const PINNED = 1 << 0;
         /// Chat notifications are muted.
@@ -86,11 +87,21 @@ bitflags! {
         const ONLINE = 1 << 2;
         /// Local Watch Media / Watcher monitoring is enabled for this chat.
         const WATCHED = 1 << 3;
+        /// Top/latest message in this dialog was sent outgoing by active user.
+        const LAST_OUT = 1 << 4;
+        /// Top outgoing message has been read by peer (`top_message <= read_outbox_max_id`).
+        const LAST_READ = 1 << 5;
+        /// Peer is in active account's address-book contacts.
+        const IS_CONTACT = 1 << 6;
+        /// Peer is a Telegram bot user.
+        const IS_BOT = 1 << 7;
+        /// Dialog lives in Telegram archive folder (`folder_id == 1`).
+        const IS_ARCHIVED = 1 << 8;
     }
 }
 
 /// Immutable dialog list row pushed into GPUI `uniform_list`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DialogRowSnapshot {
     /// Target dialog peer ID.
     pub peer: PeerId,
@@ -106,14 +117,42 @@ pub struct DialogRowSnapshot {
     pub unread_count: u32,
     /// Unread mention counter.
     pub unread_mentions: u32,
-    /// Packed pinned/muted/online/watched flags.
+    /// Packed pinned/muted/online/watched/read/contact/bot/archived flags.
     pub flags: DialogRowFlags,
     /// Active typing/recording action string if any.
     pub action_label: Option<CompactString>,
+    /// Peer presence/member status subtitle (`"в сети"`, `"last seen recently"`, `"N members"`).
+    #[serde(default)]
+    pub status_label: CompactString,
+    /// Up to 3 matching custom folder badges `(folder_title, optional_color_id)`.
+    #[serde(default)]
+    pub folder_tags: SmallVec<[(CompactString, Option<i32>); 3]>,
+    /// Cached circular avatar JPEG/PNG bytes when fetched.
+    #[serde(default)]
+    pub avatar_bytes: Option<Bytes>,
+}
+
+impl fmt::Debug for DialogRowSnapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DialogRowSnapshot")
+            .field("peer", &self.peer)
+            .field("topic", &self.topic)
+            .field("title", &self.title)
+            .field("preview", &self.preview)
+            .field("time_label", &self.time_label)
+            .field("unread_count", &self.unread_count)
+            .field("unread_mentions", &self.unread_mentions)
+            .field("flags", &self.flags)
+            .field("action_label", &self.action_label)
+            .field("status_label", &self.status_label)
+            .field("folder_tags", &self.folder_tags)
+            .field("avatar_len", &self.avatar_bytes.as_ref().map(Bytes::len))
+            .finish()
+    }
 }
 
 /// Immutable message row pushed into GPUI `list()` (`ListAlignment::Bottom`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageRowSnapshot {
     /// Unique `(peer, msg)` identifier.
     pub id: FullMsgId,
@@ -146,6 +185,36 @@ pub struct MessageRowSnapshot {
     /// Optional structured attachment or webpage metadata.
     #[serde(default)]
     pub media: Option<MediaMeta>,
+    /// Cached sender circular avatar JPEG/PNG bytes when fetched.
+    #[serde(default)]
+    pub avatar_bytes: Option<Bytes>,
+    /// Cached inline photo/sticker/thumbnail bytes when fetched.
+    #[serde(default)]
+    pub media_bytes: Option<Bytes>,
+}
+
+impl fmt::Debug for MessageRowSnapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MessageRowSnapshot")
+            .field("id", &self.id)
+            .field("sender", &self.sender)
+            .field("sender_name", &self.sender_name)
+            .field("time_label", &self.time_label)
+            .field("date_label", &self.date_label)
+            .field("show_date_header", &self.show_date_header)
+            .field("first_in_group", &self.first_in_group)
+            .field("flags", &self.flags)
+            .field("reply_preview", &self.reply_preview)
+            .field("text", &self.text)
+            .field("entities", &self.entities)
+            .field("reactions", &self.reactions)
+            .field("revision_count", &self.revision_count)
+            .field("translated_text", &self.translated_text)
+            .field("media", &self.media)
+            .field("avatar_len", &self.avatar_bytes.as_ref().map(Bytes::len))
+            .field("media_len", &self.media_bytes.as_ref().map(Bytes::len))
+            .finish()
+    }
 }
 
 /// Collapsible right inspector drawer state.

@@ -55,9 +55,13 @@ pub struct LuxuryTheme {
     pub surface_card: Rgba,
     /// Active/hovered elevated surface fill.
     pub surface_elevated: Rgba,
+    /// Search pill and input field fill (`#242F3D` in `ClassicDark`).
+    pub input_bg: Rgba,
+    /// Dialog/menu row hover surface (`#202B36` in `ClassicDark`).
+    pub row_hover: Rgba,
     /// Translucent overlay/popover backdrop.
     pub surface_glass: Rgba,
-    /// Primary accent color (`LuxuryGold` / Telegram accent).
+    /// Primary accent color (`#5288C1` in `ClassicDark`, gold in `ObsidianGold`).
     pub accent: Rgba,
     /// Accent hover state color.
     pub accent_hover: Rgba,
@@ -81,8 +85,14 @@ pub struct LuxuryTheme {
     pub success: Rgba,
     /// Caution / slow-link / `FloodWait` warning tone.
     pub warning: Rgba,
-    /// Signature Obsidian Gold emblem highlight.
+    /// Accent emblem / reply highlight (`#6AB3F3` in `ClassicDark`, gold in `ObsidianGold`).
     pub gold_badge: Rgba,
+    /// Folder rail unmuted unread badge fill (`#E05252` in `ClassicDark`).
+    pub unread_unmuted_bg: Rgba,
+    /// Muted unread badge fill (`#3E546A` in `ClassicDark`).
+    pub unread_muted_bg: Rgba,
+    /// Outgoing read checkmark tint (`#5DC452` in `ClassicDark`).
+    pub read_tick: Rgba,
     /// QR dark module fill.
     pub qr_dark: Rgba,
     /// QR light quiet-zone fill.
@@ -93,7 +103,7 @@ impl Global for LuxuryTheme {}
 
 impl Default for LuxuryTheme {
     fn default() -> Self {
-        Self::from_preset(ThemePreset::ObsidianGold)
+        Self::from_preset(ThemePreset::ClassicDark)
     }
 }
 
@@ -124,15 +134,20 @@ impl LuxuryTheme {
         if settings.general.contains(GeneralToggles::MICA_BACKDROP)
             && self.tokens.tone == ThemeTone::Dark
         {
-            self.window_bg = with_alpha(rgba(self.tokens.window_bg), 0.88);
-            self.rail_bg = with_alpha(rgba(self.tokens.rail_bg), 0.92);
+            let alpha = if self.preset == ThemePreset::ClassicDark {
+                0.96
+            } else {
+                0.90
+            };
+            self.window_bg = with_alpha(rgba(self.tokens.window_bg), alpha);
+            self.rail_bg = with_alpha(rgba(self.tokens.rail_bg), 0.96);
         } else {
             self.window_bg = rgba(self.tokens.window_bg);
             self.rail_bg = rgba(self.tokens.rail_bg);
         }
     }
 
-    /// Reads the active [`LuxuryTheme`] global if initialized, else falls back to Obsidian Gold.
+    /// Reads the active [`LuxuryTheme`] global if initialized, else falls back to Classic Dark.
     #[must_use]
     pub fn of(cx: &App) -> Self {
         cx.try_global::<Self>().cloned().unwrap_or_default()
@@ -208,7 +223,7 @@ impl LuxuryTheme {
             preset,
             tokens: *tokens,
             motion,
-            avatar_corners: 18.0,
+            avatar_corners: 23.0,
             menu_radius: 10.0,
             bubble_radius: DEFAULT_BUBBLE_RADIUS,
             wide_multiplier: 1.0,
@@ -219,6 +234,8 @@ impl LuxuryTheme {
             sidebar_bg: rgba(tokens.dialogs_bg),
             surface_card: rgba(tokens.surface_elevated),
             surface_elevated: rgba(tokens.window_bg_over),
+            input_bg: rgba(tokens.surface_elevated),
+            row_hover: rgba(tokens.dialogs_hover),
             surface_glass: rgba(tokens.surface_glass),
             accent: rgba(tokens.accent),
             accent_hover: rgba(tokens.accent_hover),
@@ -233,8 +250,11 @@ impl LuxuryTheme {
             success: rgba(tokens.success),
             warning: rgba(tokens.warning),
             gold_badge: rgba(tokens.active_text),
+            unread_unmuted_bg: rgba(0xE052_52FF),
+            unread_muted_bg: rgba(tokens.dialogs_unread_bg_muted),
+            read_tick: rgba(tokens.dialogs_sent_icon_fg),
             qr_dark: rgba(0x1111_16FF),
-            qr_light: rgba(0xFAF8_F2FF),
+            qr_light: rgba(0xFFFF_FFFF),
         };
         theme.recompute_colors();
         theme
@@ -246,6 +266,8 @@ impl LuxuryTheme {
         self.sidebar_bg = rgba(self.tokens.dialogs_bg);
         self.surface_card = rgba(self.tokens.surface_elevated);
         self.surface_elevated = rgba(self.tokens.window_bg_over);
+        self.input_bg = rgba(self.tokens.surface_elevated);
+        self.row_hover = rgba(self.tokens.dialogs_hover);
         self.surface_glass = rgba(self.tokens.surface_glass);
         self.accent = rgba(self.tokens.accent);
         self.accent_hover = rgba(self.tokens.accent_hover);
@@ -260,6 +282,13 @@ impl LuxuryTheme {
         self.success = rgba(self.tokens.success);
         self.warning = rgba(self.tokens.warning);
         self.gold_badge = rgba(self.tokens.active_text);
+        self.unread_unmuted_bg = if self.tokens.tone == ThemeTone::Light {
+            rgba(self.tokens.accent)
+        } else {
+            rgba(0xE052_52FF)
+        };
+        self.unread_muted_bg = rgba(self.tokens.dialogs_unread_bg_muted);
+        self.read_tick = rgba(self.tokens.dialogs_sent_icon_fg);
     }
 
     fn apply_token_override(&mut self, key: &str, color_rgba: u32) -> bool {
@@ -295,10 +324,34 @@ pub const fn to_design_preset(preset: ThemePreset) -> DesignThemePreset {
     }
 }
 
+const CLASSIC_DARK_TDESKTOP: ThemePaletteTokens = ThemePaletteTokens {
+    window_bg: 0x0E16_21FF,
+    rail_bg: 0x0E16_21FF,
+    dialogs_bg: 0x1721_2BFF,
+    surface_elevated: 0x242F_3DFF,
+    surface_glass: 0x1721_2BF5,
+    border_hairline: 0xFFFF_FF12,
+    window_bg_over: 0x202B_36FF,
+    dialogs_hover: 0x202B_36FF,
+    dialogs_active: 0x2B52_78FF,
+    dialogs_unread_bg: 0x5288_C1FF,
+    dialogs_unread_bg_muted: 0x3E54_6AFF,
+    placeholder_fg: 0x6C78_83FF,
+    fg_muted: 0x7F91_A4FF,
+    accent: 0x5288_C1FF,
+    accent_hover: 0x6AB3_F3FF,
+    active_text: 0x6AB3_F3FF,
+    history_compose_area_bg: 0x1721_2BFF,
+    ..luxurygram_design_tokens::CLASSIC_DARK
+};
+
 /// Looks up curated palette tokens for a domain [`ThemePreset`].
 #[must_use]
 pub const fn palette_for_domain_preset(preset: ThemePreset) -> &'static ThemePaletteTokens {
-    to_design_preset(preset).palette()
+    match preset {
+        ThemePreset::ClassicDark => &CLASSIC_DARK_TDESKTOP,
+        _ => to_design_preset(preset).palette(),
+    }
 }
 
 /// Deterministic peer avatar tint from [`PEER_IDENTITY_PALETTE`].

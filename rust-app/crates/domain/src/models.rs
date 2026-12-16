@@ -1,5 +1,6 @@
 //! Pure Telegram and `LuxuryGram` domain models (accounts, auth, folders, watcher, filters, messages).
 
+use bitflags::bitflags;
 use compact_str::CompactString;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -99,6 +100,29 @@ pub enum FolderIcon {
     Custom(u32),
 }
 
+bitflags! {
+    /// Cloud folder filter inclusion flags matching Telegram `DialogFilter` (`Layer 233`).
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    pub struct DialogFilterFlags: u16 {
+        /// Include address-book contacts (`contacts`).
+        const CONTACTS = 1 << 0;
+        /// Include non-contact users (`non_contacts`).
+        const NON_CONTACTS = 1 << 1;
+        /// Include basic groups and supergroups (`groups`).
+        const GROUPS = 1 << 2;
+        /// Include broadcast channels (`broadcasts`).
+        const BROADCASTS = 1 << 3;
+        /// Include bots (`bots`).
+        const BOTS = 1 << 4;
+        /// Exclude muted dialogs (`exclude_muted`).
+        const EXCLUDE_MUTED = 1 << 5;
+        /// Exclude already-read dialogs (`exclude_read`).
+        const EXCLUDE_READ = 1 << 6;
+        /// Exclude archived dialogs (`exclude_archived`).
+        const EXCLUDE_ARCHIVED = 1 << 7;
+    }
+}
+
 /// Telegram chat folder specification.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FolderSpec {
@@ -110,10 +134,22 @@ pub struct FolderSpec {
     pub icon: FolderIcon,
     /// Total unread messages matching this folder.
     pub unread_count: u32,
+    /// Whether any matching dialog with unread messages is unmuted (red vs grey badge).
+    #[serde(default)]
+    pub has_unmuted_unread: bool,
+    /// Telegram filter category/exclusion flags.
+    #[serde(default)]
+    pub flags: DialogFilterFlags,
+    /// Pinned explicit peers inside this folder.
+    #[serde(default)]
+    pub pinned_peers: Vec<PeerId>,
     /// Included explicit peers.
     pub include_peers: Vec<PeerId>,
     /// Excluded explicit peers.
     pub exclude_peers: Vec<PeerId>,
+    /// Optional Telegram folder badge color index (`0..=6`).
+    #[serde(default)]
+    pub color_id: Option<i32>,
 }
 
 /// Watch event classification (`WatchKind` 1..=7 matching `luxury/data/entities.h`).

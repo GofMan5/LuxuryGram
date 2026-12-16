@@ -7,7 +7,7 @@ use gpui::{
 };
 use luxurygram_design_tokens::argb_to_rgba;
 use luxurygram_domain::models::{
-    AccountNetworkPower, AccountProfile, AuthState, FolderIcon, FolderSpec,
+    AccountNetworkPower, AccountProfile, AuthState, DialogFilterFlags, FolderIcon, FolderSpec,
 };
 use luxurygram_domain::settings::{GhostFlags, LuxurySettings, MsgFlags, SpyToggles, ThemePreset};
 use luxurygram_domain::{
@@ -58,8 +58,12 @@ fn sample_authorized_snapshot() -> UiSnapshot {
             title: CompactString::const_new("All"),
             icon: FolderIcon::All,
             unread_count: 3,
+            has_unmuted_unread: true,
+            flags: DialogFilterFlags::empty(),
+            pinned_peers: Vec::new(),
             include_peers: Vec::new(),
             exclude_peers: Vec::new(),
+            color_id: None,
         }]
         .into(),
         dialogs: vec![DialogRowSnapshot {
@@ -72,49 +76,14 @@ fn sample_authorized_snapshot() -> UiSnapshot {
             unread_mentions: 1,
             flags: DialogRowFlags::PINNED | DialogRowFlags::ONLINE | DialogRowFlags::WATCHED,
             action_label: None,
+            status_label: CompactString::const_new("online"),
+            folder_tags: SmallVec::new(),
+            avatar_bytes: None,
         }]
         .into(),
         active_chat: Some(peer),
         active_topic: TopicId::NONE,
-        messages: vec![
-            MessageRowSnapshot {
-                id: FullMsgId::new(peer, MsgId::try_new(10).expect("msg id 10")),
-                sender: peer,
-                sender_name: CompactString::const_new("Luxury Design"),
-                time_label: CompactString::const_new("14:20"),
-                date_label: CompactString::const_new("Today"),
-                show_date_header: true,
-                first_in_group: true,
-                flags: MsgFlags::PINNED | MsgFlags::EDITED,
-                reply_preview: None,
-                text: CompactString::const_new(
-                    "Line one\nLine two with https://example.com?utm_source=x",
-                ),
-                entities: SmallVec::new(),
-                reactions: SmallVec::new(),
-                revision_count: 2,
-                translated_text: None,
-                media: None,
-            },
-            MessageRowSnapshot {
-                id: FullMsgId::new(peer, MsgId::try_new(11).expect("msg id 11")),
-                sender: PeerId::try_new(42).expect("sender peer 42"),
-                sender_name: CompactString::const_new("Alice Luxury"),
-                time_label: CompactString::const_new("14:22"),
-                date_label: CompactString::const_new("Today"),
-                show_date_header: false,
-                first_in_group: true,
-                flags: MsgFlags::OUTGOING | MsgFlags::DELETED | MsgFlags::SILENT,
-                reply_preview: Some(CompactString::const_new("Line one")),
-                text: CompactString::const_new("Preserved locally via Anti-Recall"),
-                entities: SmallVec::new(),
-                reactions: SmallVec::new(),
-                revision_count: 0,
-                translated_text: Some(CompactString::const_new("Сохранено локально")),
-                media: None,
-            },
-        ]
-        .into(),
+        messages: sample_authorized_messages(peer).into(),
         ..UiSnapshot::default()
     };
     snap.inspector.peer = Some(peer);
@@ -123,6 +92,51 @@ fn sample_authorized_snapshot() -> UiSnapshot {
     snap.control_center.effective_ghost = GhostFlags::SUPPRESS_READ_MESSAGES;
     snap.control_center.settings.spy |= SpyToggles::SEMI_TRANSPARENT_DELETED;
     snap
+}
+
+fn sample_authorized_messages(peer: PeerId) -> Vec<MessageRowSnapshot> {
+    vec![
+        MessageRowSnapshot {
+            id: FullMsgId::new(peer, MsgId::try_new(10).expect("msg id 10")),
+            sender: peer,
+            sender_name: CompactString::const_new("Luxury Design"),
+            time_label: CompactString::const_new("14:20"),
+            date_label: CompactString::const_new("Today"),
+            show_date_header: true,
+            first_in_group: true,
+            flags: MsgFlags::PINNED | MsgFlags::EDITED,
+            reply_preview: None,
+            text: CompactString::const_new(
+                "Line one\nLine two with https://example.com?utm_source=x",
+            ),
+            entities: SmallVec::new(),
+            reactions: SmallVec::new(),
+            revision_count: 2,
+            translated_text: None,
+            media: None,
+            avatar_bytes: None,
+            media_bytes: None,
+        },
+        MessageRowSnapshot {
+            id: FullMsgId::new(peer, MsgId::try_new(11).expect("msg id 11")),
+            sender: PeerId::try_new(42).expect("sender peer 42"),
+            sender_name: CompactString::const_new("Alice Luxury"),
+            time_label: CompactString::const_new("14:22"),
+            date_label: CompactString::const_new("Today"),
+            show_date_header: false,
+            first_in_group: true,
+            flags: MsgFlags::OUTGOING | MsgFlags::DELETED | MsgFlags::SILENT,
+            reply_preview: Some(CompactString::const_new("Line one")),
+            text: CompactString::const_new("Preserved locally via Anti-Recall"),
+            entities: SmallVec::new(),
+            reactions: SmallVec::new(),
+            revision_count: 0,
+            translated_text: Some(CompactString::const_new("Сохранено локально")),
+            media: None,
+            avatar_bytes: None,
+            media_bytes: None,
+        },
+    ]
 }
 
 #[test]

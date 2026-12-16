@@ -38,7 +38,7 @@ xtask (verification scanner, asset sync, theme/l10n/UI-icon parity checker, PGO 
 | `Telegram/SourceFiles/luxury/ui/boxes/expanded_player_box.*` & `audio*` | `crates/core/src/{audio,audio_decode,palette,palette_quant}.rs`, `crates/ui/src/modals/expanded_player.rs` | `symphonia` + `rodio` actor thread (headless fallback when no audio device exists), `remember_all_playback_positions`, cover-art palette quantization, clickable cover (`open::that`), `Save Cover`, and global `Space` shortcut. |
 | `Telegram/SourceFiles/history/*` & `dialogs/*` & `style_core_font.cpp` | `crates/domain/src/{kernels,updates}.rs` (`TimelineColumns`, `SoA`), `crates/core/src/{timeline,engine_downloads,engine_features}.rs`, `crates/ui/src/{dialogs,rail,timeline,modals/downloads_modal}.rs` | `SoA` timeline + anchor stability (`fold_rekey_anchor`), persistent Issue #6 `Select Between` + 9-item compact icon selection bar, Issue #2 dialog sort/filter/Admins/Downloads/Hide/Fit-tabs, and Issue #4 Windows Unicode font fallback (`𖠋`, `𐙚`, `ᨠᩧ`). |
 | `Telegram/SourceFiles/mtproto/*` | `crates/mtproto/src/{config,client,client_ops,media_ops,updates_pump,proxy,vmess_vless,ws_transport}.rs` (`LuxuryMtprotoAdapter`) | Layer 233 `grammers-client` / `grammers-mtsender` / `grammers-mtproto` (`libsql` disabled), QR/Phone/2FA/BotToken auth, live `updates_pump`, `iter_dialogs`, `getDialogFilters`, `upload_and_send_media`, `download_media_file`, `WsRouteTable`, SOCKS5, HTTP CONNECT, `dd`/`ee` fake-TLS, and `vmess://` / `vless://` loopback bridge. |
-| `Telegram/SourceFiles/_other/zxcvbn_translit.cpp` & `lang/*` & `Telegram/Resources/**` | `crates/zxcvbn-translit`, `crates/l10n` (`318` EN+RU keys), `crates/design-tokens` (`51` tokens, `4` themes), `crates/app/src/{assets,asset_catalog}.rs` | Pure-Rust Cyrillic/Latin transliterator, compile-time EN+RU localization + CLDR plurals + brand sanitizer, and `126` embedded app/brand/UI PNG+SVG+ICO assets served via `LuxuryAssetSource` (`"icons/..."` + normalized lookup). |
+| `Telegram/SourceFiles/_other/zxcvbn_translit.cpp` & `lang/*` & `Telegram/Resources/**` | `crates/zxcvbn-translit`, `crates/l10n` (`318` EN+RU keys), `crates/design-tokens` (`51` tokens, `4` themes), `crates/app/src/{assets,asset_catalog}.rs` | Pure-Rust Cyrillic/Latin transliterator, compile-time EN+RU localization + CLDR plurals + brand sanitizer, and `126` embedded app/brand/UI PNG+SVG+ICO assets served via `LuxuryAssetSource::list("")` with both `"icons/{path}"` and normalized `{path}` keys so `gpui::AssetRegistry` resolves every UI/app icon. |
 
 ---
 
@@ -47,16 +47,16 @@ xtask (verification scanner, asset sync, theme/l10n/UI-icon parity checker, PGO 
 | Original C++ / Issue Target | Rust Test (`crate::...`) | Status |
 |---|---|---|
 | `zxcvbn_translit` UTF-8 & Cyrillic parity (`7` cases + fuzz) | `crates/zxcvbn-translit`: 13 unit/proptest tests | PASS (`13/13`) |
-| Domain IDs, `GhostConfig`, tracking stripper, `SoA` grouping/rekey, Wave 5 models | `crates/domain`: 16 unit/proptest/rstest tests | PASS (`16/16`) |
+| Domain IDs, `GhostConfig`, tracking stripper, `SoA` grouping/rekey, Wave 5/6 models (`DialogFilterFlags`, `DialogRowFlags`, `ClassicDark` defaults) | `crates/domain`: 17 unit/proptest/rstest tests | PASS (`17/17`) |
 | `luxury*.style` tokens, contrast ratios, 8 peer colors, 4 theme presets | `crates/design-tokens`: 3 unit tests + `xtask check-parity` | PASS (`3/3`) |
 | EN+RU `l10n` key coverage, East Slavic plural rules, placeholders, branding | `crates/l10n/tests/l10n_coverage.rs`: 7 integration tests + `xtask check-parity` | PASS (`7/7`) |
-| Layer 233 TL builders, QR/OTP/2FA/BotToken/Media/Updates/ReceiveOnly/`WsRouteTable`/`vmess`/`vless` | `crates/mtproto`: 24 unit tests | PASS (`24/24`) |
+| Layer 233 TL builders, QR (`12s` timeout)/OTP/2FA/BotToken/Media (stripped-JPEG + inline thumbs)/Updates/`DialogFilterFlags`/single-line preview/ReceiveOnly/`WsRouteTable`/`vmess`/`vless` | `crates/mtproto`: 25 unit tests | PASS (`25/25`) |
 | Vault encryption (`Argon2id` + `ChaCha20-Poly1305`), `redb` archive + `MediaMeta` `rkyv`, Tantivy trigram/2-char, media cache, atomic `.broken` settings, `ayudata.db` | `crates/storage`: 2 unit + 6 integration tests (`8` default) / 7 integration (`9` with `--all-features` `legacy-import`) | PASS (`9/9` `--all-features`) |
 | Seeded A/B differential parity (`zxcvbn-translit`, `SoA` grouping/rekey, tracking stripper, URL safety, Ghost scheduling/exclusions) | `crates/core/tests/parity_ab.rs`: 4 tests over 6 `SplitMix64` seeds | PASS (`4/4`) |
-| Core engine, Ghost, Anti-Recall, Watcher, Filters, Forwarding, Audio/Translator, WebApp DPI proxy, `TransportPort` wiring, Wave 5 live updates/BotToken/Downloads/ReceiveOnly/`SelectBetween` | `crates/core/tests/*.rs`: 11 integration test suites (`37` total in `core`) | PASS (`37/37`) |
-| GPUI shell, themes, `Ctrl+K`, clipboard/file-picker/telemetry, Wave 5 modals, Issue #2/#4 (`𖠋`, `𐙚`, `ᨠᩧ`)/#6 selection bar | `crates/ui`: 7 unit/GPUI `TestApp` tests (`tests::*` + `tests_wave5::*`) | PASS (`7/7`) |
+| Core engine, Ghost, Anti-Recall, Watcher, Filters, Forwarding, Audio/Translator, WebApp DPI proxy, `TransportPort` wiring, Wave 5 & Wave 6 (`matches_folder`, `folder_tags`, avatar/media prefetch, auto-QR, honest `ConnectionPhase`, Ru locale) | `crates/core`: 2 unit (`engine_folders`) + 38 integration tests across 12 suites (`40` total in `core`) | PASS (`40/40`) |
+| GPUI shell, `ClassicDark` tdesktop theme, `28px` titlebar, `68px` rail + animated `main_menu` drawer, zero-overlap `68px` `dialogs_row`, clean bubbles + inline `media_bytes`, `46px` composer, Issue #2/#4/#6 | `crates/ui`: 8 unit/GPUI `TestApp` tests (`tests::*` + `tests_wave5::*`) | PASS (`8/8`) |
 | Win32 `SetWindowDisplayAffinity` `WDA_EXCLUDEFROMCAPTURE` / `WDA_MONITOR` fallback & non-Win32 rejection | `crates/win-capture-guard`: 2 unit tests | PASS (`2/2`) |
-| CLI switches, panic secret redaction, 126-asset `LuxuryAssetSource`, Streamer guard mapping, end-to-end `CoreEngine`+`UiBridge` headless smoke | `crates/app`: 9 unit tests + release `--version` & live/preview `--headless-smoke` | PASS (`9/9`) |
+| CLI switches, panic secret redaction, 126-asset `LuxuryAssetSource` + `gpui::AssetRegistry` `"icons/..."` lookup, Streamer guard mapping, end-to-end `CoreEngine`+`UiBridge` headless smoke | `crates/app`: 9 unit tests + release `--version` & live/preview `--headless-smoke` | PASS (`9/9`) |
 | Source hygiene scanner (`forbid(unsafe_code)`, `win-capture-guard` exemption, zero stubs), asset sync, token/l10n parity, PGO dry-run | `crates/xtask`: 11 unit tests + `xtask verify` + `xtask check-parity` | PASS (`11/11`) |
 
 ---
@@ -80,12 +80,12 @@ xtask (verification scanner, asset sync, theme/l10n/UI-icon parity checker, PGO 
 
 ## Verification, CI & Parity Commands
 
-All commands executed cleanly from clean `target/` with `rustc 1.99.0` (`x86_64-pc-windows-msvc`) and `CARGO_INCREMENTAL=0` in `d:\Projects\LuxuryGram\rust-app` (automated in CI via `.github/workflows/rust.yml` for `rust` branch pushes/PRs, with `branches-ignore: [rust]` / `'!rust'` isolating C++/Qt workflows):
+All commands executed cleanly (`target\debug` cleaned prior to verification & release) with `rustc 1.99.0` (`x86_64-pc-windows-msvc`) and `CARGO_INCREMENTAL=0` in `d:\Projects\LuxuryGram\rust-app` (automated in CI via `.github/workflows/rust.yml` for `rust` branch pushes/PRs, with `branches-ignore: [rust]` / `'!rust'` isolating C++/Qt workflows):
 
 - `cargo run -p xtask -- check-parity` -> **PASS** (`4 theme presets, 8 peer colors, 318 EN+RU l10n keys, 12 app icons, 6 brand assets, 96 UI icons`)
-- `cargo run -p xtask -- verify` -> **PASS** (`11 crates, 168 files, 0 violations`, `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace` `137 passed, 0 failed`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`)
-- `cargo test --workspace --all-features` -> **PASS** (**`138 passed, 0 failed, 0 ignored`**)
-- `cargo build --release -p luxurygram` -> **PASS** (`target\release\luxurygram.exe`, `36,731,904` bytes, SHA-256 `CBE30BD60C27C85CF76027D5F56423ACCC5B3188578F2F70423BCB6BA44DC6DF`, fat LTO + `codegen-units = 1` + `panic = "abort"`)
+- `cargo run -p xtask -- verify` -> **PASS** (`11 crates, 177 files, 0 violations`, `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace` `143 passed, 0 failed`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`)
+- `cargo test --workspace --all-features` -> **PASS** (**`144 passed, 0 failed, 0 ignored`**)
+- `cargo build --release -p luxurygram` -> **PASS** (`target\release\luxurygram.exe`, `36,904,448` bytes, SHA-256 `EE29FC6D6547CC5C1C3AC01BDD6C8B01F969F1BE76FC6E2A17C8551EFC0560F7`, fat LTO + `codegen-units = 1` + `panic = "abort"`)
 - `.\target\release\luxurygram.exe --version` -> **PASS** (`luxurygram 1.0.26`)
 - `.\target\release\luxurygram.exe --headless-smoke` -> **PASS** (exit `0`, `snapshot_generation: 2`, `dialog_count: 0`, `icon_dimensions: [256, 256]`, `icon_bytes: 128880`, `brand_clean: true`)
 - `.\target\release\luxurygram.exe --preview -ghost -scale 125 --headless-smoke` -> **PASS** (exit `0`, `cli_ghost_forced: "Enabled"`, `ui_scale_percent: 125`, `effective_ghost_suppressed: "Enabled"`, `snapshot_generation: 3`, `dialog_count: 6`, `brand_clean: true`)

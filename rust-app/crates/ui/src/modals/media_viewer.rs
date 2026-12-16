@@ -188,10 +188,12 @@ fn render_viewer_stage(
                 |m| m.id,
             ))
     });
-    let inline_bytes = full_bytes.or_else(|| {
-        msg.and_then(|m| m.media.as_ref())
-            .and_then(|meta| meta.thumbnail_bytes.as_deref())
-    });
+    let inline_bytes = full_bytes
+        .or(msg.and_then(|m| m.media_bytes.as_deref()))
+        .or_else(|| {
+            msg.and_then(|m| m.media.as_ref())
+                .and_then(|meta| meta.thumbnail_bytes.as_deref())
+        });
 
     let visual: AnyElement = if let Some(decoded) = inline_bytes.and_then(decode_inline_image) {
         img(gpui::ImageSource::Image(decoded))

@@ -1,36 +1,23 @@
-//! Dialog list search bar, Issue `#2` quick filter pills (`All`, `Unread`, `Admins`),
-//! `Sort by Date` cycling button, and Hidden Vault access pill.
+//! Clean single-row `52px` dialog list header: rounded search pill (`#242F3D`),
+//! compact circular account stack, and monochrome icon toggles for Admins/Sort/Hidden Vault.
 
 use std::rc::Rc;
 
 use gpui::{
-    Div, Entity, FontWeight, InteractiveElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
+    Div, Entity, InteractiveElement as _, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, div, prelude::FluentBuilder as _, px,
 };
 use luxurygram_domain::features::{DialogFilterBar, DialogSortMode};
-use luxurygram_domain::settings::{GeneralToggles, SpyToggles};
 use luxurygram_domain::{CoreCommand, UiSnapshot};
-use luxurygram_l10n::{LangKey, Locale, lookup};
+use luxurygram_l10n::Locale;
 
-use crate::callbacks::UiValueCallback;
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::{ButtonVariant, action_pill, pill_badge};
+use crate::components::tooltips::build_hover_tooltip;
+use crate::components::widgets::{AvatarWatchRing, PeerStatusDot, peer_avatar};
 use crate::dialogs::DialogsActions;
 use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
 use crate::state::ActiveOverlay;
-use crate::theme::{LuxuryTheme, with_alpha};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AdStripMode {
-    AdFree,
-    Standard,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum StreamerBadgeMode {
-    Redacted,
-    Normal,
-}
+use crate::theme::LuxuryTheme;
 
 pub(crate) fn render_dialogs_header(
     snapshot: &UiSnapshot,
@@ -40,199 +27,157 @@ pub(crate) fn render_dialogs_header(
     actions: &DialogsActions,
 ) -> Div {
     let settings = &snapshot.control_center.settings;
-    let ad_mode = if settings
-        .general
-        .contains(GeneralToggles::DISABLE_ADS_AND_PROXY_SPONSORS)
-    {
-        AdStripMode::AdFree
-    } else {
-        AdStripMode::Standard
-    };
-    let streamer_mode = if settings.spy.contains(SpyToggles::STREAMER_MODE) {
-        StreamerBadgeMode::Redacted
-    } else {
-        StreamerBadgeMode::Normal
-    };
     let hidden_count = settings.hidden_chats.len();
-    let on_clear = Rc::clone(&actions.on_clear_search);
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(6.0))
-        .p(px(10.0))
-        .border_b_1()
-        .border_color(theme.border_subtle)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .child(div().flex_1().child(search_input.clone()))
-                .child(
-                    div()
-                        .id("dialogs-search-clear")
-                        .cursor_pointer()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .w(px(24.0))
-                        .h(px(24.0))
-                        .rounded(px(6.0))
-                        .hover(|s| s.bg(theme.surface_elevated))
-                        .on_click(move |_, window, cx| on_clear(window, cx))
-                        .child(render_ui_icon(
-                            UiIconRef::new(common_icons::CLOSE_SVG, "×", 11.0),
-                            theme.text_muted,
-                        )),
-                ),
-        )
-        .child(render_filter_bar_row(snapshot, theme, actions))
-        .child(render_sort_and_status_row(
-            snapshot,
-            locale,
-            ad_mode,
-            streamer_mode,
-            hidden_count,
-            theme,
-            &actions.on_open_overlay,
-            &actions.on_command,
-        ))
-}
-
-fn render_filter_bar_row(
-    snapshot: &UiSnapshot,
-    theme: &LuxuryTheme,
-    actions: &DialogsActions,
-) -> Div {
-    let active = snapshot.dialog_filter_bar;
-    let filters = [
-        ("dlg-filter-all", DialogFilterBar::All, "All", None),
-        ("dlg-filter-unread", DialogFilterBar::Unread, "Unread", None),
-        (
-            "dlg-filter-admins",
-            DialogFilterBar::AdminsOnly,
-            "Admins",
-            Some(UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 12.0)),
-        ),
-    ];
-
-    let mut row = div().flex().items_center().gap(px(4.0));
-    for (id, mode, label, maybe_icon) in filters {
-        let is_active = active == mode;
-        let bg = if is_active {
-            theme.accent_subtle
-        } else {
-            theme.surface_card
-        };
-        let fg = if is_active {
-            theme.accent
-        } else {
-            theme.text_secondary
-        };
-        let hover_bg = theme.surface_elevated;
-        let emit = Rc::clone(&actions.on_command);
-
-        row = row.child(
-            div()
-                .id(id)
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .px(px(8.0))
-                .py(px(3.0))
-                .rounded(px(999.0))
-                .bg(bg)
-                .border_1()
-                .border_color(if is_active {
-                    with_alpha(theme.accent, 0.45)
-                } else {
-                    theme.border_subtle
-                })
-                .text_color(fg)
-                .text_size(px(11.0))
-                .font_weight(FontWeight::MEDIUM)
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(move |_, _, _| emit(CoreCommand::SetDialogFilterBar(mode)))
-                .when_some(maybe_icon, |el, icon| el.child(render_ui_icon(icon, fg)))
-                .child(label),
-        );
-    }
-    row
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "status strip summarizes dialog count, sort toggle, streamer badge, and vault trigger"
-)]
-fn render_sort_and_status_row(
-    snapshot: &UiSnapshot,
-    locale: Locale,
-    ad_mode: AdStripMode,
-    streamer_mode: StreamerBadgeMode,
-    hidden_count: usize,
-    theme: &LuxuryTheme,
-    on_open_overlay: &UiValueCallback<ActiveOverlay>,
-    on_command: &crate::callbacks::CommandCallback,
-) -> Div {
-    let (sort_label, next_sort) = match snapshot.dialog_sort_mode {
-        DialogSortMode::Default => ("Sort: Default", DialogSortMode::DateNewestFirst),
-        DialogSortMode::DateNewestFirst => ("Sort: Newest", DialogSortMode::DateOldestFirst),
-        DialogSortMode::DateOldestFirst => ("Sort: Oldest", DialogSortMode::Default),
+    let admins_active = snapshot.dialog_filter_bar == DialogFilterBar::AdminsOnly;
+    let next_filter = if admins_active {
+        DialogFilterBar::All
+    } else {
+        DialogFilterBar::AdminsOnly
+    };
+    let (sort_tip, next_sort) = match snapshot.dialog_sort_mode {
+        DialogSortMode::Default => ("Sort: Default -> Newest", DialogSortMode::DateNewestFirst),
+        DialogSortMode::DateNewestFirst => {
+            ("Sort: Newest -> Oldest", DialogSortMode::DateOldestFirst)
+        }
+        DialogSortMode::DateOldestFirst => ("Sort: Oldest -> Default", DialogSortMode::Default),
         _ => ("Sort: Default", DialogSortMode::Default),
     };
-    let emit_sort = Rc::clone(on_command);
-    let open_vault = Rc::clone(on_open_overlay);
+
+    let emit_admins = Rc::clone(&actions.on_command);
+    let emit_sort = Rc::clone(&actions.on_command);
+    let open_vault = Rc::clone(&actions.on_open_overlay);
+    let open_palette = Rc::clone(&actions.on_open_overlay);
+
+    let search_bar = div()
+        .relative()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .child(search_input.clone());
+
+    let compact_avatars = render_compact_account_avatars(snapshot, theme, open_palette);
 
     div()
         .flex()
+        .flex_none()
         .items_center()
-        .justify_between()
-        .gap(px(4.0))
-        .text_size(px(10.5))
-        .text_color(theme.text_muted)
-        .child(format!(
-            "{} chats{}",
-            snapshot.dialogs.len(),
-            if ad_mode == AdStripMode::AdFree {
-                " · Ad-free"
+        .gap(px(6.0))
+        .w_full()
+        .h(px(52.0))
+        .px(px(10.0))
+        .bg(theme.sidebar_bg)
+        .border_b_1()
+        .border_color(theme.border_subtle)
+        .child(search_bar)
+        .when_some(compact_avatars, ParentElement::child)
+        .child(header_mini_icon_btn(
+            "dlg-filter-admins",
+            UiIconRef::new(luxury_icons::TOP_BAR_ADMINS, "★", 15.0),
+            if admins_active {
+                "Admins Filter (On)"
             } else {
-                ""
-            }
+                "Admins Filter"
+            },
+            if admins_active {
+                theme.accent_hover
+            } else {
+                theme.text_secondary
+            },
+            theme,
+            move |_, _| emit_admins(CoreCommand::SetDialogFilterBar(next_filter)),
         ))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .child(action_pill(
-                    "dlg-sort-toggle",
-                    sort_label,
-                    ButtonVariant::Ghost,
-                    theme,
-                    move |_, _, _| emit_sort(CoreCommand::SetDialogSortMode(next_sort)),
-                ))
-                .when(hidden_count > 0 || snapshot.hidden_entries_revealed, |el| {
-                    let vault_text = if snapshot.hidden_entries_revealed {
-                        SharedString::from("Vault: Open")
-                    } else {
-                        SharedString::from(format!("Hidden: {hidden_count}"))
-                    };
-                    el.child(action_pill(
-                        "dlg-vault-btn",
-                        vault_text,
-                        ButtonVariant::Secondary,
-                        theme,
-                        move |_, window, cx| open_vault(ActiveOverlay::HiddenVault, window, cx),
-                    ))
-                })
-                .when(streamer_mode == StreamerBadgeMode::Redacted, |el| {
-                    el.child(pill_badge(
-                        lookup(locale, LangKey::TitlebarStreamerBadge),
-                        with_alpha(theme.danger, 0.16),
-                        theme.danger,
-                    ))
-                }),
-        )
+        .child(header_mini_icon_btn(
+            "dlg-sort-toggle",
+            UiIconRef::new(
+                common_icons::UNMUTE_SVG,
+                match snapshot.dialog_sort_mode {
+                    DialogSortMode::DateNewestFirst => "↓",
+                    DialogSortMode::DateOldestFirst => "↑",
+                    _ => "⇅",
+                },
+                14.0,
+            ),
+            sort_tip,
+            if snapshot.dialog_sort_mode == DialogSortMode::Default {
+                theme.text_secondary
+            } else {
+                theme.accent_hover
+            },
+            theme,
+            move |_, _| emit_sort(CoreCommand::SetDialogSortMode(next_sort)),
+        ))
+        .when(hidden_count > 0 || snapshot.hidden_entries_revealed, |el| {
+            let vault_tip = match locale {
+                Locale::Ru => "Скрытые чаты (Ctrl+H)",
+                _ => "Hidden Vault (Ctrl+H)",
+            };
+            el.child(header_mini_icon_btn(
+                "dlg-vault-btn",
+                UiIconRef::new(common_icons::LOCK, "🔒", 14.0),
+                vault_tip,
+                theme.accent_hover,
+                theme,
+                move |window, cx| open_vault(ActiveOverlay::HiddenVault, window, cx),
+            ))
+        })
+}
+
+fn render_compact_account_avatars(
+    snapshot: &UiSnapshot,
+    theme: &LuxuryTheme,
+    on_open_overlay: crate::callbacks::UiValueCallback<ActiveOverlay>,
+) -> Option<gpui::Stateful<Div>> {
+    if snapshot.accounts.is_empty() {
+        return None;
+    }
+    let mut stack = div()
+        .id("dlg-header-avatars")
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .on_click(move |_, window, cx| on_open_overlay(ActiveOverlay::CommandPalette, window, cx));
+
+    for (ix, acct) in snapshot.accounts.iter().take(3).enumerate() {
+        let avatar = peer_avatar(
+            acct.id.get(),
+            &acct.display_name,
+            None,
+            24.0,
+            PeerStatusDot::Offline,
+            AvatarWatchRing::Inactive,
+            theme,
+        );
+        stack = stack.child(div().when(ix > 0, |el| el.ml(px(-8.0))).child(avatar));
+    }
+    Some(stack)
+}
+
+fn header_mini_icon_btn(
+    id: &'static str,
+    icon: UiIconRef,
+    tooltip: impl Into<SharedString>,
+    fg: gpui::Rgba,
+    theme: &LuxuryTheme,
+    on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<Div> {
+    let tip: SharedString = tooltip.into();
+    let tip_theme = theme.clone();
+    let hover_bg = theme.row_hover;
+
+    div()
+        .id(id)
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(26.0))
+        .h(px(26.0))
+        .rounded_full()
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(render_ui_icon(icon, fg))
 }
