@@ -1,7 +1,9 @@
 //! Workspace path resolution and `tdesktop`-compatible `tdata/` directory layout.
 
 use std::env;
-use std::fs::{self, OpenOptions};
+use std::fs;
+#[cfg(any(target_os = "windows", test))]
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -169,6 +171,7 @@ fn platform_app_data_dir() -> Option<PathBuf> {
 
 /// Checks whether `dir` (or `dir/tdata` if it already exists) accepts file writes,
 /// matching C++ `Telegram/SourceFiles/logs.cpp` `TestWorkingPath`.
+#[cfg(any(target_os = "windows", test))]
 pub(crate) fn probe_writable_workdir(dir: &Path) -> bool {
     let tdata = dir.join("tdata");
     if tdata.is_dir() {
@@ -178,6 +181,7 @@ pub(crate) fn probe_writable_workdir(dir: &Path) -> bool {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn is_dir_writable(dir: &Path) -> bool {
     if !dir.is_dir() {
         return false;
