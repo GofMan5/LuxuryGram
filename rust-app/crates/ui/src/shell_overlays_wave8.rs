@@ -43,10 +43,15 @@ impl LuxuryGramShell {
         let w_ov = cx.entity().downgrade();
         let w_acc = cx.entity().downgrade();
         let w_upd = cx.entity().downgrade();
+        let w_drag = cx.entity().downgrade();
+        let w_commit = cx.entity().downgrade();
         let w_cls = cx.entity().downgrade();
         let locale = self.state.locale;
+        let snap = self.bridge.snapshot();
+        let active_scale = self.state.effective_scale(&snap);
         QuickSettingsActions {
             active_section: self.state.quick_settings_section,
+            active_scale_percent: active_scale,
             on_select_section: Rc::new(move |section, _, cx| {
                 let _ = w_sec.update(cx, |shell, cx| {
                     shell.state.quick_settings_section = section;
@@ -54,6 +59,17 @@ impl LuxuryGramShell {
                 });
             }),
             on_command: Rc::new(move |cmd| b.dispatch(cmd)),
+            on_start_scale_drag: Rc::new(move |scale, track, window, cx| {
+                let _ = w_drag.update(cx, |shell, cx| {
+                    shell.scale_drag_track = Some(track);
+                    shell.apply_scale_immediately(scale, window, cx);
+                });
+            }),
+            on_commit_scale: Rc::new(move |scale, window, cx| {
+                let _ = w_commit.update(cx, |shell, cx| {
+                    shell.commit_scale_change(scale, window, cx);
+                });
+            }),
             on_open_overlay: Rc::new(move |ov, window, cx| {
                 let _ = w_ov.update(cx, |shell, cx| {
                     shell.open_wave8_overlay(&ov, window, cx);

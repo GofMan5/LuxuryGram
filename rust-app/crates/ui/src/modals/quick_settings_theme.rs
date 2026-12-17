@@ -286,15 +286,15 @@ pub(super) fn render_quick_toggle_rows(
     theme: &LuxuryTheme,
     on_command: &CommandCallback,
 ) -> Div {
-    let (tray_label, mica_label, anim_label, folders_label) = match locale {
+    let (badge_label, mica_label, anim_label, folders_label) = match locale {
         Locale::Ru => (
-            "Иконка в трее",
+            "Счётчик непрочитанных",
             "Эффект Mica Alt",
             "Анимации интерфейса",
             "Компактные вкладки папок",
         ),
         _ => (
-            "Show tray icon",
+            "Show unread badge",
             "Mica Alt backdrop",
             "Interface animations",
             "Compact folder tabs",
@@ -303,7 +303,7 @@ pub(super) fn render_quick_toggle_rows(
     let switches = [
         (
             "qs-toggle-tray",
-            SharedString::from(tray_label),
+            SharedString::from(badge_label),
             GeneralToggles::HIDE_NOTIFICATION_BADGE,
             !settings
                 .general

@@ -35,8 +35,8 @@ pub(crate) fn render_qr_intro(
         .flex()
         .flex_col()
         .items_center()
-        .w(px(440.0))
-        .gap(px(12.0))
+        .w(px(theme.scaled(440.0).clamp(300.0, 680.0)))
+        .gap(theme.scaled_px(12.0))
         .child(qr_box)
         .when_some(wait_row, ParentElement::child)
         .child(
@@ -46,7 +46,7 @@ pub(crate) fn render_qr_intro(
                 .flex()
                 .justify_center()
                 .text_color(theme.text_primary)
-                .text_size(px(20.0))
+                .text_size(theme.scaled_px(20.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(heading),
         )
@@ -54,8 +54,8 @@ pub(crate) fn render_qr_intro(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(8.0))
-                .max_w(px(440.0))
+                .gap(theme.scaled_px(8.0))
+                .max_w(px(theme.scaled(440.0).clamp(300.0, 680.0)))
                 .child(render_qr_step(
                     "1.",
                     lookup(locale, LangKey::AuthQrStep1),
@@ -92,8 +92,10 @@ fn build_qr_box(
     theme: &LuxuryTheme,
     on_command: &CommandCallback,
 ) -> (Div, Option<Div>) {
+    let qr_inner = theme.scaled(180.0).clamp(110.0, 320.0);
+    let qr_outer = qr_inner + theme.scaled(24.0);
     if let (AuthState::QrTokenPending { .. }, Some(matrix)) = (auth, qr_cache) {
-        (render_qr_matrix(matrix, 180.0, theme), None)
+        (render_qr_matrix(matrix, qr_inner, theme), None)
     } else {
         let emit_qr = Rc::clone(on_command);
         let (wait_label, refresh_label) = match locale {
@@ -104,9 +106,9 @@ fn build_qr_box(
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(8.0))
+            .gap(theme.scaled_px(8.0))
             .text_color(theme.text_muted)
-            .text_size(px(12.0))
+            .text_size(theme.scaled_px(12.0))
             .child(wait_label)
             .child(
                 div()
@@ -120,8 +122,8 @@ fn build_qr_box(
             .flex()
             .items_center()
             .justify_center()
-            .w(px(204.0))
-            .h(px(204.0))
+            .w(px(qr_outer))
+            .h(px(qr_outer))
             .rounded(px(8.0))
             .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
             .bg(theme.qr_light)
@@ -134,15 +136,15 @@ fn render_qr_step(step_num: &'static str, label: &str, theme: &LuxuryTheme) -> D
     div()
         .flex()
         .items_start()
-        .gap(px(8.0))
+        .gap(theme.scaled_px(8.0))
         .w_full()
         .min_w_0()
         .child(
             div()
                 .flex_none()
-                .min_w(px(16.0))
+                .min_w(theme.scaled_px(16.0))
                 .text_color(theme.text_primary)
-                .text_size(px(13.0))
+                .text_size(theme.scaled_px(13.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(step_num),
         )
@@ -151,7 +153,7 @@ fn render_qr_step(step_num: &'static str, label: &str, theme: &LuxuryTheme) -> D
                 .flex_1()
                 .min_w_0()
                 .text_color(theme.text_primary)
-                .text_size(px(13.0))
+                .text_size(theme.scaled_px(13.0))
                 .child(label.to_owned()),
         )
 }

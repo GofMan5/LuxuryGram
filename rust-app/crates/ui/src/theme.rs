@@ -235,6 +235,12 @@ impl LuxuryTheme {
         scaled_px(base, self.ui_scale_percent)
     }
 
+    /// Scales a baseline logical pixel dimension and returns GPUI [`gpui::Pixels`].
+    #[must_use]
+    pub fn scaled_px(&self, base: f32) -> gpui::Pixels {
+        gpui::px(self.scaled(base))
+    }
+
     /// Computes WCAG 2.x contrast ratio between primary text and window background.
     #[must_use]
     pub fn primary_text_contrast(&self) -> f64 {

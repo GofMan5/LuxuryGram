@@ -44,6 +44,27 @@ fn wave9_tdesktop_primitives_and_theme_scaling_work() {
     assert_eq!(theme.ui_scale_percent, 125);
     assert!((theme.scaled(364.0) - 455.0).abs() < 0.01);
 
+    let slider_track = gpui::Bounds::new(
+        gpui::point(gpui::px(100.0), gpui::px(0.0)),
+        gpui::size(gpui::px(300.0), gpui::px(28.0)),
+    );
+    assert_eq!(
+        crate::modals::quick_settings_scale::slider_x_to_scale(gpui::px(100.0), slider_track),
+        50
+    );
+    assert_eq!(
+        crate::modals::quick_settings_scale::slider_x_to_scale(gpui::px(200.0), slider_track),
+        100
+    );
+    assert_eq!(
+        crate::modals::quick_settings_scale::slider_x_to_scale(gpui::px(250.0), slider_track),
+        125
+    );
+    assert_eq!(
+        crate::modals::quick_settings_scale::slider_x_to_scale(gpui::px(400.0), slider_track),
+        200
+    );
+
     theme.apply_accent_override(Some(0x00D4_AF37));
     assert_eq!(theme.active_text, gpui::rgba(0xD4AF_37FF));
     theme.apply_accent_override(None);

@@ -50,20 +50,16 @@ pub(super) fn render_general_section(
         theme,
         actions,
     ));
-    let scale_card = elevated_settings_card(theme).child(render_scale_slider_section(
-        settings,
-        locale,
-        theme,
-        &actions.on_command,
-    ));
+    let scale_card =
+        elevated_settings_card(theme).child(render_scale_slider_section(locale, theme, actions));
     let desktop_card = elevated_settings_card(theme)
-        .gap(px(6.0))
+        .gap(theme.scaled_px(6.0))
         .child(
             div()
-                .px(px(6.0))
-                .pb(px(4.0))
+                .px(theme.scaled_px(6.0))
+                .pb(theme.scaled_px(4.0))
                 .text_color(theme.text_muted)
-                .text_size(px(theme.scaled(13.0)))
+                .text_size(theme.scaled_px(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .child(desktop_card_title),
         )
@@ -77,7 +73,7 @@ pub(super) fn render_general_section(
     div()
         .flex()
         .flex_col()
-        .gap(px(14.0))
+        .gap(theme.scaled_px(14.0))
         .child(lang_card)
         .child(scale_card)
         .child(desktop_card)
@@ -228,10 +224,10 @@ pub(super) fn elevated_settings_card(theme: &LuxuryTheme) -> Div {
         .flex_col()
         .w_full()
         .min_w_0()
-        .gap(px(12.0))
-        .px(px(20.0))
-        .py(px(16.0))
-        .rounded(px(14.0))
+        .gap(theme.scaled_px(12.0))
+        .px(theme.scaled_px(20.0))
+        .py(theme.scaled_px(16.0))
+        .rounded(theme.scaled_px(14.0))
         .bg(theme.surface_card)
         .border_1()
         .border_color(settings_card_border(theme))

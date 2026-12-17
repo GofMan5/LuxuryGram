@@ -124,6 +124,7 @@ pub struct LuxuryGramShell {
     last_streamer_mode: ToggleState,
     pub(crate) last_placeholder_locale: Option<luxurygram_l10n::Locale>,
     pub(crate) resize_drag_anchor: Option<(f32, f32)>,
+    pub(crate) scale_drag_track: Option<gpui::Bounds<gpui::Pixels>>,
     pub(crate) search_input: Entity<LuxuryTextInput>,
     pub(crate) composer_input: Entity<LuxuryTextInput>,
     pub(crate) palette_input: Entity<LuxuryTextInput>,
@@ -206,6 +207,7 @@ impl LuxuryGramShell {
             last_streamer_mode: ToggleState::Disabled,
             last_placeholder_locale: Some(initial_locale),
             resize_drag_anchor: None,
+            scale_drag_track: None,
             search_input: inputs.search,
             composer_input: inputs.composer,
             palette_input: inputs.palette,
@@ -295,12 +297,48 @@ impl LuxuryGramShell {
         });
     }
 
+    /// Applies a UI scale change synchronously in `0ms` for smooth live slider dragging.
+    pub(crate) fn apply_scale_immediately(
+        &mut self,
+        scale: u16,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let clamped = scale.clamp(50, 300);
+        self.state.live_scale_override = Some(clamped);
+        cx.update_global::<LuxuryTheme, _>(|theme, _| {
+            theme.ui_scale_percent = clamped;
+        });
+        window.set_rem_size(px(crate::theme::scaled_px(16.0, clamped)));
+        cx.notify();
+    }
+
+    /// Applies UI scale synchronously and dispatches a single background settings commit.
+    pub(crate) fn commit_scale_change(
+        &mut self,
+        scale: u16,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let clamped = scale.clamp(50, 300);
+        self.state.pending_scale_commit = Some(clamped);
+        self.apply_scale_immediately(clamped, window, cx);
+        let snap = self.bridge.snapshot();
+        if snap.control_center.settings.ui_scale_percent != clamped {
+            let mut next = snap.control_center.settings.clone();
+            next.ui_scale_percent = clamped;
+            self.bridge.dispatch(CoreCommand::UpdateSettings(next));
+        }
+    }
+
     fn sync_snapshot_derived(&mut self, snap: &UiSnapshot, cx: &mut Context<'_, Self>) {
         self.state.sync_from_snapshot(snap);
         self.sync_localized_placeholders(self.state.locale, cx);
         let accent_override = self.state.accent_override_rgb;
+        let effective_scale = self.state.effective_scale(snap);
         cx.update_global::<LuxuryTheme, _>(|theme, _| {
             theme.sync_from_settings(&snap.control_center.settings);
+            theme.ui_scale_percent = effective_scale;
             theme.apply_accent_override(accent_override);
         });
         let reduce_motion = LuxuryTheme::of(cx).motion == MotionSetting::Reduced;
@@ -361,6 +399,7 @@ impl Render for LuxuryGramShell {
         self.sync_snapshot_derived(&snap, cx);
         self.sync_capture_protection(window, &snap);
         let theme = LuxuryTheme::of(cx);
+        window.set_rem_size(theme.scaled_px(16.0));
 
         let titlebar_actions = Self::build_titlebar_actions(cx);
         let titlebar_el = render_titlebar(&snap, self.state.locale, &theme, &titlebar_actions);
@@ -383,16 +422,24 @@ impl Render for LuxuryGramShell {
             .font(crate::fonts::luxury_ui_font())
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_global_key_down))
-            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
                 if let Some((start_x, start_width)) = this.resize_drag_anchor {
                     let delta = ev.position.x.as_f32() - start_x;
                     this.state.dialog_column_width = (start_width + delta).clamp(260.0, 540.0);
                     cx.notify();
+                } else if let Some(track) = this.scale_drag_track {
+                    let next_scale = crate::modals::quick_settings_scale::slider_x_to_scale(
+                        ev.position.x,
+                        track,
+                    );
+                    if this.state.live_scale_override != Some(next_scale) {
+                        this.apply_scale_immediately(next_scale, window, cx);
+                    }
                 }
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, ev: &gpui::MouseUpEvent, window, cx| {
                     if this.resize_drag_anchor.take().is_some() {
                         let snap = this.bridge.snapshot();
                         let mut settings = snap.control_center.settings.clone();
@@ -400,6 +447,13 @@ impl Render for LuxuryGramShell {
                             quantize_width_u16(this.state.dialog_column_width);
                         this.bridge.dispatch(CoreCommand::UpdateSettings(settings));
                         cx.notify();
+                    }
+                    if let Some(track) = this.scale_drag_track.take() {
+                        let final_scale = crate::modals::quick_settings_scale::slider_x_to_scale(
+                            ev.position.x,
+                            track,
+                        );
+                        this.commit_scale_change(final_scale, window, cx);
                     }
                 }),
             )

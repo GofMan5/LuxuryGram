@@ -337,6 +337,10 @@ pub struct UiWorkspaceState {
     pub ipv6_enabled: ToggleState,
     /// Optional RGB accent override picked from the Quick Settings swatch row.
     pub accent_override_rgb: Option<u32>,
+    /// Optimistic UI scale preview (`50..=300`) updated synchronously during smooth drag/clicks.
+    pub live_scale_override: Option<u16>,
+    /// Latest committed UI scale awaiting core persistence confirmation.
+    pub pending_scale_commit: Option<u16>,
     /// Staged language choice inside the `LanguagePicker` modal before pressing OK.
     pub pending_locale: Option<Locale>,
     /// Active left-rail section inside the unified two-pane Settings modal.
@@ -372,6 +376,8 @@ impl Default for UiWorkspaceState {
             password_revealed: ToggleState::Disabled,
             ipv6_enabled: ToggleState::Disabled,
             accent_override_rgb: None,
+            live_scale_override: None,
+            pending_scale_commit: None,
             pending_locale: None,
             quick_settings_section: QuickSettingsSection::General,
         }
@@ -379,10 +385,26 @@ impl Default for UiWorkspaceState {
 }
 
 impl UiWorkspaceState {
+    /// Returns the effective UI scale (`live_scale_override` during instant drag/click preview).
+    #[must_use]
+    pub fn effective_scale(&self, snapshot: &UiSnapshot) -> u16 {
+        self.live_scale_override
+            .unwrap_or(snapshot.control_center.settings.ui_scale_percent)
+            .clamp(50, 300)
+    }
+
     /// Synchronizes locale, accent override, dialog column width, and memoized QR matrix from `snapshot`.
     pub fn sync_from_snapshot(&mut self, snapshot: &UiSnapshot) {
         self.locale = Locale::from_code_or_default(&snapshot.control_center.settings.locale_code);
         self.accent_override_rgb = snapshot.control_center.settings.accent_override_rgb;
+        if let Some(pending) = self.pending_scale_commit
+            && snapshot.control_center.settings.ui_scale_percent == pending
+        {
+            self.pending_scale_commit = None;
+            if self.live_scale_override == Some(pending) {
+                self.live_scale_override = None;
+            }
+        }
         let width = f32::from(snapshot.control_center.settings.dialog_column_width);
         if (260.0..=540.0).contains(&width) && (self.dialog_column_width - width).abs() > 1.0 {
             self.dialog_column_width = width;

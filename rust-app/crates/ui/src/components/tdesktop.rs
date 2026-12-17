@@ -235,11 +235,7 @@ fn paint_qr_modules_and_eyes(
 pub fn render_qr_matrix(matrix: &QrMatrixCache, pixel_size: f32, theme: &LuxuryTheme) -> Div {
     let width = matrix.width.max(1);
     let qr_px = pixel_size.max(64.0);
-    let margin_box = if (qr_px - 180.0).abs() <= 12.0 {
-        204.0
-    } else {
-        qr_px + 24.0
-    };
+    let margin_box = qr_px + theme.scaled(24.0);
     let modules: Arc<[bool]> = Arc::from(matrix.modules.as_slice());
     let colors = (theme.qr_dark, theme.qr_light);
 

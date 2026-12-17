@@ -5,8 +5,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, Div, FontWeight, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement, StatefulInteractiveElement as _, Styled, div, ease_out_quint, px,
+    Animation, AnimationExt as _, Bounds, Div, FontWeight, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement, Pixels, StatefulInteractiveElement as _, Styled, div,
+    ease_out_quint, px,
 };
 use luxurygram_domain::settings::LuxurySettings;
 use luxurygram_domain::{LUXURY_PRODUCT_VERSION, ToggleState, UiSnapshot};
@@ -24,15 +25,24 @@ use crate::icons::{UiIconRef, app_icon_emblem, common_icons};
 use crate::state::{ActiveOverlay, QuickSettingsSection};
 use crate::theme::{LuxuryTheme, MotionSetting, with_alpha};
 
+/// Pointer-drag scale callback receiving live percentage and slider track bounds.
+pub type ScaleDragCallback = Rc<dyn Fn(u16, Bounds<Pixels>, &mut gpui::Window, &mut gpui::App)>;
+
 /// Interactive callbacks and section selection state wired into [`render_quick_settings_modal`].
 #[derive(Clone)]
 pub struct QuickSettingsActions {
     /// Active left-rail navigation section inside the Settings window.
     pub active_section: QuickSettingsSection,
+    /// Effective live UI scale percentage (`50..=300`, updated synchronously while dragging).
+    pub active_scale_percent: u16,
     /// Switches the active [`QuickSettingsSection`] tab in `UiWorkspaceState`.
     pub on_select_section: UiValueCallback<QuickSettingsSection>,
     /// Dispatches domain setting/theme/command updates.
     pub on_command: CommandCallback,
+    /// Begins smooth slider drag & applies immediate `0ms` frame scale preview.
+    pub on_start_scale_drag: ScaleDragCallback,
+    /// Commits a chosen UI scale percentage (`0ms` UI update + core persistence dispatch).
+    pub on_commit_scale: UiValueCallback<u16>,
     /// Opens `LanguagePicker`, `ProxySettings`, or `ControlCenter`.
     pub on_open_overlay: UiValueCallback<ActiveOverlay>,
     /// Applies or clears an accent swatch override (`None` = preset default).

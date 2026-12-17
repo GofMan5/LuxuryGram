@@ -1,47 +1,69 @@
-//! `TDesktop` horizontal interface scale slider (`100% / 110% / 125% / 150%`) and default toggle.
+//! Smooth `50%..=200%` continuous drag interface scale slider, instant `100%/110%/125%/150%`
+//! pills, default-scale toggle, and modern pill switches.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    App, Bounds, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, MouseButton,
+    PaintQuad, ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, size,
 };
-use luxurygram_domain::settings::LuxurySettings;
-use luxurygram_domain::{CoreCommand, ToggleState};
+use luxurygram_domain::ToggleState;
 use luxurygram_l10n::Locale;
 
-use crate::callbacks::CommandCallback;
+use super::quick_settings::QuickSettingsActions;
 use crate::theme::{LuxuryTheme, with_alpha};
 
+const SCALE_MIN: u16 = 50;
+const SCALE_MAX: u16 = 200;
+
+/// Maps an X pointer coordinate inside `track` to a smooth clamped scale percentage (`50..=200`).
+#[must_use]
+pub(crate) fn slider_x_to_scale(mouse_x: Pixels, track: Bounds<Pixels>) -> u16 {
+    let width = track.size.width.as_f32().max(1.0);
+    let ratio = ((mouse_x.as_f32() - track.origin.x.as_f32()) / width).clamp(0.0, 1.0);
+    let target = f32::from(SCALE_MIN) + ratio * f32::from(SCALE_MAX - SCALE_MIN);
+    let mut best = SCALE_MIN;
+    let mut best_dist = (f32::from(SCALE_MIN) - target).abs();
+    for pct in SCALE_MIN..=SCALE_MAX {
+        let dist = (f32::from(pct) - target).abs();
+        if dist < best_dist {
+            best_dist = dist;
+            best = pct;
+        }
+    }
+    best
+}
+
 pub(super) fn render_scale_slider_section(
-    settings: &LuxurySettings,
     locale: Locale,
     theme: &LuxuryTheme,
-    on_command: &CommandCallback,
+    actions: &QuickSettingsActions,
 ) -> Div {
+    let active_scale = actions.active_scale_percent;
     let (scale_label, default_label) = match locale {
         Locale::Ru => ("Масштаб интерфейса", "Масштаб по умолчанию (100%)"),
         _ => ("Interface scale", "Default interface scale (100%)"),
     };
-    let pills = render_scale_pills_row(settings, theme, on_command);
+    let pills = render_scale_pills_row(active_scale, theme, actions);
     let slider_with_pills = div()
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(px(16.0))
+        .gap(theme.scaled_px(16.0))
         .w_full()
-        .child(render_scale_slider_bar(settings, theme, on_command))
+        .child(render_scale_slider_bar(active_scale, theme, actions))
         .child(pills);
 
     div()
         .flex()
         .flex_col()
-        .gap(px(10.0))
+        .gap(theme.scaled_px(10.0))
         .child(
             div()
                 .text_color(theme.text_primary)
-                .text_size(px(theme.scaled(14.5)))
+                .text_size(theme.scaled_px(14.5))
                 .font_weight(FontWeight::MEDIUM)
                 .child(scale_label),
         )
@@ -53,32 +75,34 @@ pub(super) fn render_scale_slider_section(
                 .bg(with_alpha(theme.text_primary, 0.06)),
         )
         .child(render_default_scale_row(
-            settings,
+            active_scale,
             default_label,
             theme,
-            on_command,
+            actions,
         ))
 }
 
 fn render_scale_pills_row(
-    settings: &LuxurySettings,
+    active_scale: u16,
     theme: &LuxuryTheme,
-    on_command: &CommandCallback,
+    actions: &QuickSettingsActions,
 ) -> Div {
-    let mut pills = div().flex().flex_none().items_center().gap(px(6.0));
+    let mut pills = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme.scaled_px(6.0));
     for scale in [100_u16, 110, 125, 150] {
-        let active = settings.ui_scale_percent == scale;
-        let emit = Rc::clone(on_command);
-        let mut next = settings.clone();
-        next.ui_scale_percent = scale;
+        let active = active_scale == scale;
+        let commit = Rc::clone(&actions.on_commit_scale);
         let hover_bg = with_alpha(theme.text_primary, 0.08);
         pills = pills.child(
             div()
                 .id(("qs-scale-pill", usize::from(scale)))
                 .cursor_pointer()
-                .px(px(12.0))
-                .py(px(6.0))
-                .rounded(px(9.0))
+                .px(theme.scaled_px(12.0))
+                .py(theme.scaled_px(6.0))
+                .rounded(theme.scaled_px(9.0))
                 .border_1()
                 .border_color(if active {
                     with_alpha(theme.accent, 0.45)
@@ -96,13 +120,13 @@ fn render_scale_pills_row(
                 } else {
                     theme.text_secondary
                 })
-                .text_size(px(theme.scaled(12.5)))
+                .text_size(theme.scaled_px(12.5))
                 .font_weight(if active {
                     FontWeight::SEMIBOLD
                 } else {
                     FontWeight::MEDIUM
                 })
-                .on_click(move |_, _, _| emit(CoreCommand::UpdateSettings(next.clone())))
+                .on_click(move |_, window, cx| commit(scale, window, cx))
                 .child(format!("{scale}%")),
         );
     }
@@ -110,23 +134,18 @@ fn render_scale_pills_row(
 }
 
 fn render_default_scale_row(
-    settings: &LuxurySettings,
+    active_scale: u16,
     default_label: &'static str,
     theme: &LuxuryTheme,
-    on_command: &CommandCallback,
+    actions: &QuickSettingsActions,
 ) -> Stateful<Div> {
-    let is_default_100 = if settings.ui_scale_percent == 100 {
+    let is_default_100 = if active_scale == 100 {
         ToggleState::Enabled
     } else {
         ToggleState::Disabled
     };
-    let toggle_emit = Rc::clone(on_command);
-    let mut toggled = settings.clone();
-    toggled.ui_scale_percent = if settings.ui_scale_percent == 100 {
-        125
-    } else {
-        100
-    };
+    let next_scale = if active_scale == 100 { 125 } else { 100 };
+    let commit = Rc::clone(&actions.on_commit_scale);
     let hover_bg = with_alpha(theme.text_primary, 0.04);
 
     div()
@@ -135,17 +154,17 @@ fn render_default_scale_row(
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(12.0))
+        .gap(theme.scaled_px(12.0))
         .w_full()
-        .px(px(6.0))
-        .py(px(6.0))
-        .rounded(px(9.0))
+        .px(theme.scaled_px(6.0))
+        .py(theme.scaled_px(6.0))
+        .rounded(theme.scaled_px(9.0))
         .hover(move |s| s.bg(hover_bg))
-        .on_click(move |_, _, _| toggle_emit(CoreCommand::UpdateSettings(toggled.clone())))
+        .on_click(move |_, window, cx| commit(next_scale, window, cx))
         .child(
             div()
                 .text_color(theme.text_primary)
-                .text_size(px(theme.scaled(13.5)))
+                .text_size(theme.scaled_px(13.5))
                 .child(default_label),
         )
         .child(
@@ -153,94 +172,133 @@ fn render_default_scale_row(
                 .flex()
                 .flex_col()
                 .items_end()
-                .gap(px(4.0))
+                .gap(theme.scaled_px(4.0))
                 .child(
                     div()
                         .text_color(theme.active_text)
-                        .text_size(px(theme.scaled(12.0)))
+                        .text_size(theme.scaled_px(12.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("{}%", settings.ui_scale_percent)),
+                        .child(format!("{active_scale}%")),
                 )
                 .child(compact_toggle_knob(is_default_100, theme)),
         )
 }
 
+struct SliderPaintStyle {
+    ratio: f32,
+    track_h: f32,
+    thumb_d: f32,
+    halo_d: f32,
+    core_d: f32,
+    bg_track: gpui::Rgba,
+    fill_color: gpui::Rgba,
+    halo_color: gpui::Rgba,
+    thumb_color: gpui::Rgba,
+    core_color: gpui::Rgba,
+}
+
+fn paint_scale_slider(
+    bounds: Bounds<Pixels>,
+    track: Bounds<Pixels>,
+    style: &SliderPaintStyle,
+    window: &mut Window,
+) {
+    let cy = bounds.origin.y.as_f32() + bounds.size.height.as_f32() * 0.5;
+    let tx = track.origin.x.as_f32();
+    let tw = track.size.width.as_f32().max(1.0);
+    let fill_w = (tw * style.ratio).clamp(0.0, tw);
+    let thumb_cx = tx + fill_w;
+
+    window.paint_quad(
+        PaintQuad::new(Bounds::new(
+            point(px(tx), px(cy - style.track_h * 0.5)),
+            size(px(tw), px(style.track_h)),
+        ))
+        .corner_radii(gpui::Corners::all(px(style.track_h * 0.5)))
+        .background(style.bg_track),
+    );
+    if fill_w > 0.5 {
+        window.paint_quad(
+            PaintQuad::new(Bounds::new(
+                point(px(tx), px(cy - style.track_h * 0.5)),
+                size(px(fill_w), px(style.track_h)),
+            ))
+            .corner_radii(gpui::Corners::all(px(style.track_h * 0.5)))
+            .background(style.fill_color),
+        );
+    }
+    for (diam, color) in [
+        (style.halo_d, style.halo_color),
+        (style.thumb_d, style.thumb_color),
+        (style.core_d, style.core_color),
+    ] {
+        window.paint_quad(
+            PaintQuad::new(Bounds::new(
+                point(px(thumb_cx - diam * 0.5), px(cy - diam * 0.5)),
+                size(px(diam), px(diam)),
+            ))
+            .corner_radii(gpui::Corners::all(px(diam * 0.5)))
+            .background(color),
+        );
+    }
+}
+
 fn render_scale_slider_bar(
-    settings: &LuxurySettings,
+    active_scale: u16,
     theme: &LuxuryTheme,
-    on_command: &CommandCallback,
-) -> Div {
-    let fill_ratio = match settings.ui_scale_percent {
-        0..=104 => 0.14,
-        105..=117 => 0.42,
-        118..=137 => 0.70,
-        _ => 1.0,
-    };
-    let active_stop = match settings.ui_scale_percent {
-        0..=104 => 100_u16,
-        105..=117 => 110_u16,
-        118..=137 => 125_u16,
-        _ => 150_u16,
+    actions: &QuickSettingsActions,
+) -> Stateful<Div> {
+    let ratio = (f32::from(active_scale.clamp(SCALE_MIN, SCALE_MAX) - SCALE_MIN)
+        / f32::from(SCALE_MAX - SCALE_MIN))
+    .clamp(0.0, 1.0);
+    let track_bounds = Rc::new(Cell::new(Bounds::default()));
+    let prepaint_bounds = Rc::clone(&track_bounds);
+    let click_bounds = Rc::clone(&track_bounds);
+    let start_drag = Rc::clone(&actions.on_start_scale_drag);
+    let pad = theme.scaled(10.0);
+    let style = SliderPaintStyle {
+        ratio,
+        track_h: theme.scaled(4.0),
+        thumb_d: theme.scaled(14.0),
+        halo_d: theme.scaled(22.0),
+        core_d: theme.scaled(5.0),
+        bg_track: with_alpha(theme.text_primary, 0.12),
+        fill_color: theme.accent,
+        halo_color: with_alpha(theme.accent, 0.24),
+        thumb_color: theme.active_text,
+        core_color: with_alpha(gpui::rgba(0xFFFF_FFFF), 0.85),
     };
 
-    let mut stops_row = div().flex().items_center().w_full().h(px(24.0));
-    for (ix, scale) in [100_u16, 110, 125, 150].into_iter().enumerate() {
-        let emit = Rc::clone(on_command);
-        let mut next = settings.clone();
-        next.ui_scale_percent = scale;
-        let is_active = active_stop == scale;
-        let mut stop = div()
-            .id(("qs-scale", usize::from(scale)))
-            .cursor_pointer()
-            .flex()
-            .flex_1()
-            .h(px(24.0))
-            .items_center()
-            .on_click(move |_, _, _| emit(CoreCommand::UpdateSettings(next.clone())));
-        stop = match ix {
-            0 => stop.justify_start(),
-            3 => stop.justify_end(),
-            _ => stop.justify_center(),
-        };
-        stops_row = stops_row.child(stop.when(is_active, |el| {
-            el.child(
-                div()
-                    .w(px(14.0))
-                    .h(px(14.0))
-                    .rounded_full()
-                    .bg(theme.active_text)
-                    .border_2()
-                    .border_color(with_alpha(theme.accent, 0.45)),
-            )
-        }));
-    }
+    let slider_canvas = canvas(
+        move |bounds, _, _| {
+            let usable_w = (bounds.size.width.as_f32() - pad * 2.0).max(1.0);
+            let track = Bounds::new(
+                point(bounds.origin.x + px(pad), bounds.origin.y),
+                size(px(usable_w), bounds.size.height),
+            );
+            prepaint_bounds.set(track);
+            track
+        },
+        move |bounds, track, window, _| paint_scale_slider(bounds, track, &style, window),
+    )
+    .size_full();
 
     div()
-        .relative()
+        .id("qs-scale-slider-track")
+        .cursor_pointer()
         .flex()
         .flex_1()
-        .min_w(px(180.0))
-        .items_center()
-        .h(px(24.0))
-        .child(
-            div()
-                .absolute()
-                .left(px(0.0))
-                .right(px(0.0))
-                .h(px(4.0))
-                .rounded_full()
-                .bg(with_alpha(theme.text_primary, 0.10)),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px(0.0))
-                .w(gpui::relative(fill_ratio))
-                .h(px(4.0))
-                .rounded_full()
-                .bg(theme.accent),
-        )
-        .child(stops_row)
+        .min_w(theme.scaled_px(180.0))
+        .h(theme.scaled_px(28.0))
+        .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+            let track = click_bounds.get();
+            if track.size.width.as_f32() > 1.0 {
+                let next = slider_x_to_scale(ev.position.x, track);
+                start_drag(next, track, window, cx);
+                cx.stop_propagation();
+            }
+        })
+        .child(slider_canvas)
 }
 
 /// Sleek rounded-`9px` Settings switch row pairing a title (and optional subtitle) with a pill toggle.
@@ -258,18 +316,18 @@ pub(super) fn modern_switch_row(
         .flex_col()
         .flex_1()
         .min_w_0()
-        .gap(px(2.0))
+        .gap(theme.scaled_px(2.0))
         .child(
             div()
                 .text_color(theme.text_primary)
-                .text_size(px(theme.scaled(13.5)))
+                .text_size(theme.scaled_px(13.5))
                 .child(label.into()),
         )
         .when_some(subtitle, |el, sub| {
             el.child(
                 div()
                     .text_color(theme.text_muted)
-                    .text_size(px(theme.scaled(11.5)))
+                    .text_size(theme.scaled_px(11.5))
                     .child(sub),
             )
         });
@@ -280,11 +338,11 @@ pub(super) fn modern_switch_row(
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(12.0))
+        .gap(theme.scaled_px(12.0))
         .w_full()
-        .px(px(6.0))
-        .py(px(9.0))
-        .rounded(px(9.0))
+        .px(theme.scaled_px(6.0))
+        .py(theme.scaled_px(9.0))
+        .rounded(theme.scaled_px(9.0))
         .hover(move |s| s.bg(hover_bg))
         .on_click(on_click)
         .child(label_col)
@@ -292,24 +350,28 @@ pub(super) fn modern_switch_row(
 }
 
 pub(super) fn compact_toggle_knob(state: ToggleState, theme: &LuxuryTheme) -> Div {
+    let track_w = theme.scaled(42.0);
+    let track_h = theme.scaled(22.0);
+    let thumb_d = theme.scaled(16.0);
+    let inset = theme.scaled(3.0);
     let (track_bg, thumb_left) = match state {
-        ToggleState::Enabled => (theme.accent, 23.0),
-        ToggleState::Disabled => (with_alpha(theme.text_muted, 0.38), 3.0),
+        ToggleState::Enabled => (theme.accent, track_w - thumb_d - inset),
+        ToggleState::Disabled => (with_alpha(theme.text_muted, 0.38), inset),
     };
     div()
         .relative()
         .flex_none()
-        .w(px(42.0))
-        .h(px(22.0))
+        .w(px(track_w))
+        .h(px(track_h))
         .rounded_full()
         .bg(track_bg)
         .child(
             div()
                 .absolute()
-                .top(px(3.0))
+                .top(px(inset))
                 .left(px(thumb_left))
-                .w(px(16.0))
-                .h(px(16.0))
+                .w(px(thumb_d))
+                .h(px(thumb_d))
                 .rounded_full()
                 .bg(gpui::rgba(0xFFFF_FFFF)),
         )
