@@ -50,14 +50,14 @@ pub use quick_settings::{QuickSettingsActions, render_quick_settings_modal};
 pub use quick_settings_popups::{QuickPopupActions, render_language_picker_modal};
 pub use watcher_modal::{WatcherActions, render_watcher_modal};
 
-/// Crisp `28x28` circular modal close icon button rendering `common_icons::CLOSE_SVG` (`24px` viewBox).
+/// Crisp `32x32` rounded-`8px` modal close icon button rendering `common_icons::CLOSE_SVG`.
 #[must_use]
 pub(crate) fn modal_close_icon_button(
     id: &'static str,
     theme: &LuxuryTheme,
     on_close: UiVoidCallback,
 ) -> Stateful<Div> {
-    let hover_bg = theme.row_hover;
+    let hover_bg = with_alpha(theme.text_primary, 0.08);
     let tip_theme = theme.clone();
     div()
         .id(id)
@@ -66,14 +66,14 @@ pub(crate) fn modal_close_icon_button(
         .flex_none()
         .items_center()
         .justify_center()
-        .w(px(28.0))
-        .h(px(28.0))
-        .rounded_full()
+        .w(px(32.0))
+        .h(px(32.0))
+        .rounded(px(8.0))
         .hover(move |s| s.bg(hover_bg))
         .tooltip(move |_, cx| build_hover_tooltip("Close".into(), &tip_theme, cx))
         .on_click(move |_, window, cx| on_close(window, cx))
         .child(render_ui_icon(
-            UiIconRef::new(common_icons::CLOSE_SVG, "✕", 24.0),
+            UiIconRef::new(common_icons::CLOSE_SVG, "✕", 20.0),
             theme.text_secondary,
         ))
 }
@@ -249,7 +249,7 @@ pub fn render_message_details_modal(
     modal_backdrop("msg-details-backdrop", card, on_close)
 }
 
-/// Sleek rounded-`9px` sidebar navigation row shared between Unified Settings and Control Center.
+/// Modern rounded-`10px` sidebar navigation pill shared between Settings Hub and Control Center.
 pub(crate) fn sleek_sidebar_nav_row(
     id: impl Into<gpui::ElementId>,
     icon: UiIconRef,
@@ -259,17 +259,21 @@ pub(crate) fn sleek_sidebar_nav_row(
     on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
 ) -> Stateful<Div> {
     let is_active = active.is_enabled();
-    let hover_bg = theme.row_hover;
+    let is_light = matches!(
+        theme.tokens.tone,
+        luxurygram_design_tokens::ThemeTone::Light
+    );
+    let hover_bg = with_alpha(theme.text_primary, 0.05);
     let accent = theme.accent;
     let fg = if is_active {
-        accent
-    } else {
-        theme.text_primary
-    };
-    let icon_fg = if is_active {
-        accent
+        if is_light { accent } else { theme.active_text }
     } else {
         theme.text_secondary
+    };
+    let icon_fg = if is_active {
+        if is_light { accent } else { theme.active_text }
+    } else {
+        theme.text_muted
     };
 
     div()
@@ -277,36 +281,31 @@ pub(crate) fn sleek_sidebar_nav_row(
         .cursor_pointer()
         .flex()
         .items_center()
-        .gap(px(10.0))
+        .gap(px(12.0))
         .w_full()
-        .px(px(10.0))
-        .py(px(8.0))
-        .rounded(px(9.0))
+        .px(px(14.0))
+        .py(px(10.0))
+        .rounded(px(10.0))
+        .border_1()
+        .border_color(if is_active {
+            with_alpha(accent, 0.36)
+        } else {
+            with_alpha(accent, 0.0)
+        })
         .bg(if is_active {
-            with_alpha(accent, 0.14)
+            with_alpha(accent, 0.20)
         } else {
             with_alpha(theme.rail_bg, 0.0)
         })
         .hover(move |s| if is_active { s } else { s.bg(hover_bg) })
         .on_click(move |_, window, cx| on_click(window, cx))
-        .child(
-            div()
-                .w(px(3.0))
-                .h(px(18.0))
-                .rounded_full()
-                .bg(if is_active {
-                    accent
-                } else {
-                    with_alpha(accent, 0.0)
-                }),
-        )
         .child(render_ui_icon(icon, icon_fg))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .text_color(fg)
-                .text_size(px(theme.scaled(13.0)))
+                .text_size(px(theme.scaled(13.5)))
                 .font_weight(if is_active {
                     FontWeight::SEMIBOLD
                 } else {

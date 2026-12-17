@@ -1,27 +1,28 @@
-//! Spacious two-pane desktop Settings hub (`~800x560px`): left icon rail (`General`,
-//! `Appearance`, `Network`, `Privacy`, `About`) paired with grouped rounded-`12px` content cards.
+//! Full-pane modern two-column desktop Settings hub (`236px` navigation rail + layered rounded-`14px` cards).
 
 use core::fmt;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
-    Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, div, px,
+    Animation, AnimationExt as _, Div, FontWeight, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement, StatefulInteractiveElement as _, Styled, div, ease_out_quint, px,
 };
-use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_domain::settings::LuxurySettings;
 use luxurygram_domain::{LUXURY_PRODUCT_VERSION, ToggleState, UiSnapshot};
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
-use super::quick_settings_sections::{render_appearance_section, render_general_section};
+use super::quick_settings_sections::{
+    render_appearance_section, render_general_section, settings_card_border,
+};
 use super::quick_settings_sections_extra::{
     render_about_section, render_network_section, render_privacy_section,
 };
-use super::{animated_modal_backdrop, modal_close_icon_button, sleek_sidebar_nav_row};
+use super::{modal_close_icon_button, sleek_sidebar_nav_row};
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::icons::{UiIconRef, app_icon_emblem, common_icons};
 use crate::state::{ActiveOverlay, QuickSettingsSection};
-use crate::theme::{LuxuryTheme, with_alpha};
+use crate::theme::{LuxuryTheme, MotionSetting, with_alpha};
 
 /// Interactive callbacks and section selection state wired into [`render_quick_settings_modal`].
 #[derive(Clone)]
@@ -36,7 +37,9 @@ pub struct QuickSettingsActions {
     pub on_open_overlay: UiValueCallback<ActiveOverlay>,
     /// Applies or clears an accent swatch override (`None` = preset default).
     pub on_select_accent: UiValueCallback<Option<u32>>,
-    /// Dismisses the Settings modal.
+    /// Checks for product updates and surfaces version status feedback.
+    pub on_check_updates: UiVoidCallback,
+    /// Dismisses the Settings view.
     pub on_close: UiVoidCallback,
 }
 
@@ -48,7 +51,7 @@ impl fmt::Debug for QuickSettingsActions {
     }
 }
 
-/// Renders the two-pane glass Settings hub (`800x560px` scaled, `220px` left rail + scrollable cards).
+/// Renders the full-pane two-column modern Settings hub below the window titlebar.
 #[must_use]
 pub fn render_quick_settings_modal(
     snapshot: &UiSnapshot,
@@ -73,41 +76,87 @@ pub fn render_quick_settings_modal(
         QuickSettingsSection::About => render_about_section(settings, locale, theme, actions),
     };
 
-    let right_panel = div()
+    let right_bg = if matches!(
+        theme.tokens.tone,
+        luxurygram_design_tokens::ThemeTone::Light
+    ) {
+        theme.window_bg
+    } else {
+        theme.sidebar_bg
+    };
+
+    let right_panel = render_right_panel(sec_title, sec_subtitle, body, right_bg, theme, close_btn);
+
+    let full_sheet = div()
+        .id("quick-settings-backdrop")
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .size_full()
+        .flex()
+        .flex_row()
+        .overflow_hidden()
+        .bg(right_bg)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(rail)
+        .child(right_panel);
+
+    if theme.motion == MotionSetting::Normal {
+        full_sheet
+            .with_animation(
+                ("quick-settings-sheet", 1_u64),
+                Animation::new(Duration::from_millis(140)).with_easing(ease_out_quint()),
+                gpui::Styled::opacity,
+            )
+            .into_any_element()
+    } else {
+        full_sheet.into_any_element()
+    }
+}
+
+fn render_right_panel(
+    sec_title: &'static str,
+    sec_subtitle: &'static str,
+    body: Div,
+    right_bg: gpui::Rgba,
+    theme: &LuxuryTheme,
+    close_btn: UiVoidCallback,
+) -> Div {
+    div()
         .flex()
         .flex_col()
         .flex_1()
         .h_full()
         .min_w_0()
         .overflow_hidden()
+        .bg(right_bg)
         .child(
             div()
                 .flex()
                 .flex_none()
-                .items_center()
+                .items_start()
                 .justify_between()
-                .gap(px(12.0))
-                .px(px(22.0))
-                .py(px(16.0))
-                .border_b_1()
-                .border_color(theme.border_subtle)
+                .gap(px(16.0))
+                .px(px(28.0))
+                .pt(px(22.0))
+                .pb(px(12.0))
                 .child(
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(2.0))
+                        .gap(px(4.0))
                         .min_w_0()
                         .child(
                             div()
                                 .text_color(theme.text_primary)
-                                .text_size(px(theme.scaled(20.0)))
+                                .text_size(px(theme.scaled(22.0)))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(sec_title),
                         )
                         .child(
                             div()
                                 .text_color(theme.text_muted)
-                                .text_size(px(theme.scaled(12.0)))
+                                .text_size(px(theme.scaled(13.0)))
                                 .child(sec_subtitle),
                         ),
                 )
@@ -120,30 +169,18 @@ pub fn render_quick_settings_modal(
                 .flex_col()
                 .flex_1()
                 .overflow_y_scroll()
-                .p(px(18.0))
-                .child(body),
-        );
-
-    let window_card = div()
-        .flex()
-        .flex_row()
-        .w(px(theme.scaled(820.0).clamp(680.0, 980.0)))
-        .h(px(theme.scaled(600.0).clamp(500.0, 700.0)))
-        .bg(theme.sidebar_bg)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .rounded(px(14.0))
-        .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
-        .overflow_hidden()
-        .child(rail)
-        .child(right_panel);
-
-    animated_modal_backdrop(
-        "quick-settings-backdrop",
-        window_card,
-        theme,
-        &actions.on_close,
-    )
+                .px(px(28.0))
+                .pt(px(6.0))
+                .pb(px(28.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .max_w(px(1080.0))
+                        .child(body),
+                ),
+        )
 }
 
 fn render_left_rail(
@@ -156,34 +193,36 @@ fn render_left_rail(
     let brand = div()
         .flex()
         .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .px(px(8.0))
-        .pb(px(10.0))
+        .gap(px(10.0))
+        .px(px(6.0))
+        .pt(px(4.0))
+        .pb(px(18.0))
         .child(
             div()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .min_w_0()
-                .child(app_icon_emblem(settings.app_icon, 28.0, theme))
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
-                        .text_size(px(theme.scaled(15.5)))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(lookup(locale, LangKey::MenuSettings)),
-                ),
+                .flex_none()
+                .size(px(30.0))
+                .rounded_full()
+                .overflow_hidden()
+                .child(app_icon_emblem(settings.app_icon, 30.0, theme)),
+        )
+        .child(
+            div()
+                .text_color(theme.text_primary)
+                .text_size(px(theme.scaled(16.0)))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(lookup(locale, LangKey::MenuSettings)),
         )
         .child(
             div()
                 .px(px(7.0))
                 .py(px(2.0))
                 .rounded(px(6.0))
-                .bg(with_alpha(theme.accent, 0.14))
-                .text_color(theme.accent)
+                .bg(with_alpha(theme.text_primary, 0.06))
+                .border_1()
+                .border_color(with_alpha(theme.text_primary, 0.08))
+                .text_color(theme.text_secondary)
                 .text_size(px(theme.scaled(11.0)))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::MEDIUM)
                 .child(format!("v{LUXURY_PRODUCT_VERSION}")),
         );
 
@@ -192,12 +231,13 @@ fn render_left_rail(
         .flex_none()
         .flex_col()
         .gap(px(4.0))
-        .w(px(220.0))
+        .w(px(theme.scaled(236.0).clamp(210.0, 290.0)))
         .h_full()
-        .p(px(12.0))
+        .px(px(14.0))
+        .py(px(18.0))
         .bg(theme.rail_bg)
         .border_r_1()
-        .border_color(theme.border_subtle)
+        .border_color(settings_card_border(theme))
         .child(brand);
 
     for (ix, sec) in QuickSettingsSection::ALL.into_iter().enumerate() {
@@ -241,7 +281,7 @@ fn section_nav_spec(sec: QuickSettingsSection, locale: Locale) -> (&'static str,
                 Locale::Ru => "Подключение",
                 _ => "Connection",
             },
-            UiIconRef::new(common_icons::STEALTH, "🌐", 18.0),
+            UiIconRef::new(common_icons::SECTION_LANGUAGE, "🌐", 18.0),
         ),
         QuickSettingsSection::Privacy => (
             match locale {
@@ -252,8 +292,8 @@ fn section_nav_spec(sec: QuickSettingsSection, locale: Locale) -> (&'static str,
         ),
         QuickSettingsSection::About => (
             match locale {
-                Locale::Ru => "Данные и О программе",
-                _ => "Storage & About",
+                Locale::Ru => "Данные и о программе",
+                _ => "Data & About",
             },
             UiIconRef::new(common_icons::SECTION_INFO, "ℹ", 18.0),
         ),
@@ -263,32 +303,40 @@ fn section_nav_spec(sec: QuickSettingsSection, locale: Locale) -> (&'static str,
 fn section_heading(sec: QuickSettingsSection, locale: Locale) -> (&'static str, &'static str) {
     match (sec, locale) {
         (QuickSettingsSection::General, Locale::Ru) => {
-            ("Основные", "Язык, масштаб и поведение окна")
+            ("Основные", "Здесь находятся основные настройки Telegram")
         }
-        (QuickSettingsSection::General, _) => ("General", "Language, scale, and window behavior"),
+        (QuickSettingsSection::General, _) => (
+            "General",
+            "Core language, interface scale, and desktop behavior",
+        ),
         (QuickSettingsSection::Appearance, Locale::Ru) => {
-            ("Внешний вид", "Цветовая тема, акцент и палитра")
+            ("Внешний вид", "Цветовая тема, акцентный цвет и палитра")
         }
-        (QuickSettingsSection::Appearance, _) => {
-            ("Appearance", "Color theme, accent color, and styling")
+        (QuickSettingsSection::Appearance, _) => (
+            "Appearance",
+            "Color theme, accent palette, and visual styling",
+        ),
+        (QuickSettingsSection::Network, Locale::Ru) => (
+            "Подключение",
+            "Транспорт MTProto и настройка прокси-сервера",
+        ),
+        (QuickSettingsSection::Network, _) => {
+            ("Connection", "MTProto transport and proxy server settings")
         }
-        (QuickSettingsSection::Network, Locale::Ru) => {
-            ("Подключение", "Транспорт MTProto и прокси-сервер")
-        }
-        (QuickSettingsSection::Network, _) => ("Connection", "MTProto transport and proxy server"),
-        (QuickSettingsSection::Privacy, Locale::Ru) => {
-            ("Приватность", "Ghost Mode, Anti-Recall и инструменты")
-        }
+        (QuickSettingsSection::Privacy, Locale::Ru) => (
+            "Приватность",
+            "Ghost Mode, Anti-Recall и инструменты LuxuryGram",
+        ),
         (QuickSettingsSection::Privacy, _) => {
             ("Privacy", "Ghost Mode, Anti-Recall, and LuxuryGram tools")
         }
         (QuickSettingsSection::About, Locale::Ru) => (
             "Данные и О программе",
-            "Шифрованное хранилище tdata и версия",
+            "Информация о хранилище, версии и другие данные",
         ),
         (QuickSettingsSection::About, _) => (
-            "Storage & About",
-            "Encrypted tdata storage and client version",
+            "Data & About",
+            "Encrypted tdata storage, client version, and updates",
         ),
     }
 }

@@ -37,53 +37,61 @@ pub(super) fn render_general_section(
     theme: &LuxuryTheme,
     actions: &QuickSettingsActions,
 ) -> Div {
-    let (lang_card_title, all_langs_label, scale_card_title, desktop_card_title) = match locale {
-        Locale::Ru => (
-            "Язык интерфейса",
-            "Все языки…",
-            "Масштаб интерфейса",
-            "Окно и поведение",
-        ),
-        _ => (
-            "Language",
-            "All languages…",
-            "Interface Scale",
-            "Desktop & Behavior",
-        ),
+    let (lang_card_title, all_langs_label, desktop_card_title) = match locale {
+        Locale::Ru => ("Язык интерфейса", "Все языки...", "Общие настройки"),
+        _ => ("Interface Language", "All languages...", "General Settings"),
     };
 
-    let lang_pills = render_language_pills(settings, locale, all_langs_label, theme, actions);
-    let lang_card = settings_card(lang_card_title, theme).child(lang_pills);
-    let scale_card = settings_card(scale_card_title, theme).child(render_scale_slider_section(
+    let lang_card = elevated_settings_card(theme).child(render_language_card_body(
+        settings,
+        locale,
+        lang_card_title,
+        all_langs_label,
+        theme,
+        actions,
+    ));
+    let scale_card = elevated_settings_card(theme).child(render_scale_slider_section(
         settings,
         locale,
         theme,
         &actions.on_command,
     ));
-    let desktop_card = settings_card(desktop_card_title, theme).child(render_quick_toggle_rows(
-        settings,
-        locale,
-        theme,
-        &actions.on_command,
-    ));
+    let desktop_card = elevated_settings_card(theme)
+        .gap(px(6.0))
+        .child(
+            div()
+                .px(px(6.0))
+                .pb(px(4.0))
+                .text_color(theme.text_muted)
+                .text_size(px(theme.scaled(13.0)))
+                .font_weight(FontWeight::MEDIUM)
+                .child(desktop_card_title),
+        )
+        .child(render_quick_toggle_rows(
+            settings,
+            locale,
+            theme,
+            &actions.on_command,
+        ));
 
     div()
         .flex()
         .flex_col()
-        .gap(px(10.0))
+        .gap(px(14.0))
         .child(lang_card)
         .child(scale_card)
         .child(desktop_card)
 }
 
-fn render_language_pills(
+fn render_language_card_body(
     settings: &LuxurySettings,
     locale: Locale,
+    title: &'static str,
     all_langs_label: &'static str,
     theme: &LuxuryTheme,
     actions: &QuickSettingsActions,
 ) -> Div {
-    let mut seg = div().flex().items_center().gap(px(6.0));
+    let mut seg = div().flex().items_center().gap(px(8.0));
     for (id, code, label, target_loc) in [
         ("qs-lang-ru", "ru", "Русский", Locale::Ru),
         ("qs-lang-en", "en", "English", Locale::En),
@@ -101,21 +109,47 @@ fn render_language_pills(
         }));
     }
     let open_picker = Rc::clone(&actions.on_open_overlay);
+    let hover_bg = with_alpha(theme.text_primary, 0.08);
     div()
         .flex()
         .flex_wrap()
         .items_center()
         .justify_between()
-        .gap(px(8.0))
+        .gap(px(14.0))
         .w_full()
-        .child(seg)
-        .child(segmented_pill(
-            "qs-row-language",
-            all_langs_label,
-            PillSelection::Inactive,
-            theme,
-            move |window, cx| open_picker(ActiveOverlay::LanguagePicker, window, cx),
-        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .text_size(px(theme.scaled(14.5)))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(title),
+                )
+                .child(seg),
+        )
+        .child(
+            div()
+                .id("qs-row-language")
+                .cursor_pointer()
+                .px(px(18.0))
+                .py(px(9.0))
+                .rounded(px(9.0))
+                .bg(theme.surface_elevated)
+                .border_1()
+                .border_color(with_alpha(theme.text_primary, 0.09))
+                .hover(move |s| s.bg(hover_bg))
+                .text_color(theme.text_primary)
+                .text_size(px(theme.scaled(13.0)))
+                .font_weight(FontWeight::MEDIUM)
+                .on_click(move |_, window, cx| {
+                    open_picker(ActiveOverlay::LanguagePicker, window, cx);
+                })
+                .child(all_langs_label),
+        )
 }
 
 pub(super) fn render_appearance_section(
@@ -145,7 +179,7 @@ pub(super) fn render_appearance_section(
     div()
         .flex()
         .flex_col()
-        .gap(px(12.0))
+        .gap(px(14.0))
         .child(
             settings_card(theme_title, theme).child(render_theme_cards_section(
                 settings.theme_preset,
@@ -177,26 +211,40 @@ pub(super) fn render_appearance_section(
         )))
 }
 
-pub(super) fn settings_card(title: &'static str, theme: &LuxuryTheme) -> Div {
+pub(super) fn settings_card_border(theme: &LuxuryTheme) -> gpui::Rgba {
+    if matches!(
+        theme.tokens.tone,
+        luxurygram_design_tokens::ThemeTone::Light
+    ) {
+        theme.border_subtle
+    } else {
+        with_alpha(theme.text_primary, 0.08)
+    }
+}
+
+pub(super) fn elevated_settings_card(theme: &LuxuryTheme) -> Div {
     div()
         .flex()
         .flex_col()
         .w_full()
         .min_w_0()
-        .gap(px(6.0))
-        .p(px(12.0))
-        .rounded(px(12.0))
+        .gap(px(12.0))
+        .px(px(20.0))
+        .py(px(16.0))
+        .rounded(px(14.0))
         .bg(theme.surface_card)
         .border_1()
-        .border_color(theme.border_subtle)
-        .child(
-            div()
-                .px(px(4.0))
-                .text_color(theme.text_secondary)
-                .text_size(px(theme.scaled(12.0)))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
+        .border_color(settings_card_border(theme))
+}
+
+pub(super) fn settings_card(title: &'static str, theme: &LuxuryTheme) -> Div {
+    elevated_settings_card(theme).child(
+        div()
+            .text_color(theme.text_primary)
+            .text_size(px(theme.scaled(14.5)))
+            .font_weight(FontWeight::MEDIUM)
+            .child(title),
+    )
 }
 
 pub(super) fn settings_action_row(
@@ -243,18 +291,18 @@ fn segmented_pill(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let active = selection.is_active();
-    let hover_bg = theme.row_hover;
+    let hover_bg = with_alpha(theme.text_primary, 0.08);
     div()
         .id(id)
         .cursor_pointer()
-        .px(px(12.0))
-        .py(px(6.0))
-        .rounded(px(8.0))
+        .px(px(18.0))
+        .py(px(8.0))
+        .rounded(px(9.0))
         .border_1()
         .border_color(if active {
             theme.accent
         } else {
-            theme.border_subtle
+            with_alpha(theme.text_primary, 0.08)
         })
         .bg(if active {
             with_alpha(theme.accent, 0.16)
@@ -263,11 +311,11 @@ fn segmented_pill(
         })
         .hover(move |s| if active { s } else { s.bg(hover_bg) })
         .text_color(if active {
-            theme.accent
+            theme.active_text
         } else {
             theme.text_primary
         })
-        .text_size(px(theme.scaled(12.5)))
+        .text_size(px(theme.scaled(13.0)))
         .font_weight(if active {
             FontWeight::SEMIBOLD
         } else {

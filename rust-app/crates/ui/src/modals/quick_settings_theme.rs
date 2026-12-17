@@ -129,9 +129,15 @@ fn render_mini_theme_card(
         .flex_col()
         .justify_between()
         .w_full()
-        .h(px(84.0))
-        .p(px(7.0))
-        .rounded(px(8.0))
+        .h(px(88.0))
+        .p(px(8.0))
+        .rounded(px(10.0))
+        .border_1()
+        .border_color(if is_active {
+            theme.accent
+        } else {
+            with_alpha(theme.text_primary, 0.08)
+        })
         .bg(rgba(spec.bg_rgba))
         .child(
             div()

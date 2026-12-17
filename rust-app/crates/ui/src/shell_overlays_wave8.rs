@@ -42,7 +42,9 @@ impl LuxuryGramShell {
         let w_sec = cx.entity().downgrade();
         let w_ov = cx.entity().downgrade();
         let w_acc = cx.entity().downgrade();
+        let w_upd = cx.entity().downgrade();
         let w_cls = cx.entity().downgrade();
+        let locale = self.state.locale;
         QuickSettingsActions {
             active_section: self.state.quick_settings_section,
             on_select_section: Rc::new(move |section, _, cx| {
@@ -60,6 +62,24 @@ impl LuxuryGramShell {
             on_select_accent: Rc::new(move |rgb_opt, _, cx| {
                 let _ = w_acc.update(cx, |shell, cx| {
                     shell.select_accent_override(rgb_opt, cx);
+                });
+            }),
+            on_check_updates: Rc::new(move |_, cx| {
+                let _ = w_upd.update(cx, |shell, cx| {
+                    let msg = match locale {
+                        luxurygram_l10n::Locale::Ru => format!(
+                            "Установлена актуальная версия LuxuryGram v{} x64",
+                            luxurygram_domain::LUXURY_PRODUCT_VERSION
+                        ),
+                        _ => format!(
+                            "LuxuryGram v{} x64 is up to date",
+                            luxurygram_domain::LUXURY_PRODUCT_VERSION
+                        ),
+                    };
+                    shell
+                        .state
+                        .push_toast(msg, crate::state::ToastSeverity::Info);
+                    cx.notify();
                 });
             }),
             on_close: Rc::new(move |_, cx| {

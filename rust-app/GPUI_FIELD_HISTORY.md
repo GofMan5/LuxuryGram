@@ -90,3 +90,12 @@ When testing live GPUI binaries compiled as console+GUI Windows apps:
 
 - Serialize `cargo` invocations (single `cargo` holder at a time) and export `CARGO_INCREMENTAL=0` on Windows to avoid PDB locking (`LNK1104`/`C1041`) and target-dir thrashing.
 - Keep `<= 500` LOC per `.rs` file (`<= 100` lines per function for `clippy::too_many_lines`), zero numeric `as` casts (`clippy::as_conversions`), zero extra bool params (`clippy::fn_params_excessive_bools`), and gate platform-only helpers with `#[cfg(any(target_os = "windows", test))]` so `--all-targets` (`bin` + `test`) passes `clippy -- -D warnings` on both Windows and Linux CI.
+- Pass method references directly to GPUI animation updaters (e.g. `gpui::Styled::opacity` instead of `|el, delta| el.opacity(delta)`) to satisfy `clippy::redundant_closure_for_method_calls`.
+
+---
+
+## 8. Full-Pane Settings & Sheet Overlays Below Custom Titlebar (`crates/ui/src/modals/quick_settings*.rs`, `lib.rs`)
+
+- **Mounting full-pane sheets cleanly:** Because `LuxuryGramShell::render` places `render_titlebar` above a `flex_1().overflow_hidden()` body container that hosts both `workspace_el` and `overlay_el`, any full-window view (`size_full().absolute().top(px(0.0)).left(px(0.0))`) inside `overlay_el` automatically spans edge-to-edge **while keeping native/custom Min/Max/Close caption buttons accessible**.
+- **Flush symmetrical content width:** Match card max width (`max_w(px(1080.0))`) cleanly to common desktop viewports (`1180px` client minus `236px` left rail) instead of hard-capping at `760px`, so elevated `rounded(14px)` cards align flush under the top-right `✕` close control.
+
