@@ -169,48 +169,28 @@ pub(crate) fn resolve_phone_country_hint(
     raw: &str,
     locale: Locale,
 ) -> (&'static str, &'static str) {
-    let digits = raw.trim().trim_start_matches('+');
+    let digits = raw.trim().trim_start_matches('+').trim();
     if digits.is_empty() {
         return match locale {
             Locale::Ru => ("Российская Федерация", "+7"),
             _ => ("Russian Federation", "+7"),
         };
     }
-    if digits.starts_with('7') {
-        return match locale {
-            Locale::Ru => ("Россия / Казахстан", "+7"),
-            _ => ("Russia / Kazakhstan", "+7"),
-        };
+    let mut best: Option<(&'static str, &'static str, &'static str)> = None;
+    let mut best_len = 0_usize;
+    for &(en_name, ru_name, dial_code) in COUNTRIES {
+        let code_digits = dial_code.trim_start_matches('+');
+        if digits.starts_with(code_digits) && code_digits.len() > best_len {
+            best = Some((en_name, ru_name, dial_code));
+            best_len = code_digits.len();
+        }
     }
-    if digits.starts_with("380") {
-        return match locale {
-            Locale::Ru => ("Украина", "+380"),
-            _ => ("Ukraine", "+380"),
+    if let Some((en_name, ru_name, dial_code)) = best {
+        let name = match locale {
+            Locale::Ru => ru_name,
+            _ => en_name,
         };
-    }
-    if digits.starts_with("375") {
-        return match locale {
-            Locale::Ru => ("Беларусь", "+375"),
-            _ => ("Belarus", "+375"),
-        };
-    }
-    if digits.starts_with('1') {
-        return match locale {
-            Locale::Ru => ("США / Канада", "+1"),
-            _ => ("USA / Canada", "+1"),
-        };
-    }
-    if digits.starts_with("44") {
-        return match locale {
-            Locale::Ru => ("Великобритания", "+44"),
-            _ => ("United Kingdom", "+44"),
-        };
-    }
-    if digits.starts_with("49") {
-        return match locale {
-            Locale::Ru => ("Германия", "+49"),
-            _ => ("Germany", "+49"),
-        };
+        return (name, dial_code);
     }
     match locale {
         Locale::Ru => ("Выбрать страну", "+"),

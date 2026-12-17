@@ -11,8 +11,14 @@ Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryG
 - Persistent disk cache and analysis timestamps for FunStat (`tdata/luxury_funstat_cache.json`, up to 8 MB per response): paid reports stay cached for 7 days across restarts (free summaries for 1 hour), every cached or freshly loaded tab displays its exact fetch date/time and a manual refresh button, and profile cards surface cached section summaries alongside live balance.
 - Redesigned FunStat profile cards, report modals, and settings: pinned top header (peer ID, prominent balance readout with zero-credit refresh, and tabs), theme-safe pill buttons and 2-column/full-width metric cards for dark and monochrome themes, per-tab loading states with stale-response sequence guards, non-focus-stealing local filters, batched rendering (`Show more`) for large groups and member lists, group-to-messages filtering, and live balance/cache size rows in FunStat Settings.
 
+### Changed
+
+- Unified the **LuxuryGram Control Center** with the full-pane two-column layout of the Settings Hub, including a `← Back to Settings` navigation action, and mapped `Ctrl+,` directly to the main Settings Hub.
+- Extended live interface scaling (`theme.scaled` / `theme.scaled_px`) across the titlebar, folder rail, dialog list, chat timeline, composer, onboarding screens, and secondary popups so slider changes rescale the shell smoothly without layout overlap.
+
 ### Fixed
 
+- Replaced the static non-editable `+7` phone prefix on the login screen with a real editable country dial-code input synchronized with all 37 countries in the Country Picker, added longest-prefix live country detection and E.164 deduplication (`combine_full_phone`) when pasting full `+...` phone numbers, and raised contrast on the country dropdown chevron for Daylight theme.
 - Fixed the FunStat card missing from user profiles (`DetailsFiller::makeInfo` previously mounted it only on the group/channel branch), switched FunStat cards and modal containers to native `resizeGetHeight` sizing so async summaries expand cleanly, raised the HTTP timeout from 15s to 45s for slow responses, fixed group/channel lookups sending Bot API negative `-100...` IDs instead of positive bare IDs, unwrapped `/api/v1/groups/{id}` `{info, today_group_stat}` responses in `ParseGroupInfo`, and fixed parsing string `reputation_code` values (`MOSTLY_NEGATIVE`), nullable empty array payloads, nested `PagedMessages` arrays, string `resolved` sticker timestamps, and 404 vs network errors.
 
 ## 1.0.26

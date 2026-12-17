@@ -45,7 +45,7 @@ pub(super) fn render_rich_entities_and_body(
             col = col.child(
                 div()
                     .text_color(theme.text_primary)
-                    .text_size(px(13.5))
+                    .text_size(theme.scaled_px(13.5))
                     .whitespace_normal()
                     .child(content.to_owned()),
             );

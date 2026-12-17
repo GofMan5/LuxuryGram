@@ -174,15 +174,18 @@ impl LuxuryGramShell {
         let on_select_code: UiValueCallback<&'static str> =
             Rc::new(move |dial_code, window, cx| {
                 let _ = w_pick.update(cx, |shell, cx| {
-                    let existing = shell.phone_input.read(cx).text().trim().to_owned();
-                    let next_val = if existing.is_empty() || existing.starts_with('+') {
-                        format!("{dial_code} ")
-                    } else {
-                        format!("{dial_code} {existing}")
-                    };
                     shell
-                        .phone_input
-                        .update(cx, |inp, cx| inp.set_text(&next_val, cx));
+                        .phone_code_input
+                        .update(cx, |inp, cx| inp.set_text(dial_code, cx));
+                    let existing = shell.phone_input.read(cx).text().trim().to_owned();
+                    if existing.starts_with('+') {
+                        let stripped = existing
+                            .split_once(' ')
+                            .map_or("", |(_, rest)| rest.trim_start());
+                        shell
+                            .phone_input
+                            .update(cx, |inp, cx| inp.set_text(stripped, cx));
+                    }
                     shell
                         .country_search_input
                         .update(cx, LuxuryTextInput::clear);

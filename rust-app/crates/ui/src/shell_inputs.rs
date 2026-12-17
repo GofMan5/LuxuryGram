@@ -16,6 +16,7 @@ pub(crate) struct ShellInputEntities {
     pub search: Entity<LuxuryTextInput>,
     pub composer: Entity<LuxuryTextInput>,
     pub palette: Entity<LuxuryTextInput>,
+    pub phone_code: Entity<LuxuryTextInput>,
     pub phone: Entity<LuxuryTextInput>,
     pub otp: Entity<LuxuryTextInput>,
     pub password: Entity<LuxuryTextInput>,
@@ -123,6 +124,40 @@ fn make_underline_input(
     entity
 }
 
+fn create_phone_inputs(
+    phone_ph: &'static str,
+    cx: &mut Context<'_, LuxuryGramShell>,
+) -> (Entity<LuxuryTextInput>, Entity<LuxuryTextInput>) {
+    let phone_code = make_shell_text_input(
+        "onboarding-phone-code-input",
+        "+7",
+        InputLineMode::SingleLine,
+        InputMaskMode::Plain,
+        "+7",
+        cx,
+    );
+    let weak_code = cx.entity().downgrade();
+    phone_code.update(cx, |input, _| {
+        input.set_chrome_mode(InputChromeMode::Underline);
+        input.set_on_change(move |_, _, cx| {
+            let _ = weak_code.update(cx, |_, cx| cx.notify());
+        });
+    });
+
+    let phone = make_underline_input("onboarding-phone-input", phone_ph, InputMaskMode::Plain, cx);
+    let weak_phone = cx.entity().downgrade();
+    let weak_phone_sub = cx.entity().downgrade();
+    phone.update(cx, |input, _| {
+        input.set_on_change(move |_, _, cx| {
+            let _ = weak_phone.update(cx, |_, cx| cx.notify());
+        });
+        input.set_on_submit(move |_, _, cx| {
+            let _ = weak_phone_sub.update(cx, LuxuryGramShell::submit_active_auth_field);
+        });
+    });
+    (phone_code, phone)
+}
+
 fn create_remaining_inputs(
     search: Entity<LuxuryTextInput>,
     composer: Entity<LuxuryTextInput>,
@@ -131,7 +166,7 @@ fn create_remaining_inputs(
     phone_ph: &'static str,
     cx: &mut Context<'_, LuxuryGramShell>,
 ) -> ShellInputEntities {
-    let phone = make_underline_input("onboarding-phone-input", phone_ph, InputMaskMode::Plain, cx);
+    let (phone_code, phone) = create_phone_inputs(phone_ph, cx);
     let otp = make_underline_input(
         "onboarding-otp-input",
         lookup(locale, LangKey::AuthCodePlaceholder),
@@ -181,6 +216,7 @@ fn create_remaining_inputs(
             "",
             cx,
         ),
+        phone_code,
         phone,
         otp,
         password,

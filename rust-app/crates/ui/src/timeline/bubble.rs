@@ -79,13 +79,16 @@ pub(super) fn render_message_item(
                     msg.sender.get(),
                     &msg.sender_name,
                     msg.avatar_bytes.as_deref(),
-                    MSG_PHOTO_SIZE,
+                    theme.scaled(MSG_PHOTO_SIZE),
                     PeerStatusDot::Offline,
                     AvatarWatchRing::Inactive,
                     theme,
                 )
             } else {
-                div().flex_none().w(px(MSG_PHOTO_SIZE)).h(px(1.0))
+                div()
+                    .flex_none()
+                    .w(theme.scaled_px(MSG_PHOTO_SIZE))
+                    .h(px(1.0))
             })
         })
         .child(if is_outgoing {
@@ -167,7 +170,7 @@ fn build_bubble_card(
             el.child(
                 div()
                     .text_color(theme.accent_hover)
-                    .text_size(px(12.5))
+                    .text_size(theme.scaled_px(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(msg.sender_name.to_string()),
@@ -179,13 +182,13 @@ fn build_bubble_card(
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.0))
-                .pl(px(8.0))
-                .py(px(2.0))
+                .gap(theme.scaled_px(6.0))
+                .pl(theme.scaled_px(8.0))
+                .py(theme.scaled_px(2.0))
                 .border_l_2()
                 .border_color(theme.accent_hover)
                 .text_color(theme.text_secondary)
-                .text_size(px(12.0))
+                .text_size(theme.scaled_px(12.0))
                 .truncate()
                 .child(reply_snip.to_string()),
         )

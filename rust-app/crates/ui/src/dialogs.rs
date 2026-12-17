@@ -100,7 +100,9 @@ pub fn render_dialogs_column(
         .flex()
         .flex_none()
         .flex_col()
-        .w(px(column_width_px.clamp(260.0, 540.0)))
+        .w(px(theme
+            .scaled(column_width_px.clamp(260.0, 540.0))
+            .clamp(220.0, 640.0)))
         .h_full()
         .overflow_hidden()
         .bg(theme.sidebar_bg)

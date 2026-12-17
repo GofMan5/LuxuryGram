@@ -83,11 +83,11 @@ pub(crate) fn render_dialog_row(
         .cursor_pointer()
         .flex()
         .items_center()
-        .gap(px(10.0))
+        .gap(theme.scaled_px(10.0))
         .w_full()
-        .h(px(TD_DIALOG_ROW_HEIGHT))
-        .px(px(10.0))
-        .py(px(7.0))
+        .h(theme.scaled_px(TD_DIALOG_ROW_HEIGHT))
+        .px(theme.scaled_px(10.0))
+        .py(theme.scaled_px(7.0))
         .overflow_hidden()
         .bg(row_bg)
         .hover(move |s| s.bg(hover_bg))
@@ -116,7 +116,7 @@ pub(crate) fn render_dialog_row(
             row.peer.get(),
             &row.title,
             row.avatar_bytes.as_deref(),
-            DIALOGS_PHOTO_SIZE,
+            theme.scaled(DIALOGS_PHOTO_SIZE),
             presence,
             watch_ring,
             theme,
@@ -218,7 +218,7 @@ fn render_dialog_row_text(
                 .min_w_0()
                 .truncate()
                 .text_color(preview_color)
-                .text_size(px(12.5))
+                .text_size(theme.scaled_px(12.5))
                 .child(preview_str),
         )
         .child(render_dialog_badges(row, row_ctx, theme));
@@ -288,7 +288,7 @@ fn render_dialog_title_line(
                         .min_w_0()
                         .truncate()
                         .text_color(title_fg)
-                        .text_size(px(13.5))
+                        .text_size(theme.scaled_px(13.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(sanitize_single_line(&row.title)),
                 )
@@ -316,7 +316,7 @@ fn render_dialog_title_line(
                 .child(
                     div()
                         .text_color(time_fg)
-                        .text_size(px(11.5))
+                        .text_size(theme.scaled_px(11.5))
                         .child(row.time_label.to_string()),
                 ),
         )

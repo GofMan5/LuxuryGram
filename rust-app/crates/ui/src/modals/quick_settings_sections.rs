@@ -207,7 +207,7 @@ pub(super) fn render_appearance_section(
         )))
 }
 
-pub(super) fn settings_card_border(theme: &LuxuryTheme) -> gpui::Rgba {
+pub(crate) fn settings_card_border(theme: &LuxuryTheme) -> gpui::Rgba {
     if matches!(
         theme.tokens.tone,
         luxurygram_design_tokens::ThemeTone::Light

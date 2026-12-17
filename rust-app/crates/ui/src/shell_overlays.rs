@@ -124,6 +124,7 @@ impl LuxuryGramShell {
     ) -> AnyElement {
         let b = Arc::clone(&self.bridge);
         let w_tab = cx.entity().downgrade();
+        let w_back = cx.entity().downgrade();
         let w_close = cx.entity().downgrade();
         let w_theme = cx.entity().downgrade();
         let w_marks = cx.entity().downgrade();
@@ -144,6 +145,12 @@ impl LuxuryGramShell {
             on_select_tab: Rc::new(move |next_tab, _, cx| {
                 let _ = w_tab.update(cx, |shell, cx| {
                     shell.state.overlay = ActiveOverlay::ControlCenter(next_tab);
+                    cx.notify();
+                });
+            }),
+            on_back_to_settings: Rc::new(move |_, cx| {
+                let _ = w_back.update(cx, |shell, cx| {
+                    shell.state.overlay = ActiveOverlay::QuickSettings;
                     cx.notify();
                 });
             }),

@@ -49,7 +49,7 @@ pub fn render_titlebar(
         .items_center()
         .justify_between()
         .w_full()
-        .h(px(CLEAN_TITLEBAR_HEIGHT))
+        .h(px(theme.scaled(CLEAN_TITLEBAR_HEIGHT).clamp(22.0, 44.0)))
         .pr(px(2.0))
         .bg(theme.title_bg)
         .child(
@@ -64,6 +64,9 @@ pub fn render_titlebar(
 fn render_window_chrome_buttons(theme: &LuxuryTheme) -> Div {
     let hover_bg = theme.row_hover;
     let close_hover = gpui::rgba(0xE811_23FF);
+    let btn_w = theme.scaled(36.0).clamp(28.0, 52.0);
+    let btn_h = theme.scaled(26.0).clamp(20.0, 40.0);
+    let glyph_sz = theme.scaled(12.0).clamp(10.0, 18.0);
 
     let min_btn = div()
         .id("window-btn-minimize")
@@ -72,11 +75,11 @@ fn render_window_chrome_buttons(theme: &LuxuryTheme) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .w(px(36.0))
-        .h(px(26.0))
+        .w(px(btn_w))
+        .h(px(btn_h))
         .rounded(px(4.0))
         .text_color(theme.text_secondary)
-        .text_size(px(12.0))
+        .text_size(px(glyph_sz))
         .hover(move |s| s.bg(hover_bg))
         .on_click(|_, window, _| window.minimize_window())
         .child("─");
@@ -88,11 +91,11 @@ fn render_window_chrome_buttons(theme: &LuxuryTheme) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .w(px(36.0))
-        .h(px(26.0))
+        .w(px(btn_w))
+        .h(px(btn_h))
         .rounded(px(4.0))
         .text_color(theme.text_secondary)
-        .text_size(px(12.0))
+        .text_size(px(glyph_sz))
         .hover(move |s| s.bg(hover_bg))
         .on_click(|_, window, _| window.zoom_window())
         .child("□");
@@ -104,11 +107,11 @@ fn render_window_chrome_buttons(theme: &LuxuryTheme) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .w(px(38.0))
-        .h(px(26.0))
+        .w(px(btn_w + 2.0))
+        .h(px(btn_h))
         .rounded(px(4.0))
         .text_color(theme.text_secondary)
-        .text_size(px(13.0))
+        .text_size(px(glyph_sz + 1.0))
         .hover(move |s| {
             s.bg(close_hover)
                 .text_color(with_alpha(gpui::rgba(0xFFFF_FFFF), 1.0))

@@ -53,6 +53,8 @@ impl fmt::Debug for OnboardingActions {
 /// Entity handles and view state passed into [`render_onboarding_workspace`].
 #[derive(Debug, Clone)]
 pub struct OnboardingInputs<'a> {
+    /// Editable country dial-code input (`SingleLine`, `Plain`, `Underline`, e.g. `+7`).
+    pub phone_code: &'a Entity<LuxuryTextInput>,
     /// Phone number input (`SingleLine`, `Plain`, `Underline`).
     pub phone: &'a Entity<LuxuryTextInput>,
     /// OTP code input (`SingleLine`, `Plain`, `Underline`).
@@ -61,7 +63,9 @@ pub struct OnboardingInputs<'a> {
     pub password: &'a Entity<LuxuryTextInput>,
     /// `@BotFather` bot token input (`SingleLine`, `Password`, `Underline`).
     pub bot_token: &'a Entity<LuxuryTextInput>,
-    /// Active phone string snapshot used solely for client-side country hint labeling.
+    /// Active country code text snapshot driving live country dropdown name resolution.
+    pub phone_code_preview: &'a str,
+    /// Active phone string snapshot used if full `+code...` is typed or pasted.
     pub phone_preview: &'a str,
     /// Active OTP code snapshot feeding the 5-box digit preview.
     pub otp_preview: &'a str,
@@ -112,9 +116,9 @@ pub fn render_onboarding_workspace(
                 .items_center()
                 .justify_center()
                 .w_full()
-                .h(px(36.0))
+                .h(theme.scaled_px(36.0))
                 .text_color(theme.text_muted)
-                .text_size(px(11.5))
+                .text_size(theme.scaled_px(11.5))
                 .child(format!("LuxuryGram Desktop v{LUXURY_PRODUCT_VERSION} x64")),
         )
 }
@@ -139,8 +143,8 @@ fn render_intro_top_bar(
         .items_center()
         .justify_between()
         .w_full()
-        .h(px(52.0))
-        .px(px(16.0))
+        .h(theme.scaled_px(52.0))
+        .px(theme.scaled_px(16.0))
         .child(
             div()
                 .flex()
@@ -157,7 +161,7 @@ fn render_intro_top_bar(
                     open_settings(ActiveOverlay::QuickSettings, window, cx);
                 },
             )
-            .text_size(px(13.0)),
+            .text_size(theme.scaled_px(13.0)),
         )
 }
 
@@ -326,8 +330,6 @@ fn render_phone_intro(
     actions: &OnboardingActions,
 ) -> Div {
     let submit = Rc::clone(&actions.on_submit_active_field);
-    let open_countries = Rc::clone(&actions.on_open_overlay);
-    let hover_bg = theme.row_hover;
     let (title, desc, cta_label) = match locale {
         Locale::Ru => (
             "Ваш номер телефона",
@@ -340,20 +342,19 @@ fn render_phone_intro(
             "NEXT",
         ),
     };
-    let (country_name, country_tag) = resolve_phone_country_hint(inputs.phone_preview, locale);
 
     div()
         .flex()
         .flex_col()
         .items_start()
-        .w(px(300.0))
-        .gap(px(12.0))
+        .w(px(theme.scaled(300.0).clamp(240.0, 480.0)))
+        .gap(theme.scaled_px(12.0))
         .child(
             div()
                 .w_full()
                 .min_w_0()
                 .text_color(theme.text_primary)
-                .text_size(px(20.0))
+                .text_size(theme.scaled_px(20.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
@@ -362,46 +363,15 @@ fn render_phone_intro(
                 .w_full()
                 .min_w_0()
                 .text_color(theme.text_secondary)
-                .text_size(px(13.0))
+                .text_size(theme.scaled_px(13.0))
                 .child(desc),
         )
-        .child(
-            div()
-                .id("onboarding-country-picker-btn")
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .justify_between()
-                .w_full()
-                .px(px(4.0))
-                .py(px(8.0))
-                .rounded(px(4.0))
-                .border_b_1()
-                .border_color(with_alpha(theme.text_muted, 0.35))
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(move |_, window, cx| {
-                    open_countries(ActiveOverlay::CountryPicker, window, cx);
-                })
-                .child(
-                    div()
-                        .text_color(theme.text_primary)
-                        .text_size(px(14.0))
-                        .child(country_name),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.0))
-                        .text_color(theme.active_text)
-                        .text_size(px(12.5))
-                        .child(country_tag)
-                        .child(render_ui_icon(
-                            UiIconRef::new(common_icons::DOWN_ARROW, "▾", 12.0),
-                            theme.active_text,
-                        )),
-                ),
-        )
+        .child(render_country_selector_btn(
+            inputs,
+            locale,
+            theme,
+            &actions.on_open_overlay,
+        ))
         .child(render_phone_dial_and_field(inputs, theme))
         .when_some(
             render_intro_error(inputs.inline_notice, theme),
@@ -419,6 +389,68 @@ fn render_phone_intro(
             theme,
             &actions.on_switch_mode,
         ))
+}
+
+fn render_country_selector_btn(
+    inputs: &OnboardingInputs<'_>,
+    locale: Locale,
+    theme: &LuxuryTheme,
+    on_open_overlay: &UiValueCallback<ActiveOverlay>,
+) -> gpui::Stateful<Div> {
+    let open_countries = Rc::clone(on_open_overlay);
+    let hover_bg = theme.row_hover;
+    let code_probe = if inputs.phone_preview.trim().starts_with('+') {
+        inputs.phone_preview
+    } else {
+        inputs.phone_code_preview
+    };
+    let (country_name, country_tag) = if code_probe.trim().is_empty() {
+        (
+            match locale {
+                Locale::Ru => "Выбрать страну",
+                _ => "Choose country",
+            },
+            "+",
+        )
+    } else {
+        resolve_phone_country_hint(code_probe, locale)
+    };
+
+    div()
+        .id("onboarding-country-picker-btn")
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .px(theme.scaled_px(4.0))
+        .py(theme.scaled_px(8.0))
+        .rounded(px(4.0))
+        .border_b_1()
+        .border_color(with_alpha(theme.text_muted, 0.35))
+        .hover(move |s| s.bg(hover_bg))
+        .on_click(move |_, window, cx| {
+            open_countries(ActiveOverlay::CountryPicker, window, cx);
+        })
+        .child(
+            div()
+                .text_color(theme.text_primary)
+                .text_size(theme.scaled_px(14.0))
+                .child(country_name),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(theme.scaled_px(6.0))
+                .text_color(theme.text_secondary)
+                .text_size(theme.scaled_px(12.5))
+                .child(country_tag)
+                .child(render_ui_icon(
+                    UiIconRef::new(common_icons::DOWN_ARROW, "▾", theme.scaled(12.0)),
+                    theme.text_secondary,
+                )),
+        )
 }
 
 fn render_phone_footer_links(
@@ -456,42 +488,37 @@ fn render_phone_footer_links(
 }
 
 fn render_phone_dial_and_field(inputs: &OnboardingInputs<'_>, theme: &LuxuryTheme) -> Div {
-    let dial_prefix = extract_dial_prefix(inputs.phone_preview);
     div()
         .flex()
         .items_end()
-        .gap(px(10.0))
+        .gap(theme.scaled_px(10.0))
         .w_full()
         .child(
             div()
-                .flex()
                 .flex_none()
-                .items_center()
-                .justify_center()
-                .min_w(px(48.0))
-                .h(px(40.0))
-                .px(px(6.0))
-                .border_b_1()
-                .border_color(with_alpha(theme.text_muted, 0.45))
-                .text_color(theme.text_primary)
-                .text_size(px(15.0))
-                .child(dial_prefix),
+                .w(theme.scaled_px(64.0))
+                .child(inputs.phone_code.clone()),
         )
         .child(div().flex_1().min_w_0().child(inputs.phone.clone()))
 }
 
-pub(crate) fn extract_dial_prefix(raw: &str) -> String {
-    if let Some(rest) = raw.trim().strip_prefix('+') {
-        let code: String = rest
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .take(4)
-            .collect();
-        return if code.is_empty() {
-            "+".to_owned()
+/// Combines editable country code (`+7`) and local phone input into normalized E.164 `+<digits>`.
+#[must_use]
+pub(crate) fn combine_full_phone(code_raw: &str, local_raw: &str) -> String {
+    let trimmed_local = local_raw.trim();
+    if trimmed_local.starts_with('+') {
+        let digits: String = trimmed_local.chars().filter(char::is_ascii_digit).collect();
+        return if digits.is_empty() {
+            String::new()
         } else {
-            format!("+{code}")
+            format!("+{digits}")
         };
     }
-    "+7".to_owned()
+    let code_digits: String = code_raw.chars().filter(char::is_ascii_digit).collect();
+    let local_digits: String = trimmed_local.chars().filter(char::is_ascii_digit).collect();
+    if code_digits.is_empty() && local_digits.is_empty() {
+        String::new()
+    } else {
+        format!("+{code_digits}{local_digits}")
+    }
 }

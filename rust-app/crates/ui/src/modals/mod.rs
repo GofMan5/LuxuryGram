@@ -15,7 +15,7 @@ pub mod proxy_settings;
 pub mod quick_settings;
 pub mod quick_settings_popups;
 pub(crate) mod quick_settings_scale;
-mod quick_settings_sections;
+pub(crate) mod quick_settings_sections;
 mod quick_settings_sections_extra;
 mod quick_settings_theme;
 pub mod watcher_modal;

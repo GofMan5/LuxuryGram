@@ -11,8 +11,9 @@ use core::fmt;
 use std::rc::Rc;
 
 use gpui::{
-    Div, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
+    Animation, AnimationExt as _, Div, Entity, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    ease_out_quint, px,
 };
 use luxurygram_domain::UiSnapshot;
 use luxurygram_domain::settings::ToggleState;
@@ -20,11 +21,11 @@ use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::text_input::LuxuryTextInput;
-use crate::components::widgets::glass_card;
-use crate::icons::{UiIconRef, common_icons, luxury_icons};
+use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
+use crate::modals::quick_settings_sections::settings_card_border;
 use crate::modals::sleek_sidebar_nav_row;
 use crate::state::{ActiveOverlay, ControlCenterTab};
-use crate::theme::{LuxuryTheme, with_alpha};
+use crate::theme::{LuxuryTheme, MotionSetting, with_alpha};
 
 use appearance_tab::render_appearance_tab;
 use extra_tabs::{render_about_tab, render_funstat_tab, render_hotkeys_tab};
@@ -38,7 +39,9 @@ pub struct ControlCenterActions {
     pub on_command: CommandCallback,
     /// Switches the active [`ControlCenterTab`].
     pub on_select_tab: UiValueCallback<ControlCenterTab>,
-    /// Closes the Control Center modal.
+    /// Returns directly back to the main two-column Settings hub.
+    pub on_back_to_settings: UiVoidCallback,
+    /// Closes the Control Center view.
     pub on_close: UiVoidCallback,
     /// Parses & applies `.tdesktop-theme` palette overrides from the custom theme editor.
     pub on_apply_tdesktop_theme: UiVoidCallback,
@@ -78,7 +81,7 @@ pub struct ControlCenterInputs<'a> {
     pub inline_notice: Option<&'a str>,
 }
 
-/// Renders the full tabbed `LuxuryGram Control Center` workspace modal.
+/// Renders the full-pane `LuxuryGram Control Center` workspace aligned with Settings Hub styling.
 #[must_use]
 pub fn render_control_center(
     snapshot: &UiSnapshot,
@@ -88,10 +91,14 @@ pub fn render_control_center(
     theme: &LuxuryTheme,
     actions: &ControlCenterActions,
 ) -> impl IntoElement {
-    let on_close_bg = Rc::clone(&actions.on_close);
     let on_close_btn = Rc::clone(&actions.on_close);
-
-    let nav = render_sidebar_nav(active_tab, locale, theme, &actions.on_select_tab);
+    let nav = render_sidebar_nav(
+        active_tab,
+        locale,
+        theme,
+        &actions.on_select_tab,
+        &actions.on_back_to_settings,
+    );
     let body = match active_tab {
         ControlCenterTab::GhostMode => render_ghost_tab(snapshot, locale, theme, actions),
         ControlCenterTab::AntiRecall => {
@@ -110,25 +117,73 @@ pub fn render_control_center(
         ControlCenterTab::About => render_about_tab(snapshot, theme),
     };
 
-    let modal = glass_card(theme)
-        .w(px(860.0))
-        .h(px(620.0))
-        .rounded(px(14.0))
-        .bg(theme.surface_glass)
+    let right_bg = if matches!(
+        theme.tokens.tone,
+        luxurygram_design_tokens::ThemeTone::Light
+    ) {
+        theme.window_bg
+    } else {
+        theme.sidebar_bg
+    };
+
+    let right_pane = render_control_center_panel(body, right_bg, locale, theme, on_close_btn);
+
+    let sheet = div()
+        .id("control-center-backdrop")
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .size_full()
+        .flex()
+        .flex_row()
         .overflow_hidden()
+        .bg(right_bg)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(nav)
+        .child(right_pane);
+
+    if theme.motion == MotionSetting::Normal {
+        sheet
+            .with_animation(
+                ("control-center-sheet", 1_u64),
+                Animation::new(std::time::Duration::from_millis(140)).with_easing(ease_out_quint()),
+                gpui::Styled::opacity,
+            )
+            .into_any_element()
+    } else {
+        sheet.into_any_element()
+    }
+}
+
+fn render_control_center_panel(
+    body: Div,
+    right_bg: gpui::Rgba,
+    locale: Locale,
+    theme: &LuxuryTheme,
+    on_close_btn: UiVoidCallback,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .h_full()
+        .min_w_0()
+        .overflow_hidden()
+        .bg(right_bg)
         .child(
             div()
                 .flex()
+                .flex_none()
                 .items_center()
                 .justify_between()
-                .px(px(20.0))
-                .py(px(14.0))
-                .border_b_1()
-                .border_color(theme.border_subtle)
+                .gap(theme.scaled_px(16.0))
+                .px(theme.scaled_px(28.0))
+                .pt(theme.scaled_px(22.0))
+                .pb(theme.scaled_px(12.0))
                 .child(
                     div()
                         .text_color(theme.text_primary)
-                        .text_size(px(17.0))
+                        .text_size(theme.scaled_px(21.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(lookup(locale, LangKey::ControlCenterTitle)),
                 )
@@ -139,34 +194,24 @@ pub fn render_control_center(
                 )),
         )
         .child(
-            div().flex().flex_1().overflow_hidden().child(nav).child(
-                div()
-                    .id("cc-tab-scroll")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .p(px(18.0))
-                    .gap(px(14.0))
-                    .child(body),
-            ),
-        );
-
-    div()
-        .id("control-center-backdrop")
-        .absolute()
-        .top(px(0.0))
-        .left(px(0.0))
-        .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(with_alpha(gpui::rgba(0x0000_00FF), 0.58))
-        .on_click(move |_, window, cx| on_close_bg(window, cx))
-        .child(
             div()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(modal),
+                .id("cc-tab-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_y_scroll()
+                .px(theme.scaled_px(28.0))
+                .pt(theme.scaled_px(6.0))
+                .pb(theme.scaled_px(28.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .max_w(px(theme.scaled(1080.0)))
+                        .gap(theme.scaled_px(14.0))
+                        .child(body),
+                ),
         )
 }
 
@@ -175,18 +220,22 @@ fn render_sidebar_nav(
     locale: Locale,
     theme: &LuxuryTheme,
     on_select: &UiValueCallback<ControlCenterTab>,
+    on_back: &UiVoidCallback,
 ) -> Div {
-    let mut rail = div()
+    let rail = div()
         .flex()
         .flex_none()
         .flex_col()
-        .gap(px(4.0))
-        .w(px(210.0))
+        .justify_between()
+        .w(px(theme.scaled(236.0).clamp(210.0, 320.0)))
         .h_full()
-        .p(px(12.0))
+        .px(theme.scaled_px(14.0))
+        .py(theme.scaled_px(18.0))
         .bg(theme.rail_bg)
         .border_r_1()
-        .border_color(theme.border_subtle);
+        .border_color(settings_card_border(theme));
+
+    let mut list = div().flex().flex_col().gap(theme.scaled_px(4.0));
 
     for (ix, tab) in ControlCenterTab::ALL.iter().enumerate() {
         let tab_val = *tab;
@@ -234,7 +283,7 @@ fn render_sidebar_nav(
             ToggleState::Disabled
         };
         let select = Rc::clone(on_select);
-        rail = rail.child(sleek_sidebar_nav_row(
+        list = list.child(sleek_sidebar_nav_row(
             ("cc-nav", ix),
             icon,
             label,
@@ -244,7 +293,37 @@ fn render_sidebar_nav(
         ));
     }
 
-    rail
+    let back_cb = Rc::clone(on_back);
+    let back_label = match locale {
+        Locale::Ru => "← Назад в настройки",
+        _ => "← Back to Settings",
+    };
+    let hover_bg = with_alpha(theme.text_primary, 0.06);
+    let back_btn = div()
+        .id("cc-back-to-settings")
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(theme.scaled_px(8.0))
+        .w_full()
+        .px(theme.scaled_px(14.0))
+        .py(theme.scaled_px(10.0))
+        .rounded(theme.scaled_px(10.0))
+        .bg(theme.surface_elevated)
+        .border_1()
+        .border_color(settings_card_border(theme))
+        .hover(move |s| s.bg(hover_bg))
+        .text_color(theme.text_primary)
+        .text_size(theme.scaled_px(13.0))
+        .font_weight(FontWeight::MEDIUM)
+        .on_click(move |_, window, cx| back_cb(window, cx))
+        .child(render_ui_icon(
+            UiIconRef::new(common_icons::BACK, "←", theme.scaled(16.0)),
+            theme.text_secondary,
+        ))
+        .child(back_label);
+
+    rail.child(list).child(back_btn)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

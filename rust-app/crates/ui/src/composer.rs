@@ -167,10 +167,10 @@ fn render_composer_bar(
     div()
         .flex()
         .items_center()
-        .gap(px(4.0))
+        .gap(theme.scaled_px(4.0))
         .w_full()
-        .h(px(46.0))
-        .px(px(8.0))
+        .h(theme.scaled_px(46.0))
+        .px(theme.scaled_px(8.0))
         .when(visibility.contains(ComposerVisibility::ATTACH), |el| {
             el.child(clean_composer_icon_btn(
                 "composer-attach-btn",

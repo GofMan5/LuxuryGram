@@ -144,14 +144,17 @@ impl LuxuryGramShell {
         let weak_otp = cx.entity().downgrade();
         let weak_eye = cx.entity().downgrade();
         let bridge = Arc::clone(&self.bridge);
+        let phone_code_text = self.phone_code_input.read(cx).text().to_owned();
         let phone_text = self.phone_input.read(cx).text().to_owned();
         let otp_text = self.otp_input.read(cx).text().to_owned();
         let pass_text = self.password_input.read(cx).text().to_owned();
         let inputs = OnboardingInputs {
+            phone_code: &self.phone_code_input,
             phone: &self.phone_input,
             otp: &self.otp_input,
             password: &self.password_input,
             bot_token: &self.bot_token_input,
+            phone_code_preview: &phone_code_text,
             phone_preview: &phone_text,
             otp_preview: &otp_text,
             password_preview: &pass_text,

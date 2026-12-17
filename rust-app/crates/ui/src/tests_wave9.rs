@@ -18,7 +18,7 @@ use luxurygram_l10n::Locale;
 use crate::components::widgets::{checkbox_control, flat_text_btn, tdesktop_section_divider};
 use crate::icons::{is_tintable_ui_png, tint_rgba_to_bgra_image};
 use crate::modals::country_picker::resolve_phone_country_hint;
-use crate::onboarding::extract_dial_prefix;
+use crate::onboarding::combine_full_phone;
 use crate::state::{ActiveOverlay, ControlCenterTab, OnboardingMode, QuickSettingsSection};
 use crate::theme::{LuxuryTheme, preset_preview_tokens, scaled_px};
 use crate::{LuxuryGramShell, UiBridge};
@@ -112,6 +112,10 @@ fn wave9_tdesktop_primitives_and_theme_scaling_work() {
     let tinted = tint_rgba_to_bgra_image(mask, [0x7F, 0x91, 0xA4, 0xFF]);
     assert_eq!(tinted.get_pixel(0, 0).0, [0xA4, 0x91, 0x7F, 0]);
     assert_eq!(tinted.get_pixel(1, 1).0, [0xA4, 0x91, 0x7F, 0xFF]);
+}
+
+#[test]
+fn wave9_phone_code_and_country_picker_work() {
     assert_eq!(
         resolve_phone_country_hint("", Locale::Ru),
         ("Российская Федерация", "+7")
@@ -120,9 +124,21 @@ fn wave9_tdesktop_primitives_and_theme_scaling_work() {
         resolve_phone_country_hint("", Locale::En),
         ("Russian Federation", "+7")
     );
-    assert_eq!(extract_dial_prefix(""), "+7");
-    assert_eq!(extract_dial_prefix("999 000 00 00"), "+7");
-    assert_eq!(extract_dial_prefix("+380 50"), "+380");
+    assert_eq!(combine_full_phone("+7", "999 123-45-67"), "+79991234567");
+    assert_eq!(combine_full_phone("+380", "50 123 4567"), "+380501234567");
+    assert_eq!(
+        combine_full_phone("+7", "+1 (555) 010-2030"),
+        "+15550102030"
+    );
+    assert_eq!(combine_full_phone("", ""), "");
+    assert_eq!(
+        resolve_phone_country_hint("+380", Locale::Ru),
+        ("Украина", "+380")
+    );
+    assert_eq!(
+        resolve_phone_country_hint("+1", Locale::En),
+        ("United States", "+1")
+    );
 }
 
 #[test]

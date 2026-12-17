@@ -8,9 +8,7 @@ use luxurygram_domain::{AuthState, CoreCommand};
 use crate::LuxuryGramShell;
 use crate::components::text_input::LuxuryTextInput;
 use crate::composer::build_composer_submit_command;
-use crate::state::{
-    ActiveOverlay, ControlCenterTab, InspectorVisibility, OnboardingMode, ToastSeverity,
-};
+use crate::state::{ActiveOverlay, InspectorVisibility, OnboardingMode, ToastSeverity};
 use crate::theme::LuxuryTheme;
 
 impl LuxuryGramShell {
@@ -82,8 +80,11 @@ impl LuxuryGramShell {
                         });
                     }
                 } else {
-                    let phone = self.phone_input.read(cx).text().trim().to_owned();
-                    if phone.is_empty() {
+                    let code = self.phone_code_input.read(cx).text().trim().to_owned();
+                    let local = self.phone_input.read(cx).text().trim().to_owned();
+                    let phone = crate::onboarding::combine_full_phone(&code, &local);
+                    let has_local_digits = local.chars().any(|ch| ch.is_ascii_digit());
+                    if phone.is_empty() || (!has_local_digits && !local.starts_with('+')) {
                         let err = match locale {
                             luxurygram_l10n::Locale::Ru => "Введите корректный номер телефона",
                             _ => "Enter a valid phone number",
@@ -232,7 +233,11 @@ impl LuxuryGramShell {
             return;
         }
         if ctrl_like && key == "," {
-            self.state.overlay = ActiveOverlay::ControlCenter(ControlCenterTab::GhostMode);
+            self.state.overlay = if self.state.overlay == ActiveOverlay::QuickSettings {
+                ActiveOverlay::None
+            } else {
+                ActiveOverlay::QuickSettings
+            };
             cx.notify();
             return;
         }
@@ -277,6 +282,7 @@ impl LuxuryGramShell {
             &self.search_input,
             &self.composer_input,
             &self.palette_input,
+            &self.phone_code_input,
             &self.phone_input,
             &self.otp_input,
             &self.password_input,
