@@ -356,6 +356,11 @@ pub(crate) fn handle_load_media_viewer(state: &mut EngineState, id: FullMsgId) {
         return;
     }
     state.emit_error(&"media payload unavailable offline");
+    state.publisher.emit(CoreEvent::MediaViewerReady {
+        id,
+        bytes: Bytes::new(),
+        mime_type: None,
+    });
 }
 
 pub(crate) fn handle_select_between(

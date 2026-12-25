@@ -313,3 +313,267 @@ fn wave17_composer_utf8_cyrillic_and_reverse_selection_do_not_panic() {
         );
     });
 }
+
+#[test]
+fn wave18_snapshot_ptr_eq_and_appearance_controls_update_theme_and_motion() {
+    use crate::components::widgets::loading_spinner_ring;
+    use crate::theme::MotionSetting;
+
+    let mut snap = UiSnapshot::default();
+    let acct = luxurygram_domain::AccountId::try_new(7).expect("acct");
+    let peer = luxurygram_domain::PeerId::try_new(42).expect("peer");
+    snap.auth = AuthState::Authorized { account: acct };
+    snap.active_account = Some(acct);
+    snap.active_chat = Some(peer);
+
+    let mut app = TestApp::new();
+    let (bridge, cmd_rx, _) = UiBridge::standalone(snap.clone());
+    let mut window = app.open_window(|w, cx| LuxuryGramShell::new(bridge, w, cx));
+    window.draw();
+
+    let (bridge_ref, first_synced_ptr) = window.read(|shell, _| {
+        let ptr = Arc::clone(
+            shell
+                .last_synced_snapshot
+                .as_ref()
+                .expect("synced snapshot present"),
+        );
+        (Arc::clone(&shell.bridge), ptr)
+    });
+
+    // Redrawing with the exact same Arc<UiSnapshot> must skip re-sync and keep Arc::ptr_eq.
+    window.update(|_, _, cx| cx.notify());
+    window.draw();
+    window.read(|shell, _| {
+        let cur = shell
+            .last_synced_snapshot
+            .as_ref()
+            .expect("synced snapshot still present");
+        assert!(
+            Arc::ptr_eq(&first_synced_ptr, cur),
+            "unchanged snapshot must not be re-cloned or re-synced"
+        );
+    });
+
+    // Toggle GPU animations OFF, adaptive cover color, bubble radius 20px, wide multiplier 150%.
+    let mut next = snap;
+    next.control_center
+        .settings
+        .general
+        .remove(GeneralToggles::INTERFACE_ANIMATIONS);
+    next.control_center
+        .settings
+        .general
+        .insert(GeneralToggles::ADAPTIVE_COVER_COLOR);
+    next.control_center.settings.message_bubble_radius = 20;
+    next.control_center.settings.wide_multiplier = 1.5;
+    bridge_ref.store_snapshot(next);
+    window.update(|shell, win, cx| {
+        shell.state.quick_settings_section = QuickSettingsSection::Appearance;
+        shell.open_wave8_overlay(&ActiveOverlay::QuickSettings, win, cx);
+    });
+    window.draw();
+
+    window.read(|shell, cx| {
+        let theme = LuxuryTheme::of(cx);
+        assert_eq!(theme.motion, MotionSetting::Reduced);
+        assert!((theme.bubble_radius - 20.0).abs() < f32::EPSILON);
+        assert!((theme.wide_multiplier - 1.5).abs() < f32::EPSILON);
+        assert!(
+            !Arc::ptr_eq(
+                &first_synced_ptr,
+                shell.last_synced_snapshot.as_ref().expect("new snapshot")
+            ),
+            "new snapshot Arc must trigger sync"
+        );
+        // Verify reduced-motion spinner builds static fallback cleanly.
+        let _static_spinner = loading_spinner_ring("w18-static-spin", 28.0, theme.accent, &theme);
+    });
+
+    // Open MediaViewer with missing payload (spinner fallback) under Reduced motion.
+    let target_id = luxurygram_domain::FullMsgId::new(
+        peer,
+        luxurygram_domain::MsgId::try_new(10).expect("msg"),
+    );
+    window.update(|shell, win, cx| {
+        shell.open_wave8_overlay(&ActiveOverlay::MediaViewer(target_id), win, cx);
+    });
+    window.draw();
+
+    // Empty MediaViewerReady payload marks viewer unavailable and replaces the loading spinner.
+    window.update(|shell, _, cx| {
+        shell.handle_core_event(
+            luxurygram_domain::CoreEvent::MediaViewerReady {
+                id: target_id,
+                bytes: bytes::Bytes::new(),
+                mime_type: None,
+            },
+            cx,
+        );
+    });
+    window.draw();
+    window.read(|shell, _| {
+        assert!(shell.state.media_viewer.unavailable);
+        assert!(shell.state.media_viewer.payload.is_none());
+    });
+
+    // Also verify composer on_change keeps parent notification quiet for mid-word ASCII edits
+    // while triggering cleanly on empty<->non-empty transition.
+    window.update(|shell, win, cx| {
+        shell.state.overlay = ActiveOverlay::None;
+        let comp = shell.composer_input.clone();
+        comp.update(cx, |input, icx| {
+            use gpui::EntityInputHandler as _;
+            input.replace_text_in_range(None, "a", win, icx);
+            input.replace_text_in_range(None, "b", win, icx);
+            input.replace_text_in_range(None, "@u", win, icx);
+            input.clear(icx);
+        });
+    });
+    window.draw();
+    assert!(cmd_rx.try_recv().is_err(), "no spurious core commands");
+}
+
+fn sample_videonote_row(
+    peer: luxurygram_domain::PeerId,
+    id: luxurygram_domain::FullMsgId,
+) -> luxurygram_domain::MessageRowSnapshot {
+    luxurygram_domain::MessageRowSnapshot {
+        id,
+        sender: peer,
+        sender_name: compact_str::CompactString::const_new("Elena"),
+        time_label: compact_str::CompactString::const_new("08:42"),
+        date_label: compact_str::CompactString::const_new("Today"),
+        show_date_header: true,
+        first_in_group: true,
+        flags: luxurygram_domain::MsgFlags::OUTGOING | luxurygram_domain::MsgFlags::HAS_MEDIA,
+        reply_preview: None,
+        text: compact_str::CompactString::const_new(""),
+        entities: smallvec::SmallVec::new(),
+        reactions: smallvec::SmallVec::new(),
+        revision_count: 0,
+        translated_text: None,
+        media: Some(luxurygram_domain::MediaMeta {
+            kind: luxurygram_domain::MediaAttachmentKind::VideoNote,
+            file_name: Some(compact_str::CompactString::const_new("round_update.mp4")),
+            size_bytes: Some(920_000),
+            ..luxurygram_domain::MediaMeta::default()
+        }),
+        avatar_bytes: None,
+        media_bytes: None,
+    }
+}
+
+#[test]
+fn wave18_3_media_viewer_ignores_stale_empty_resets_on_reopen_and_stops_videonote_spinner() {
+    use crate::modals::media_viewer::viewer_shows_spinner;
+    use luxurygram_domain::{AccountId, CoreEvent, FullMsgId, MsgId, PeerId};
+
+    let acct = AccountId::try_new(900_001).expect("acct");
+    let peer = PeerId::try_new(100_042).expect("peer");
+    let vnote_id = FullMsgId::new(peer, MsgId::try_new(105).expect("vnote"));
+    let photo_b_id = FullMsgId::new(peer, MsgId::try_new(106).expect("photo"));
+    let vnote_row = sample_videonote_row(peer, vnote_id);
+    let snap = UiSnapshot {
+        auth: AuthState::Authorized { account: acct },
+        active_account: Some(acct),
+        active_chat: Some(peer),
+        messages: Arc::from([vnote_row.clone()]),
+        ..UiSnapshot::default()
+    };
+
+    let mut app = TestApp::new();
+    let (bridge, _cmd_rx, _) = UiBridge::standalone(snap);
+    let mut window = app.open_window(|w, cx| LuxuryGramShell::new(bridge, w, cx));
+    window.draw();
+
+    // Open VideoNote without thumbnail -> loading spinner visible while waiting.
+    window.update(|shell, win, cx| {
+        shell.open_wave8_overlay(&ActiveOverlay::MediaViewer(vnote_id), win, cx);
+    });
+    window.read(|shell, _| {
+        assert!(!shell.state.media_viewer.unavailable);
+        assert!(viewer_shows_spinner(
+            &shell.state.media_viewer,
+            Some(&vnote_row)
+        ));
+    });
+
+    // Empty MediaViewerReady for VideoNote -> unavailable=true, spinner stops.
+    window.update(|shell, _, cx| {
+        shell.handle_core_event(
+            CoreEvent::MediaViewerReady {
+                id: vnote_id,
+                bytes: bytes::Bytes::new(),
+                mime_type: None,
+            },
+            cx,
+        );
+    });
+    window.draw();
+    window.read(|shell, _| {
+        assert!(shell.state.media_viewer.unavailable);
+        assert!(shell.state.media_viewer.payload.is_none());
+        assert!(!viewer_shows_spinner(
+            &shell.state.media_viewer,
+            Some(&vnote_row)
+        ));
+    });
+
+    // Re-opening the same VideoNote clears unavailable so retry can show loading again.
+    window.update(|shell, win, cx| {
+        shell.open_wave8_overlay(&ActiveOverlay::MediaViewer(vnote_id), win, cx);
+    });
+    window.read(|shell, _| {
+        assert!(!shell.state.media_viewer.unavailable);
+        assert!(viewer_shows_spinner(
+            &shell.state.media_viewer,
+            Some(&vnote_row)
+        ));
+    });
+
+    // Open Photo B, then deliver a stale empty MediaViewerReady for VideoNote -> Photo B untouched.
+    window.update(|shell, win, cx| {
+        shell.open_wave8_overlay(&ActiveOverlay::MediaViewer(photo_b_id), win, cx);
+        shell.handle_core_event(
+            CoreEvent::MediaViewerReady {
+                id: vnote_id,
+                bytes: bytes::Bytes::new(),
+                mime_type: None,
+            },
+            cx,
+        );
+    });
+    window.read(|shell, _| {
+        assert_eq!(shell.state.media_viewer.msg_id, Some(photo_b_id));
+        assert!(!shell.state.media_viewer.unavailable);
+    });
+
+    // Empty ready on Photo B sets unavailable, then successful download clears it.
+    window.update(|shell, _, cx| {
+        shell.handle_core_event(
+            CoreEvent::MediaViewerReady {
+                id: photo_b_id,
+                bytes: bytes::Bytes::new(),
+                mime_type: None,
+            },
+            cx,
+        );
+        assert!(shell.state.media_viewer.unavailable);
+        shell.handle_core_event(
+            CoreEvent::MediaViewerReady {
+                id: photo_b_id,
+                bytes: bytes::Bytes::from_static(b"PNGDATA"),
+                mime_type: Some(compact_str::CompactString::const_new("image/png")),
+            },
+            cx,
+        );
+    });
+    window.read(|shell, _| {
+        assert!(!shell.state.media_viewer.unavailable);
+        assert_eq!(
+            shell.state.media_viewer.payload.as_deref(),
+            Some(b"PNGDATA".as_slice())
+        );
+    });
+}

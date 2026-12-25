@@ -256,12 +256,24 @@ impl LuxuryGramShell {
         }
     }
 
+    pub(crate) fn prepare_media_viewer_open(&mut self, id: luxurygram_domain::FullMsgId) {
+        if self.state.media_viewer.msg_id != Some(id) {
+            self.state.media_viewer.msg_id = Some(id);
+            self.state.media_viewer.payload = None;
+            self.state.media_viewer.mime_type = None;
+        }
+        self.state.media_viewer.unavailable = false;
+    }
+
     pub(crate) fn open_wave8_overlay(
         &mut self,
         ov: &ActiveOverlay,
         window: &mut gpui::Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if let ActiveOverlay::MediaViewer(id) = ov {
+            self.prepare_media_viewer_open(*id);
+        }
         self.state.overlay = ov.clone();
         match ov {
             ActiveOverlay::LanguagePicker => {

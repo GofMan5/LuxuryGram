@@ -211,7 +211,7 @@ fn build_bubble_card(
         } else {
             (theme.scaled(12.0), theme.scaled(7.0))
         };
-    let radius = theme.bubble_radius.min(16.0);
+    let radius = theme.bubble_radius;
 
     let card = attach_bubble_context_menu(
         div()

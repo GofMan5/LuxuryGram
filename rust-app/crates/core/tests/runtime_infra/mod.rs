@@ -32,6 +32,8 @@ pub(crate) struct MockStorageState {
     pub(crate) restored_sessions: Arc<Mutex<Vec<RestoredSessionInfo>>>,
     pub(crate) dialogs: Arc<Mutex<Vec<TransportDialog>>>,
     pub(crate) qr_exports: Arc<AtomicU64>,
+    pub(crate) send_text_calls: Arc<AtomicU64>,
+    pub(crate) edit_calls: Arc<AtomicU64>,
 }
 
 struct MockClock(AtomicU64);
@@ -235,6 +237,7 @@ impl TransportPort for MockInfra {
         _sound: SendSoundOverride,
         _schedule_unix: Option<i64>,
     ) -> BoxFuture<'_, Result<MsgId, DomainError>> {
+        self.storage.send_text_calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Ok(msg(7001)) })
     }
     fn edit_message(
@@ -243,6 +246,7 @@ impl TransportPort for MockInfra {
         _id: FullMsgId,
         _new_text: &str,
     ) -> BoxFuture<'_, Result<(), DomainError>> {
+        self.storage.edit_calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Ok(()) })
     }
     fn delete_messages(
@@ -417,6 +421,8 @@ pub(crate) fn mock_core_ports() -> (CorePorts, MockStorageState) {
         restored_sessions: Arc::new(Mutex::new(Vec::new())),
         dialogs: Arc::new(Mutex::new(Vec::new())),
         qr_exports: Arc::new(AtomicU64::new(0)),
+        send_text_calls: Arc::new(AtomicU64::new(0)),
+        edit_calls: Arc::new(AtomicU64::new(0)),
     };
     let infra = Arc::new(MockInfra {
         storage: storage.clone(),

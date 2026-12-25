@@ -196,6 +196,8 @@ pub(crate) fn apply_async_msg(state: &mut EngineState, msg: EngineAsyncMsg) {
         EngineAsyncMsg::DownloadFinished { id, result } => match result {
             Ok(output) => {
                 let len = u64::try_from(output.bytes.len()).unwrap_or(0);
+                let ready_bytes = Bytes::clone(&output.bytes);
+                let ready_mime = output.mime_type.clone();
                 state.downloads.mark_completed(
                     id,
                     len,
@@ -203,6 +205,11 @@ pub(crate) fn apply_async_msg(state: &mut EngineState, msg: EngineAsyncMsg) {
                     output.file_name,
                     output.mime_type,
                 );
+                state.publisher.emit(CoreEvent::MediaViewerReady {
+                    id,
+                    bytes: ready_bytes,
+                    mime_type: ready_mime,
+                });
                 state.emit_toast(CompactString::const_new("Download completed"));
             }
             Err(err) => {

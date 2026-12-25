@@ -100,6 +100,8 @@ pub struct MediaViewerState {
     pub payload: Option<Bytes>,
     /// Reported MIME type.
     pub mime_type: Option<CompactString>,
+    /// True once the engine reported no offline or remote payload is available for `msg_id`.
+    pub unavailable: bool,
     /// Active zoom preset.
     pub zoom: MediaZoomLevel,
 }
@@ -110,6 +112,7 @@ impl std::fmt::Debug for MediaViewerState {
             .field("msg_id", &self.msg_id)
             .field("byte_len", &self.payload.as_ref().map(Bytes::len))
             .field("mime_type", &self.mime_type)
+            .field("unavailable", &self.unavailable)
             .field("zoom", &self.zoom)
             .finish()
     }

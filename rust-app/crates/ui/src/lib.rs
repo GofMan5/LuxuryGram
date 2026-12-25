@@ -38,6 +38,7 @@ pub mod error;
 pub mod fonts;
 mod icon_tint;
 pub mod icons;
+mod image_cache;
 pub mod inspector;
 pub mod modal_state;
 pub mod modals;
@@ -268,9 +269,18 @@ impl LuxuryGramShell {
                 bytes,
                 mime_type,
             } => {
-                self.state.media_viewer.msg_id = Some(id);
-                self.state.media_viewer.payload = Some(bytes);
-                self.state.media_viewer.mime_type = mime_type;
+                if self.state.media_viewer.msg_id != Some(id) {
+                    return;
+                }
+                if bytes.is_empty() {
+                    self.state.media_viewer.payload = None;
+                    self.state.media_viewer.mime_type = None;
+                    self.state.media_viewer.unavailable = true;
+                } else {
+                    self.state.media_viewer.payload = Some(bytes);
+                    self.state.media_viewer.mime_type = mime_type;
+                    self.state.media_viewer.unavailable = false;
+                }
             }
             CoreEvent::SettingsBackupReady { json } => {
                 self.state.exported_settings_json = Some(json.clone());

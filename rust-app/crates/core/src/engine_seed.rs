@@ -19,6 +19,7 @@ use crate::engine_preview::DialogEntry;
 use crate::engine_seed_media::seed_watcher_and_timeline;
 use crate::error::CoreError;
 use crate::filters::FilterEngine;
+use crate::preview_transport::{PREVIEW_ALT_ACCOUNT_ID, PREVIEW_PRIMARY_ACCOUNT_ID};
 use crate::timeline::TimelineManager;
 use crate::watcher::AntiRecallAndWatcher;
 
@@ -67,8 +68,8 @@ pub(crate) fn seed_preview_workspace(
         dialogs,
         revision_counts,
     } = target;
-    let acc_id = AccountId::try_new(900_001)?;
-    let acc_alt = AccountId::try_new(900_002)?;
+    let acc_id = AccountId::try_new(PREVIEW_PRIMARY_ACCOUNT_ID)?;
+    let acc_alt = AccountId::try_new(PREVIEW_ALT_ACCOUNT_ID)?;
     accounts.upsert_account(AccountProfile {
         id: acc_id,
         session_key: SessionKeyId::try_new("preview-primary")?,
@@ -458,7 +459,7 @@ mod tests {
             channel: PeerId::try_new(-1_001_555_000_123).expect("channel != 0"),
             music: PeerId::try_new(-1_001_666_888_777).expect("music != 0"),
             bot: PeerId::try_new(777_001).expect("bot != 0"),
-            saved: PeerId::try_new(900_001).expect("saved != 0"),
+            saved: PeerId::try_new(PREVIEW_PRIMARY_ACCOUNT_ID).expect("saved != 0"),
         };
         let avatars = seed_preview_avatars(&peers);
         assert_eq!(avatars.len(), 1, "only Alice keeps portrait avatar bytes");

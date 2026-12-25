@@ -4,12 +4,9 @@
 //! `crates/app` and degrade gracefully with styled fallback badges when run under headless
 //! `gpui::TestApp`.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-
 use gpui::{
-    AnyElement, FontWeight, Image, ImageFormat, ImageSource, IntoElement as _, ObjectFit,
-    ParentElement as _, Rgba, SharedString, Styled as _, StyledImage as _, div, img, px, svg,
+    AnyElement, FontWeight, ImageSource, IntoElement as _, ObjectFit, ParentElement as _, Rgba,
+    SharedString, Styled as _, StyledImage as _, div, img, px, svg,
 };
 use luxurygram_domain::models::FolderIcon;
 use luxurygram_domain::settings::AppIconKind;
@@ -334,53 +331,7 @@ pub fn app_icon_emblem(kind: AppIconKind, size_px: f32, theme: &LuxuryTheme) -> 
         .into_any_element()
 }
 
-fn fnv1a_bytes_key(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xCBF2_9CE4_8422_2325;
-    for &b in bytes {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x0100_0000_01B3);
-    }
-    hash ^ (u64::try_from(bytes.len())
-        .unwrap_or(u64::MAX)
-        .rotate_left(17))
-}
-
-static INLINE_IMAGE_CACHE: OnceLock<Mutex<HashMap<u64, Arc<Image>>>> = OnceLock::new();
-
-/// Decodes raw compressed image bytes (`PNG`, `JPEG`, `WebP`, `GIF`, `ICO`) into a cached GPU [`Image`].
-#[must_use]
-pub fn decode_inline_image(bytes: &[u8]) -> Option<Arc<Image>> {
-    let key = fnv1a_bytes_key(bytes);
-    let cache = INLINE_IMAGE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(hit) = cache
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-        .cloned()
-    {
-        return Some(hit);
-    }
-
-    let guessed = image::guess_format(bytes).ok()?;
-    let gpui_fmt = match guessed {
-        image::ImageFormat::Png => ImageFormat::Png,
-        image::ImageFormat::Jpeg => ImageFormat::Jpeg,
-        image::ImageFormat::WebP => ImageFormat::Webp,
-        image::ImageFormat::Gif => ImageFormat::Gif,
-        image::ImageFormat::Bmp => ImageFormat::Bmp,
-        image::ImageFormat::Tiff => ImageFormat::Tiff,
-        image::ImageFormat::Ico => ImageFormat::Ico,
-        image::ImageFormat::Pnm => ImageFormat::Pnm,
-        _ => return None,
-    };
-    let decoded = Arc::new(Image::from_bytes(gpui_fmt, bytes.to_vec()));
-    let mut guard = cache.lock().unwrap_or_else(PoisonError::into_inner);
-    if guard.len() >= 512 {
-        guard.clear();
-    }
-    let _ = guard.insert(key, Arc::clone(&decoded));
-    Some(decoded)
-}
+pub use crate::image_cache::decode_inline_image;
 
 /// Renders inline decoded image bytes inside a bounded rounded container with a clean fallback.
 #[must_use]

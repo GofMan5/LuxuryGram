@@ -33,6 +33,7 @@ mod message_shot_raster;
 pub mod palette;
 mod palette_quant;
 mod passcode;
+mod preview_transport;
 pub mod runtime;
 mod storage_actor;
 pub mod timeline;
@@ -85,6 +86,9 @@ pub use crate::message_shot::{
 pub use crate::palette::{
     AdaptivePalette, AdaptivePaletteQuantizer, DEFAULT_MAX_PALETTE_COLORS, DEFAULT_RESIZE_AREA,
     PaletteSwatch,
+};
+pub use crate::preview_transport::{
+    PREVIEW_ALT_ACCOUNT_ID, PREVIEW_PRIMARY_ACCOUNT_ID, PreviewLocalTransport,
 };
 pub use crate::runtime::{
     COMMAND_BUS_CAPACITY, ComputeBudget, CoreRecord, EVENT_BUS_CAPACITY, EngineHandles,

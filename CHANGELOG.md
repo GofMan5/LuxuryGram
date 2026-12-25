@@ -22,6 +22,10 @@ Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryG
 
 ### Fixed
 
+- Fixed `--preview` mode emitting a false `Session error: no registered session for account ...` toast and leaking account-scoped requests to `MTProto`: synthetic demo account IDs now live above `2^52` so they cannot collide with real Telegram accounts, and `PreviewLocalTransport` isolates all account-scoped demo operations locally (returning honest `Unsupported` errors for remote profile/updates/media downloads) while delegating global, auth, and real-account calls unchanged.
+- Fixed the Media Viewer showing an endless loading spinner after reporting `media payload unavailable offline` for attachments without a cached payload or thumbnail (such as `VideoNote` in `--preview`), ignored stale `MediaViewerReady` events for previously opened messages, reset the unavailable state on reopen, and synced the open viewer when a download finishes successfully.
+- Fixed the `20px` message bubble radius preset in Settings -> Appearance being silently clamped down to `16px` when rendering bubbles.
+- Hardened the inline image cache (`InlineImageCache`) with full byte-equality checks per FNV-1a bucket (eliminating 64-bit hash collision image substitution), LRU eviction instead of full-cache clears, and a `64 MiB` byte budget alongside the `512`-entry cap (oversized images skip caching instead of evicting hot entries).
 - Fixed a crash when pressing Enter to send a message (or submitting text inputs) in the Rust + GPUI client: `Context::defer_in` kept `Entity<LuxuryTextInput>` leased while invoking `on_submit`/`on_change`, causing a double-lease panic when clearing the composer (`window.defer` now dispatches callbacks with no entity lease held).
 - Fixed text input panics during reverse selection (`Shift+Left`/`Shift+Home`) and multi-byte UTF-8/Cyrillic IME editing by tracking `selection_reversed` explicitly and snapping byte indices and ranges to valid UTF-8 character boundaries.
 - Fixed spoiler messages replacing the entire message body instead of masking only spoiler substrings inline with a toggle chip.

@@ -4,6 +4,7 @@
 
 mod runtime_infra;
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -415,4 +416,139 @@ fn live_engine_restores_persisted_session_without_qr_and_persists_settings() {
         "updated ws_transport_mode persists across restart"
     );
     restarted.shutdown();
+}
+
+#[test]
+fn preview_send_and_edit_route_through_transport_without_error() {
+    let (ports, state) = mock_core_ports();
+    let engine = unwrap_ok(
+        CoreEngine::start(ports, EngineStartMode::PreviewWorkspace),
+        "start preview engine",
+    );
+    let initial = engine.load_snapshot();
+    let target_peer = initial.dialogs[0].peer;
+    let first_msg = initial.messages[0].id;
+    let init_count = initial.messages.len();
+
+    unwrap_ok(
+        engine.try_send(CoreCommand::SendTextMessage {
+            peer: target_peer,
+            topic: TopicId::NONE,
+            text: "local preview text".to_owned(),
+            reply_to: None,
+            sound: SendSoundOverride::ForceSilent,
+        }),
+        "send preview text",
+    );
+    unwrap_ok(
+        engine.try_send(CoreCommand::EditMessage {
+            id: first_msg,
+            new_text: "edited preview text".to_owned(),
+        }),
+        "edit preview text",
+    );
+
+    let handles = engine.handles();
+    let mut errors = Vec::new();
+    let mut observed = engine.load_snapshot();
+    for _ in 0..40 {
+        while let Ok(ev) = handles.event_rx.try_recv() {
+            if let luxurygram_domain::CoreEvent::RecoverableError { summary } = ev {
+                errors.push(summary);
+            }
+        }
+        observed = engine.load_snapshot();
+        if observed.messages.len() > init_count
+            && observed
+                .messages
+                .iter()
+                .any(|m| m.id == first_msg && m.text == "edited preview text")
+        {
+            break;
+        }
+        let _ = handles.event_rx.recv_timeout(Duration::from_millis(50));
+    }
+
+    assert!(
+        errors.is_empty(),
+        "preview send/edit must not emit RecoverableError: {errors:?}"
+    );
+    assert_eq!(
+        state.send_text_calls.load(Ordering::Relaxed),
+        1,
+        "CoreEngine keeps routing SendTextMessage through TransportPort"
+    );
+    assert_eq!(
+        state.edit_calls.load(Ordering::Relaxed),
+        1,
+        "CoreEngine keeps routing EditMessage through TransportPort"
+    );
+    assert!(
+        observed
+            .messages
+            .iter()
+            .any(|m| m.text == "local preview text"),
+        "sent preview message appears locally in timeline"
+    );
+    engine.shutdown();
+}
+
+#[test]
+fn wave18_3_load_media_viewer_videonote_without_thumb_emits_empty_ready() {
+    let (mut ports, _state) = mock_core_ports();
+    ports.transport = Arc::new(luxurygram_core::PreviewLocalTransport::new(ports.transport));
+    let engine = unwrap_ok(
+        CoreEngine::start(ports, EngineStartMode::PreviewWorkspace),
+        "start preview engine",
+    );
+    let snap = engine.load_snapshot();
+    let vnote = snap
+        .messages
+        .iter()
+        .find(|m| {
+            m.media.as_ref().is_some_and(|meta| {
+                meta.kind == luxurygram_domain::MediaAttachmentKind::VideoNote
+                    && meta.thumbnail_bytes.is_none()
+            })
+        })
+        .unwrap_or_else(|| panic!("seeded VideoNote without thumbnail missing"));
+    let vnote_id = vnote.id;
+
+    unwrap_ok(
+        engine.try_send(CoreCommand::LoadMediaViewer { id: vnote_id }),
+        "load videonote viewer",
+    );
+
+    let handles = engine.handles();
+    let mut saw_error = false;
+    let mut saw_empty_ready = false;
+    for _ in 0..40 {
+        if let Ok(ev) = handles.event_rx.recv_timeout(Duration::from_millis(50)) {
+            match ev {
+                luxurygram_domain::CoreEvent::RecoverableError { summary }
+                    if summary.contains("media payload unavailable offline") =>
+                {
+                    saw_error = true;
+                }
+                luxurygram_domain::CoreEvent::MediaViewerReady {
+                    id,
+                    bytes,
+                    mime_type,
+                } if id == vnote_id && bytes.is_empty() && mime_type.is_none() => {
+                    saw_empty_ready = true;
+                }
+                _ => {}
+            }
+        }
+        if saw_error && saw_empty_ready {
+            break;
+        }
+    }
+
+    assert!(saw_error, "expected offline unavailable error");
+    assert!(
+        saw_empty_ready,
+        "expected empty MediaViewerReady to stop spinner"
+    );
+    engine.shutdown();
 }

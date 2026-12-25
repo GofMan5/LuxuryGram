@@ -148,12 +148,8 @@ fn build_selection_callbacks(cx: &mut Context<'_, LuxuryGramShell>) -> Selection
         }),
         open_overlay: Rc::new(move |overlay, _, cx| {
             let _ = w_ov.update(cx, |shell, cx| {
-                if let ActiveOverlay::MediaViewer(id) = &overlay
-                    && shell.state.media_viewer.msg_id != Some(*id)
-                {
-                    shell.state.media_viewer.msg_id = Some(*id);
-                    shell.state.media_viewer.payload = None;
-                    shell.state.media_viewer.mime_type = None;
+                if let ActiveOverlay::MediaViewer(id) = &overlay {
+                    shell.prepare_media_viewer_open(*id);
                 }
                 if let ActiveOverlay::FunStatModal(peer) = &overlay {
                     shell

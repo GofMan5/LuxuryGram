@@ -7,7 +7,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, bail};
 use luxurygram_core::{
-    CoreEngine, CorePorts, EngineStartMode, MultiTranslator, RodioSymphoniaAudio, StoragePorts,
+    CoreEngine, CorePorts, EngineStartMode, MultiTranslator, PreviewLocalTransport,
+    RodioSymphoniaAudio, StoragePorts,
 };
 use luxurygram_domain::{
     ClockPort, CoreCommand, GeneralToggles, SessionVaultPort, ToggleState, TransportPort,
@@ -96,7 +97,7 @@ pub(crate) fn boot_runtime(launch: &LaunchOptions) -> Result<BootstrappedRuntime
     let paths = AppPaths::from_workdir(workdir, launch.profile_key.clone());
     paths.ensure_directories()?;
 
-    let (ports, transport) = open_core_ports(&paths)?;
+    let (ports, transport) = open_core_ports(&paths, launch.start_mode)?;
     let engine = Arc::new(
         CoreEngine::start(ports, launch.start_mode).context("failed starting CoreEngine")?,
     );
@@ -127,7 +128,10 @@ pub(crate) fn boot_runtime(launch: &LaunchOptions) -> Result<BootstrappedRuntime
     })
 }
 
-fn open_core_ports(paths: &AppPaths) -> Result<(CorePorts, Arc<LuxuryMtprotoAdapter>)> {
+fn open_core_ports(
+    paths: &AppPaths,
+    start_mode: EngineStartMode,
+) -> Result<(CorePorts, Arc<LuxuryMtprotoAdapter>)> {
     let vault = Arc::new(
         TdesktopSessionVault::open(&paths.tdata_dir).with_context(|| {
             format!(
@@ -172,7 +176,13 @@ fn open_core_ports(paths: &AppPaths) -> Result<(CorePorts, Arc<LuxuryMtprotoAdap
         MtprotoConfig::from_env_optional(),
         Some(vault_for_mtproto),
     ));
-    let transport_port: Arc<dyn TransportPort> = Arc::<LuxuryMtprotoAdapter>::clone(&transport);
+    let raw_transport: Arc<dyn TransportPort> = Arc::<LuxuryMtprotoAdapter>::clone(&transport);
+    let transport_port: Arc<dyn TransportPort> = if start_mode == EngineStartMode::PreviewWorkspace
+    {
+        Arc::new(PreviewLocalTransport::new(raw_transport))
+    } else {
+        raw_transport
+    };
 
     let remember_audio = if initial_settings
         .general

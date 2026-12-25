@@ -168,6 +168,26 @@ fn render_viewer_header(
         )
 }
 
+/// Returns whether the lightbox stage should display `loading_spinner_ring` for `msg`.
+#[must_use]
+pub(crate) fn viewer_shows_spinner(
+    viewer: &MediaViewerState,
+    msg: Option<&MessageRowSnapshot>,
+) -> bool {
+    let has_full = msg.is_some_and(|m| viewer.msg_id == Some(m.id) && viewer.payload.is_some());
+    let has_inline = has_full
+        || msg.is_some_and(|m| {
+            m.media_bytes.is_some()
+                || m.media
+                    .as_ref()
+                    .is_some_and(|meta| meta.thumbnail_bytes.is_some())
+        });
+    if has_inline {
+        return false;
+    }
+    !(viewer.unavailable && msg.is_none_or(|m| viewer.msg_id == Some(m.id)))
+}
+
 fn render_viewer_stage(
     msg: Option<&MessageRowSnapshot>,
     viewer: &MediaViewerState,
@@ -202,6 +222,8 @@ fn render_viewer_stage(
             .object_fit(ObjectFit::Contain)
             .into_any_element()
     } else {
+        let show_spinner = viewer_shows_spinner(viewer, msg);
+        let load_unavailable = !show_spinner;
         let label = msg.and_then(|m| m.media.as_ref()).map_or_else(
             || String::from("Preview unavailable offline"),
             |meta| {
@@ -220,13 +242,29 @@ fn render_viewer_stage(
             .gap(px(12.0))
             .text_color(theme.text_secondary)
             .text_size(px(13.5))
-            .child(loading_spinner_ring(
-                "mv-loading-spinner",
-                32.0,
-                theme.accent_hover,
-                theme,
-            ))
+            .when(show_spinner, |el| {
+                el.child(loading_spinner_ring(
+                    "mv-loading-spinner",
+                    32.0,
+                    theme.accent_hover,
+                    theme,
+                ))
+            })
+            .when(load_unavailable, |el| {
+                el.child(crate::icons::render_ui_icon(
+                    UiIconRef::new(common_icons::MEDIA, "⊘", 28.0),
+                    theme.text_muted,
+                ))
+            })
             .child(label)
+            .when(load_unavailable, |el| {
+                el.child(
+                    div()
+                        .text_color(theme.text_muted)
+                        .text_size(px(12.0))
+                        .child("Media payload unavailable offline"),
+                )
+            })
             .into_any_element()
     };
 
