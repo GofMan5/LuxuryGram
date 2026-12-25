@@ -59,6 +59,23 @@ pub(crate) fn run_verify(paths: &WorkspacePaths, scope: VerifyScope) -> Result<(
     })?;
 
     write_stdout_line(
+        "[xtask verify] running `cargo clippy --workspace --all-targets -- -D warnings`...",
+    )?;
+    run_inherited(&CommandSpec {
+        program: "cargo",
+        args: &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        cwd: &paths.rust_app_root,
+        extra_env: &[],
+    })?;
+
+    write_stdout_line(
         "[xtask verify] running `cargo clippy --workspace --all-targets --all-features -- -D warnings`...",
     )?;
     run_inherited(&CommandSpec {
@@ -80,6 +97,14 @@ pub(crate) fn run_verify(paths: &WorkspacePaths, scope: VerifyScope) -> Result<(
     run_inherited(&CommandSpec {
         program: "cargo",
         args: &["test", "--workspace"],
+        cwd: &paths.rust_app_root,
+        extra_env: &[],
+    })?;
+
+    write_stdout_line("[xtask verify] running `cargo test --workspace --all-features`...")?;
+    run_inherited(&CommandSpec {
+        program: "cargo",
+        args: &["test", "--workspace", "--all-features"],
         cwd: &paths.rust_app_root,
         extra_env: &[],
     })?;
