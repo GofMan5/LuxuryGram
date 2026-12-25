@@ -1,5 +1,6 @@
-//! Collapsible right inspector drawer: chat profile, Anti-Recall deleted history,
-//! message edit-revision inspection timeline, and Watcher online session audit log.
+//! Collapsible right Telegram Desktop Info / Profile column (`340px` scaled):
+//! clean `54px` header (`User Info` / `Chat Info` + Back navigation for subviews),
+//! flat `tdesktop` Profile layout, and Anti-Recall / Edits / Watcher drill-down panels.
 
 mod history_tabs;
 mod tabs;
@@ -8,15 +9,16 @@ use core::fmt;
 use std::rc::Rc;
 
 use gpui::{
-    Div, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    Div, FontWeight, InteractiveElement, IntoElement as _, ParentElement,
+    StatefulInteractiveElement, Styled, div,
 };
-use luxurygram_domain::{FullMsgId, UiSnapshot};
+use luxurygram_domain::{FullMsgId, PeerKind, UiSnapshot};
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
-use crate::components::widgets::{ButtonVariant, action_pill};
+use crate::icons::{UiIconRef, common_icons, render_ui_icon};
 use crate::state::{ActiveOverlay, InspectorTab, InspectorVisibility};
-use crate::theme::LuxuryTheme;
+use crate::theme::{LuxuryTheme, with_alpha};
 
 use history_tabs::{render_deleted_tab, render_edits_tab, render_watcher_tab};
 use tabs::render_profile_tab;
@@ -40,7 +42,7 @@ impl fmt::Debug for InspectorActions {
     }
 }
 
-/// Renders the `340px` collapsible right inspector drawer when expanded.
+/// Renders the `tdesktop`-faithful collapsible right Info/Inspector column when expanded.
 #[must_use]
 pub fn render_inspector_drawer(
     snapshot: &UiSnapshot,
@@ -51,25 +53,37 @@ pub fn render_inspector_drawer(
     theme: &LuxuryTheme,
     actions: &InspectorActions,
 ) -> Option<Div> {
-    if visibility == InspectorVisibility::Collapsed || snapshot.active_chat.is_none() {
+    if visibility == InspectorVisibility::Collapsed {
         return None;
     }
+    let active_peer = snapshot.active_chat?;
 
-    let tabs_bar = render_tab_strip(active_tab, locale, theme, &actions.on_select_tab);
+    let header_title = resolve_header_title(active_tab, active_peer.kind(), locale);
     let body = match active_tab {
         InspectorTab::Profile => render_profile_tab(snapshot, locale, theme, actions),
-        InspectorTab::DeletedHistory => render_deleted_tab(snapshot, locale, theme),
-        InspectorTab::EditsHistory => render_edits_tab(snapshot, inspected_msg, locale, theme),
-        InspectorTab::Watcher => render_watcher_tab(snapshot, locale, theme),
+        InspectorTab::DeletedHistory => div()
+            .p(theme.scaled_px(12.0))
+            .child(render_deleted_tab(snapshot, locale, theme)),
+        InspectorTab::EditsHistory => div().p(theme.scaled_px(12.0)).child(render_edits_tab(
+            snapshot,
+            inspected_msg,
+            locale,
+            theme,
+        )),
+        InspectorTab::Watcher => div()
+            .p(theme.scaled_px(12.0))
+            .child(render_watcher_tab(snapshot, locale, theme)),
     };
     let on_close = Rc::clone(&actions.on_close);
+    let on_back = Rc::clone(&actions.on_select_tab);
+    let hover_bg = theme.row_hover;
 
     Some(
         div()
             .flex()
             .flex_none()
             .flex_col()
-            .w(px(340.0))
+            .w(theme.scaled_px(340.0))
             .h_full()
             .bg(theme.sidebar_bg)
             .border_l_1()
@@ -77,18 +91,51 @@ pub fn render_inspector_drawer(
             .child(
                 div()
                     .flex()
+                    .flex_none()
                     .items_center()
                     .justify_between()
-                    .px(px(14.0))
-                    .py(px(12.0))
+                    .gap(theme.scaled_px(8.0))
+                    .h(theme.scaled_px(54.0))
+                    .px(theme.scaled_px(14.0))
                     .border_b_1()
                     .border_color(theme.border_subtle)
                     .child(
                         div()
-                            .text_color(theme.text_primary)
-                            .text_size(px(14.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(lookup(locale, LangKey::MessageDetailsTitle)),
+                            .flex()
+                            .items_center()
+                            .gap(theme.scaled_px(10.0))
+                            .flex_1()
+                            .min_w_0()
+                            .child(if active_tab == InspectorTab::Profile {
+                                div().into_any_element()
+                            } else {
+                                div()
+                                    .id("inspector-back-to-profile")
+                                    .cursor_pointer()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .w(theme.scaled_px(30.0))
+                                    .h(theme.scaled_px(30.0))
+                                    .rounded_full()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(move |_, window, cx| {
+                                        on_back(InspectorTab::Profile, window, cx);
+                                    })
+                                    .child(render_ui_icon(
+                                        UiIconRef::new(common_icons::BACK, "←", theme.scaled(16.0)),
+                                        theme.text_primary,
+                                    ))
+                                    .into_any_element()
+                            })
+                            .child(
+                                div()
+                                    .text_color(theme.text_primary)
+                                    .text_size(theme.scaled_px(15.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .child(header_title),
+                            ),
                     )
                     .child(crate::modals::modal_close_icon_button(
                         "inspector-close-btn",
@@ -96,58 +143,38 @@ pub fn render_inspector_drawer(
                         on_close,
                     )),
             )
-            .child(tabs_bar)
             .child(
                 div()
                     .id("inspector-scroll-body")
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .min_w_0()
                     .overflow_y_scroll()
-                    .p(px(12.0))
-                    .gap(px(10.0))
+                    .bg(with_alpha(theme.sidebar_bg, 1.0))
                     .child(body),
             ),
     )
 }
 
-fn render_tab_strip(
-    active: InspectorTab,
-    locale: Locale,
-    theme: &LuxuryTheme,
-    on_select: &UiValueCallback<InspectorTab>,
-) -> Div {
-    let tabs = [
-        (InspectorTab::Profile, "Profile"),
-        (InspectorTab::DeletedHistory, "Deleted"),
-        (InspectorTab::EditsHistory, "Edits"),
-        (InspectorTab::Watcher, lookup(locale, LangKey::WatcherTitle)),
-    ];
-
-    let mut strip = div()
-        .flex()
-        .items_center()
-        .gap(px(4.0))
-        .px(px(10.0))
-        .py(px(8.0))
-        .border_b_1()
-        .border_color(theme.border_subtle);
-
-    for (ix, (tab, label)) in tabs.into_iter().enumerate() {
-        let variant = if tab == active {
-            ButtonVariant::Primary
-        } else {
-            ButtonVariant::Ghost
-        };
-        let select_cb = Rc::clone(on_select);
-        strip = strip.child(action_pill(
-            ("inspector-tab", ix),
-            label,
-            variant,
-            theme,
-            move |_, window, cx| select_cb(tab, window, cx),
-        ));
+fn resolve_header_title(tab: InspectorTab, kind: PeerKind, locale: Locale) -> String {
+    match tab {
+        InspectorTab::Profile => match (kind, locale) {
+            (PeerKind::User, Locale::Ru) => "Информация".to_owned(),
+            (PeerKind::User, _) => "User Info".to_owned(),
+            (PeerKind::BasicGroup, Locale::Ru) => "О группе".to_owned(),
+            (PeerKind::BasicGroup, _) => "Group Info".to_owned(),
+            (_, Locale::Ru) => "Информация".to_owned(),
+            (_, _) => "Channel Info".to_owned(),
+        },
+        InspectorTab::DeletedHistory => match locale {
+            Locale::Ru => "Удалённые сообщения".to_owned(),
+            _ => "Deleted History".to_owned(),
+        },
+        InspectorTab::EditsHistory => match locale {
+            Locale::Ru => "История правок".to_owned(),
+            _ => "Edit History".to_owned(),
+        },
+        InspectorTab::Watcher => lookup(locale, LangKey::WatcherTitle).to_owned(),
     }
-
-    strip
 }

@@ -115,6 +115,7 @@ pub struct LuxuryTextInput {
     pub(super) text: String,
     pub(super) placeholder: SharedString,
     pub(super) selected_range: Range<usize>,
+    pub(super) selection_reversed: bool,
     pub(super) marked_range: Option<Range<usize>>,
     pub(super) line_mode: InputLineMode,
     pub(super) mask_mode: InputMaskMode,
@@ -159,6 +160,7 @@ impl LuxuryTextInput {
             text: String::new(),
             placeholder: placeholder.into(),
             selected_range: 0..0,
+            selection_reversed: false,
             marked_range: None,
             line_mode,
             mask_mode,
@@ -213,16 +215,18 @@ impl LuxuryTextInput {
         self.placeholder.as_ref()
     }
 
-    /// Returns the current UTF-8 byte selection range.
+    /// Returns the current normalized UTF-8 byte selection range (`start <= end`, char-aligned).
     #[must_use]
     pub fn selected_byte_range(&self) -> Range<usize> {
-        self.selected_range.clone()
+        normalize_byte_range(&self.text, self.selected_range.clone())
     }
 
     /// Returns the active IME composition UTF-8 range if composing.
     #[must_use]
     pub fn marked_byte_range(&self) -> Option<Range<usize>> {
-        self.marked_range.clone()
+        self.marked_range
+            .clone()
+            .map(|r| normalize_byte_range(&self.text, r))
     }
 
     /// Replaces the field contents programmatically and moves the cursor to the end.
@@ -231,6 +235,7 @@ impl LuxuryTextInput {
         self.text.push_str(value);
         let len = self.text.len();
         self.selected_range = len..len;
+        self.selection_reversed = false;
         self.marked_range = None;
         cx.notify();
     }
@@ -248,8 +253,9 @@ impl LuxuryTextInput {
         cx: &mut Context<'_, Self>,
     ) {
         use gpui::EntityInputHandler as _;
-        let range_utf16 = utf8_to_utf16_offset(&self.text, self.selected_range.start)
-            ..utf8_to_utf16_offset(&self.text, self.selected_range.end);
+        let safe_sel = self.selected_byte_range();
+        let range_utf16 = utf8_to_utf16_offset(&self.text, safe_sel.start)
+            ..utf8_to_utf16_offset(&self.text, safe_sel.end);
         self.replace_text_in_range(Some(range_utf16), snippet, window, cx);
     }
 
@@ -260,11 +266,20 @@ impl LuxuryTextInput {
         }
     }
 
+    pub(super) fn active_cursor_byte(&self) -> usize {
+        let safe = self.selected_byte_range();
+        if self.selection_reversed {
+            safe.start
+        } else {
+            safe.end
+        }
+    }
+
     pub(super) fn notify_changed(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(cb) = &self.on_change {
             let cb_ref = Rc::clone(cb);
             let current = self.text.clone();
-            cx.defer_in(window, move |_, window, cx| cb_ref(&current, window, cx));
+            window.defer(cx, move |window, cx| cb_ref(&current, window, cx));
         }
     }
 
@@ -272,11 +287,11 @@ impl LuxuryTextInput {
         if let Some(cb) = &self.on_submit {
             let cb_ref = Rc::clone(cb);
             let current = self.text.clone();
-            cx.defer_in(window, move |_, window, cx| cb_ref(&current, window, cx));
+            window.defer(cx, move |window, cx| cb_ref(&current, window, cx));
         }
     }
 
-    pub(super) fn handle_key_down(
+    pub(crate) fn handle_key_down(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
@@ -305,6 +320,7 @@ impl LuxuryTextInput {
             }
             "a" if ctrl_like => {
                 self.selected_range = 0..self.text.len();
+                self.selection_reversed = false;
                 cx.notify();
             }
             "c" if ctrl_like => self.copy_selection(cx),
@@ -326,99 +342,170 @@ impl LuxuryTextInput {
     }
 
     fn copy_selection(&self, cx: &mut Context<'_, Self>) {
-        if self.mask_mode == InputMaskMode::Password || self.selected_range.is_empty() {
+        let safe = self.selected_byte_range();
+        if self.mask_mode == InputMaskMode::Password || safe.is_empty() {
             return;
         }
-        let slice = &self.text[self.selected_range.clone()];
-        cx.write_to_clipboard(ClipboardItem::new_string(slice.to_owned()));
+        if let Some(slice) = self.text.get(safe) {
+            cx.write_to_clipboard(ClipboardItem::new_string(slice.to_owned()));
+        }
     }
 
     fn delete_selection(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.selected_range.is_empty() {
+        let safe = self.selected_byte_range();
+        if safe.is_empty() {
             return;
         }
-        let start = self.selected_range.start;
-        self.text.replace_range(self.selected_range.clone(), "");
+        let start = safe.start;
+        self.text.replace_range(safe, "");
         self.selected_range = start..start;
+        self.selection_reversed = false;
         self.marked_range = None;
         self.notify_changed(window, cx);
         cx.notify();
     }
 
     fn delete_backward(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.selected_range.is_empty() {
+        let safe = self.selected_byte_range();
+        if !safe.is_empty() {
             self.delete_selection(window, cx);
             return;
         }
-        let cursor = self.selected_range.start;
+        let cursor = safe.start;
         if cursor == 0 {
             return;
         }
         let prev = prev_char_boundary(&self.text, cursor);
-        self.text.replace_range(prev..cursor, "");
-        self.selected_range = prev..prev;
+        let del = normalize_byte_range(&self.text, prev..cursor);
+        let next_pos = del.start;
+        self.text.replace_range(del, "");
+        self.selected_range = next_pos..next_pos;
+        self.selection_reversed = false;
         self.marked_range = None;
         self.notify_changed(window, cx);
         cx.notify();
     }
 
     fn delete_forward(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.selected_range.is_empty() {
+        let safe = self.selected_byte_range();
+        if !safe.is_empty() {
             self.delete_selection(window, cx);
             return;
         }
-        let cursor = self.selected_range.start;
+        let cursor = safe.start;
         if cursor >= self.text.len() {
             return;
         }
         let next = next_char_boundary(&self.text, cursor);
-        self.text.replace_range(cursor..next, "");
+        let del = normalize_byte_range(&self.text, cursor..next);
+        self.text.replace_range(del, "");
         self.selected_range = cursor..cursor;
+        self.selection_reversed = false;
         self.marked_range = None;
         self.notify_changed(window, cx);
         cx.notify();
     }
 
     fn move_left(&mut self, extend: SelectionMoveMode, cx: &mut Context<'_, Self>) {
-        let next_pos = if extend == SelectionMoveMode::Collapse && !self.selected_range.is_empty() {
-            self.selected_range.start
-        } else {
-            prev_char_boundary(&self.text, self.selected_range.end)
-        };
-        self.selected_range = match extend {
-            SelectionMoveMode::Extend => self.selected_range.start..next_pos,
-            SelectionMoveMode::Collapse => next_pos..next_pos,
-        };
+        let safe = self.selected_byte_range();
+        match extend {
+            SelectionMoveMode::Collapse => {
+                let next_pos = if safe.is_empty() {
+                    prev_char_boundary(&self.text, safe.start)
+                } else {
+                    safe.start
+                };
+                self.selected_range = next_pos..next_pos;
+                self.selection_reversed = false;
+            }
+            SelectionMoveMode::Extend => {
+                let anchor = if self.selection_reversed {
+                    safe.end
+                } else {
+                    safe.start
+                };
+                let caret = if self.selection_reversed {
+                    safe.start
+                } else {
+                    safe.end
+                };
+                let next_caret = prev_char_boundary(&self.text, caret);
+                self.selection_reversed = next_caret < anchor;
+                self.selected_range = next_caret.min(anchor)..next_caret.max(anchor);
+            }
+        }
         cx.notify();
     }
 
     fn move_right(&mut self, extend: SelectionMoveMode, cx: &mut Context<'_, Self>) {
-        let next_pos = if extend == SelectionMoveMode::Collapse && !self.selected_range.is_empty() {
-            self.selected_range.end
-        } else {
-            next_char_boundary(&self.text, self.selected_range.end)
-        };
-        self.selected_range = match extend {
-            SelectionMoveMode::Extend => self.selected_range.start..next_pos,
-            SelectionMoveMode::Collapse => next_pos..next_pos,
-        };
+        let safe = self.selected_byte_range();
+        match extend {
+            SelectionMoveMode::Collapse => {
+                let next_pos = if safe.is_empty() {
+                    next_char_boundary(&self.text, safe.end)
+                } else {
+                    safe.end
+                };
+                self.selected_range = next_pos..next_pos;
+                self.selection_reversed = false;
+            }
+            SelectionMoveMode::Extend => {
+                let anchor = if self.selection_reversed {
+                    safe.end
+                } else {
+                    safe.start
+                };
+                let caret = if self.selection_reversed {
+                    safe.start
+                } else {
+                    safe.end
+                };
+                let next_caret = next_char_boundary(&self.text, caret);
+                self.selection_reversed = next_caret < anchor;
+                self.selected_range = next_caret.min(anchor)..next_caret.max(anchor);
+            }
+        }
         cx.notify();
     }
 
     fn move_home(&mut self, extend: SelectionMoveMode, cx: &mut Context<'_, Self>) {
-        self.selected_range = match extend {
-            SelectionMoveMode::Extend => 0..self.selected_range.end,
-            SelectionMoveMode::Collapse => 0..0,
-        };
+        let safe = self.selected_byte_range();
+        match extend {
+            SelectionMoveMode::Collapse => {
+                self.selected_range = 0..0;
+                self.selection_reversed = false;
+            }
+            SelectionMoveMode::Extend => {
+                let anchor = if self.selection_reversed {
+                    safe.end
+                } else {
+                    safe.start
+                };
+                self.selected_range = 0..anchor;
+                self.selection_reversed = anchor > 0;
+            }
+        }
         cx.notify();
     }
 
     fn move_end(&mut self, extend: SelectionMoveMode, cx: &mut Context<'_, Self>) {
         let end = self.text.len();
-        self.selected_range = match extend {
-            SelectionMoveMode::Extend => self.selected_range.start..end,
-            SelectionMoveMode::Collapse => end..end,
-        };
+        let safe = self.selected_byte_range();
+        match extend {
+            SelectionMoveMode::Collapse => {
+                self.selected_range = end..end;
+                self.selection_reversed = false;
+            }
+            SelectionMoveMode::Extend => {
+                let anchor = if self.selection_reversed {
+                    safe.end
+                } else {
+                    safe.start
+                };
+                self.selected_range = anchor..end;
+                self.selection_reversed = false;
+            }
+        }
         cx.notify();
     }
 }
@@ -429,24 +516,36 @@ enum SelectionMoveMode {
     Extend,
 }
 
-fn prev_char_boundary(s: &str, idx: usize) -> usize {
-    if idx == 0 {
-        return 0;
-    }
-    let mut pos = idx.min(s.len()).saturating_sub(1);
+pub(super) fn snap_char_boundary(s: &str, idx: usize) -> usize {
+    let mut pos = idx.min(s.len());
     while pos > 0 && !s.is_char_boundary(pos) {
         pos -= 1;
     }
     pos
 }
 
+pub(super) fn normalize_byte_range(s: &str, range: Range<usize>) -> Range<usize> {
+    let a = snap_char_boundary(s, range.start);
+    let b = snap_char_boundary(s, range.end);
+    a.min(b)..a.max(b)
+}
+
+fn prev_char_boundary(s: &str, idx: usize) -> usize {
+    let safe_idx = snap_char_boundary(s, idx);
+    if safe_idx == 0 {
+        return 0;
+    }
+    snap_char_boundary(s, safe_idx - 1)
+}
+
 fn next_char_boundary(s: &str, idx: usize) -> usize {
-    if idx >= s.len() {
+    let safe_idx = snap_char_boundary(s, idx);
+    if safe_idx >= s.len() {
         return s.len();
     }
-    let mut pos = idx.saturating_add(1);
+    let mut pos = safe_idx.saturating_add(1);
     while pos < s.len() && !s.is_char_boundary(pos) {
         pos += 1;
     }
-    pos
+    pos.min(s.len())
 }

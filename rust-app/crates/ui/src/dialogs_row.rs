@@ -17,7 +17,8 @@ use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
 use crate::modal_state::{ContextMenuState, ContextMenuTarget};
 use crate::theme::{LuxuryTheme, with_alpha};
 
-const TD_DIALOG_ROW_HEIGHT: f32 = 68.0;
+const TD_DIALOG_ROW_HEIGHT: f32 = 62.0;
+const TD_DIALOG_TAG_ROW_HEIGHT: f32 = 72.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CounterVisibility {
@@ -78,6 +79,12 @@ pub(crate) fn render_dialog_row(
     };
     let (preview_str, preview_color) = format_dialog_preview(row, row_ctx, theme);
 
+    let row_height = if row.folder_tags.is_empty() {
+        TD_DIALOG_ROW_HEIGHT
+    } else {
+        TD_DIALOG_TAG_ROW_HEIGHT
+    };
+
     div()
         .id(("dialog-row", ix))
         .cursor_pointer()
@@ -85,9 +92,9 @@ pub(crate) fn render_dialog_row(
         .items_center()
         .gap(theme.scaled_px(10.0))
         .w_full()
-        .h(theme.scaled_px(TD_DIALOG_ROW_HEIGHT))
+        .h(theme.scaled_px(row_height))
         .px(theme.scaled_px(10.0))
-        .py(theme.scaled_px(7.0))
+        .py(theme.scaled_px(6.0))
         .overflow_hidden()
         .bg(row_bg)
         .hover(move |s| s.bg(hover_bg))
@@ -346,23 +353,23 @@ fn render_folder_tags_row(
         };
         let (bg, fg) = if selected {
             (
-                with_alpha(gpui::rgba(0xFFFF_FFFF), 0.18),
+                with_alpha(gpui::rgba(0xFFFF_FFFF), 0.16),
                 gpui::rgba(0xFFFF_FFFF),
             )
         } else {
-            (with_alpha(base_rgb, 0.20), base_rgb)
+            (with_alpha(base_rgb, 0.14), base_rgb)
         };
         row = row.child(
             div()
                 .flex()
                 .flex_none()
                 .items_center()
-                .h(px(14.0))
+                .h(px(13.0))
                 .px(px(5.0))
-                .rounded(px(4.0))
+                .rounded(px(3.5))
                 .bg(bg)
                 .text_color(fg)
-                .text_size(px(9.5))
+                .text_size(px(9.0))
                 .font_weight(FontWeight::MEDIUM)
                 .child(sanitize_single_line(title)),
         );

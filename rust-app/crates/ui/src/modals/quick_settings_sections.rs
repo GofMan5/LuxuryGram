@@ -14,7 +14,8 @@ use luxurygram_l10n::Locale;
 use super::quick_settings::QuickSettingsActions;
 use super::quick_settings_scale::render_scale_slider_section;
 use super::quick_settings_theme::{
-    render_accent_swatches, render_quick_toggle_rows, render_theme_cards_section,
+    render_accent_swatches, render_appearance_performance_controls, render_quick_toggle_rows,
+    render_theme_cards_section,
 };
 use crate::state::{ActiveOverlay, ControlCenterTab};
 use crate::theme::{LuxuryTheme, with_alpha};
@@ -155,10 +156,11 @@ pub(super) fn render_appearance_section(
     theme: &LuxuryTheme,
     actions: &QuickSettingsActions,
 ) -> Div {
-    let (theme_title, accent_title, adv_title, adv_action, open_label) = match locale {
+    let (theme_title, accent_title, perf_title, adv_title, adv_action, open_label) = match locale {
         Locale::Ru => (
             "Цветовая тема",
             "Акцентный цвет",
+            "Анимации и стиль чата (GPU)",
             "Тонкая настройка",
             "Настройки радиусов, шрифта и .tdesktop-theme",
             "Открыть →",
@@ -166,6 +168,7 @@ pub(super) fn render_appearance_section(
         _ => (
             "Color Theme",
             "Accent Color",
+            "Animations & Chat Style (GPU)",
             "Fine Tuning",
             "Radii, font & .tdesktop-theme overrides",
             "Open →",
@@ -190,6 +193,14 @@ pub(super) fn render_appearance_section(
                 locale,
                 theme,
                 &actions.on_select_accent,
+            )),
+        )
+        .child(
+            settings_card(perf_title, theme).child(render_appearance_performance_controls(
+                settings,
+                locale,
+                theme,
+                &actions.on_command,
             )),
         )
         .child(settings_card(adv_title, theme).child(settings_action_row(

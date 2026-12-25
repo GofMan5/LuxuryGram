@@ -13,7 +13,7 @@ use luxurygram_domain::{AuthState, CoreCommand};
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback};
-use crate::components::widgets::{render_qr_center_badge, render_qr_matrix};
+use crate::components::widgets::{loading_spinner_ring, render_qr_center_badge, render_qr_matrix};
 use crate::onboarding_cards::{render_intro_error, render_intro_link_btn};
 use crate::state::{OnboardingMode, QrMatrixCache};
 use crate::theme::{LuxuryTheme, with_alpha};
@@ -109,6 +109,12 @@ fn build_qr_box(
             .gap(theme.scaled_px(8.0))
             .text_color(theme.text_muted)
             .text_size(theme.scaled_px(12.0))
+            .child(loading_spinner_ring(
+                "onboarding-qr-spinner",
+                theme.scaled(16.0),
+                theme.accent_hover,
+                theme,
+            ))
             .child(wait_label)
             .child(
                 div()
@@ -119,6 +125,7 @@ fn build_qr_box(
                     .child(refresh_label),
             );
         let card = div()
+            .relative()
             .flex()
             .items_center()
             .justify_center()
@@ -127,7 +134,18 @@ fn build_qr_box(
             .rounded(px(8.0))
             .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
             .bg(theme.qr_light)
-            .child(render_qr_center_badge(theme));
+            .child(render_qr_center_badge(theme))
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(14.0))
+                    .child(loading_spinner_ring(
+                        "onboarding-qr-box-spinner",
+                        theme.scaled(22.0),
+                        theme.accent,
+                        theme,
+                    )),
+            );
         (card, Some(waiting))
     }
 }

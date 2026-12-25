@@ -241,3 +241,75 @@ fn wave9_quick_settings_popups_onboarding_and_sort_render_cleanly() {
         window.draw();
     }
 }
+
+#[test]
+fn wave17_composer_utf8_cyrillic_and_reverse_selection_do_not_panic() {
+    use gpui::{EntityInputHandler as _, KeyDownEvent, Keystroke, Modifiers};
+
+    let mut snap = UiSnapshot::default();
+    let acct = luxurygram_domain::AccountId::try_new(7).expect("acct");
+    let peer = luxurygram_domain::PeerId::try_new(42).expect("peer");
+    snap.auth = AuthState::Authorized { account: acct };
+    snap.active_account = Some(acct);
+    snap.active_chat = Some(peer);
+
+    let mut app = TestApp::new();
+    let (bridge, cmd_rx, _) = UiBridge::standalone(snap);
+    let mut window = app.open_window(|w, cx| LuxuryGramShell::new(bridge, w, cx));
+    window.draw();
+
+    window.update(|shell, win, cx| {
+        let comp = shell.composer_input.clone();
+        comp.update(cx, |input, icx| {
+            input.replace_text_in_range(None, "Привет мир 🔥", win, icx);
+            input.replace_and_mark_text_in_range(None, "йц", Some(1..2), win, icx);
+            let shift_left = KeyDownEvent {
+                keystroke: Keystroke {
+                    modifiers: Modifiers {
+                        shift: true,
+                        ..Modifiers::default()
+                    },
+                    key: "left".to_owned(),
+                    key_char: None,
+                },
+                is_held: false,
+                prefer_character_input: false,
+            };
+            for _ in 0..4 {
+                input.handle_key_down(&shift_left, win, icx);
+            }
+            let back = KeyDownEvent {
+                keystroke: Keystroke {
+                    modifiers: Modifiers::default(),
+                    key: "backspace".to_owned(),
+                    key_char: None,
+                },
+                is_held: false,
+                prefer_character_input: false,
+            };
+            input.handle_key_down(&back, win, icx);
+            input.replace_text_in_range(None, "!", win, icx);
+            let sel = input.selected_byte_range();
+            assert!(sel.start <= sel.end);
+            assert!(input.text().is_char_boundary(sel.start));
+            let enter = KeyDownEvent {
+                keystroke: Keystroke {
+                    modifiers: Modifiers::default(),
+                    key: "enter".to_owned(),
+                    key_char: None,
+                },
+                is_held: false,
+                prefer_character_input: false,
+            };
+            input.handle_key_down(&enter, win, icx);
+        });
+    });
+    window.draw();
+    assert!(cmd_rx.try_recv().is_ok());
+    window.update(|shell, _win, cx| {
+        assert!(
+            shell.composer_input.read(cx).text().is_empty(),
+            "composer should be cleared after pressing Enter"
+        );
+    });
+}

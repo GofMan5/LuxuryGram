@@ -99,3 +99,13 @@ When testing live GPUI binaries compiled as console+GUI Windows apps:
 - **Mounting full-pane sheets cleanly:** Because `LuxuryGramShell::render` places `render_titlebar` above a `flex_1().overflow_hidden()` body container that hosts both `workspace_el` and `overlay_el`, any full-window view (`size_full().absolute().top(px(0.0)).left(px(0.0))`) inside `overlay_el` automatically spans edge-to-edge **while keeping native/custom Min/Max/Close caption buttons accessible**.
 - **Flush symmetrical content width:** Match card max width (`max_w(px(1080.0))`) cleanly to common desktop viewports (`1180px` client minus `236px` left rail) instead of hard-capping at `760px`, so elevated `rounded(14px)` cards align flush under the top-right `✕` close control.
 
+
+---
+
+## 9. `Context::defer_in` Double-Lease Panic on `on_submit` / `on_change` (`crates/ui/src/components/text_input/mod.rs`)
+
+- **Symptom:** Pressing `Enter` to send a message (or any input callback calling `.update(cx, ...)` / `.read(cx)` on the same `Entity<LuxuryTextInput>`) panicked inside `gpui-ce-0.3.0/src/app/entity_map.rs:176`:
+  `cannot update luxurygram_ui::components::text_input::LuxuryTextInput while it is already being updated`.
+- **Root cause:** `Context::defer_in(window, |view, window, cx| ...)` wraps the deferred closure in `view.update(cx, ...)` (`gpui-ce-0.3.0/src/app/context.rs:596`), so the entity lease is **still held** when the callback runs. Calling `self.composer_input.update(cx, LuxuryTextInput::clear)` inside `on_submit` therefore double-leases the entity.
+- **Fix:** Use `window.defer(cx, move |window, cx| cb_ref(&current, window, cx))` (`gpui-ce-0.3.0/src/window.rs:3362`), which executes on the `App` effect queue with zero entity lease held.
+- **Testing lesson:** Exercise the real `handle_key_down(&enter, win, icx)` + `window.draw()` path in `TestApp` (calling `submit_composer_text` directly bypasses `trigger_submit` and hides the crash!), and use `PostMessageW` (`CharSet.Unicode`) rather than ANSI `PostMessage` when injecting Cyrillic `WM_CHAR` messages on Windows.

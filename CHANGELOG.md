@@ -8,16 +8,23 @@ Releases are published on the [Releases page](https://github.com/GofMan5/LuxuryG
 
 ### Added
 
+- GPU-accelerated circular loading spinners (`loading_spinner_ring`, respecting reduced-motion settings) in the QR login screen and offline media viewer.
+- GPU animation and chat bubble style controls directly inside Settings -> Appearance (`Анимации интерфейса (GPU)`, `Эффект Mica Alt (GPU)`, `Адаптивный цвет обложки`, bubble corner radius `6/12/16/20px`, and bubble width `100%/125%/150%` presets).
 - Persistent disk cache and analysis timestamps for FunStat (`tdata/luxury_funstat_cache.json`, up to 8 MB per response): paid reports stay cached for 7 days across restarts (free summaries for 1 hour), every cached or freshly loaded tab displays its exact fetch date/time and a manual refresh button, and profile cards surface cached section summaries alongside live balance.
 - Redesigned FunStat profile cards, report modals, and settings: pinned top header (peer ID, prominent balance readout with zero-credit refresh, and tabs), theme-safe pill buttons and 2-column/full-width metric cards for dark and monochrome themes, per-tab loading states with stale-response sequence guards, non-focus-stealing local filters, batched rendering (`Show more`) for large groups and member lists, group-to-messages filtering, and live balance/cache size rows in FunStat Settings.
 
 ### Changed
 
+- Redesigned the Rust + GPUI chat workspace, media bubbles, dialog rows, composer, and Profile/Info drawer to match Telegram Desktop layout: removed redundant sender avatars and left gutters in 1:1 DMs, rendered circular video notes framelessly with duration/status badges, stripped redundant inner boxes around voice notes (44px play/pause button + 32-bar progress waveform) and documents (44px circular download button + filename + human file size), made the chat header title clickable to open the flat divider-separated Info drawer, aligned inline links/spoilers/text on a uniform baseline, and excluded `Pre` code block slices from plain body paragraphs so code is never duplicated.
+- Reduced per-frame CPU/GPU overhead in the Rust + GPUI shell: replaced per-frame full `UiSnapshot` clones with `Arc::clone` gated by `Arc::ptr_eq`, restricted composer `on_change` parent notifications to empty/non-empty or `@` mention transitions, and added a bounded 512-entry FNV-1a inline image cache so decoded avatars, photos, stickers, and covers stay resident in the GPU texture atlas.
 - Unified the **LuxuryGram Control Center** with the full-pane two-column layout of the Settings Hub, including a `← Back to Settings` navigation action, and mapped `Ctrl+,` directly to the main Settings Hub.
 - Extended live interface scaling (`theme.scaled` / `theme.scaled_px`) across the titlebar, folder rail, dialog list, chat timeline, composer, onboarding screens, and secondary popups so slider changes rescale the shell smoothly without layout overlap.
 
 ### Fixed
 
+- Fixed a crash when pressing Enter to send a message (or submitting text inputs) in the Rust + GPUI client: `Context::defer_in` kept `Entity<LuxuryTextInput>` leased while invoking `on_submit`/`on_change`, causing a double-lease panic when clearing the composer (`window.defer` now dispatches callbacks with no entity lease held).
+- Fixed text input panics during reverse selection (`Shift+Left`/`Shift+Home`) and multi-byte UTF-8/Cyrillic IME editing by tracking `selection_reversed` explicitly and snapping byte indices and ranges to valid UTF-8 character boundaries.
+- Fixed spoiler messages replacing the entire message body instead of masking only spoiler substrings inline with a toggle chip.
 - Replaced the static non-editable `+7` phone prefix on the login screen with a real editable country dial-code input synchronized with all 37 countries in the Country Picker, added longest-prefix live country detection and E.164 deduplication (`combine_full_phone`) when pasting full `+...` phone numbers, and raised contrast on the country dropdown chevron for Daylight theme.
 - Fixed the FunStat card missing from user profiles (`DetailsFiller::makeInfo` previously mounted it only on the group/channel branch), switched FunStat cards and modal containers to native `resizeGetHeight` sizing so async summaries expand cleanly, raised the HTTP timeout from 15s to 45s for slow responses, fixed group/channel lookups sending Bot API negative `-100...` IDs instead of positive bare IDs, unwrapped `/api/v1/groups/{id}` `{info, today_group_stat}` responses in `ParseGroupInfo`, and fixed parsing string `reputation_code` values (`MOSTLY_NEGATIVE`), nullable empty array payloads, nested `PagedMessages` arrays, string `resolved` sticker timestamps, and 404 vs network errors.
 

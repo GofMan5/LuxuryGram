@@ -7,7 +7,7 @@ use gpui::{
     rgb_to_hsla, size,
 };
 
-use super::InputMaskMode;
+use super::{InputMaskMode, normalize_byte_range, snap_char_boundary};
 use crate::callbacks::ActiveFlag;
 use crate::fonts::luxury_ui_font;
 
@@ -46,8 +46,9 @@ pub(super) fn paint_input_text(
         return;
     };
 
-    if !spec.empty_state.is_active() && !spec.sel_range.is_empty() {
-        for rect in shaped.selection_bounds(spec.sel_range.clone(), line_height) {
+    let safe_sel = normalize_byte_range(&spec.shown_text, spec.sel_range.clone());
+    if !spec.empty_state.is_active() && !safe_sel.is_empty() {
+        for rect in shaped.selection_bounds(safe_sel, line_height) {
             let paint_rect = Bounds::new(bounds.origin + rect.origin, rect.size);
             window.paint_quad(PaintQuad::new(paint_rect).background(spec.selection_bg));
         }
@@ -63,11 +64,12 @@ pub(super) fn paint_input_text(
     );
 
     if spec.focused_state.is_active() {
+        let safe_cursor = snap_char_boundary(&spec.shown_text, spec.cursor_byte);
         let caret_x = if spec.empty_state.is_active() {
             px(0.0)
         } else {
             shaped
-                .visual_position_for_byte_index(spec.cursor_byte, line_height)
+                .visual_position_for_byte_index(safe_cursor, line_height)
                 .map_or(shaped.width(), |pt| pt.x)
         };
         let caret_bounds = Bounds::new(
@@ -92,10 +94,11 @@ pub(super) fn map_byte_index_for_mask(
     mask_mode: InputMaskMode,
     raw_byte: usize,
 ) -> usize {
+    let safe_byte = snap_char_boundary(raw, raw_byte);
     match mask_mode {
-        InputMaskMode::Plain => raw_byte.min(raw.len()),
+        InputMaskMode::Plain => snap_char_boundary(masked, safe_byte),
         InputMaskMode::Password => {
-            let char_idx = raw[..raw_byte.min(raw.len())].chars().count();
+            let char_idx = raw.get(..safe_byte).map_or(0, |s| s.chars().count());
             masked
                 .char_indices()
                 .nth(char_idx)

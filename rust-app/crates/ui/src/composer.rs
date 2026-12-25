@@ -309,13 +309,16 @@ fn clean_composer_icon_btn(
         .flex_none()
         .items_center()
         .justify_center()
-        .w(px(36.0))
-        .h(px(36.0))
+        .w(theme.scaled_px(36.0))
+        .h(theme.scaled_px(36.0))
         .rounded_full()
         .hover(move |s| s.bg(hover_bg))
         .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
         .on_click(move |_, window, cx| on_click(window, cx))
-        .child(render_ui_icon(icon, fg))
+        .child(render_ui_icon(
+            UiIconRef::new(icon.path, icon.fallback_glyph, theme.scaled(icon.size_px)),
+            fg,
+        ))
 }
 
 fn resolve_ghost_silent(snapshot: &UiSnapshot) -> ActiveFlag {

@@ -21,8 +21,8 @@ use gpui::{
     Window, div, ease_out_quint, list, prelude::FluentBuilder as _, px,
 };
 use luxurygram_domain::{
-    ForwardAttribution, FullMsgId, MessageRowSnapshot, MsgFlags, MsgId, PeerId, ToggleState,
-    UiSnapshot,
+    ForwardAttribution, FullMsgId, MessageRowSnapshot, MsgFlags, MsgId, PeerId, PeerKind,
+    ToggleState, UiSnapshot,
 };
 use luxurygram_l10n::{LangKey, Locale, lookup};
 
@@ -208,7 +208,15 @@ fn build_virtualized_feed(
     let theme_clone = theme.clone();
     let row_actions = actions.clone();
     let report_count = Rc::clone(&actions.on_report_visible_count);
-    let bubble_max_w = (440.0 * theme.wide_multiplier).clamp(320.0, 740.0);
+    let bubble_max_w = (theme.scaled(430.0) * theme.wide_multiplier).clamp(280.0, 740.0);
+    let show_avatar_column = snapshot.active_chat.is_some_and(|peer| match peer.kind() {
+        PeerKind::BasicGroup => true,
+        PeerKind::ChannelOrSupergroup => messages.iter().any(|m| m.sender != peer),
+        _ => false,
+    });
+    let player_track_id = snapshot.player.track_id;
+    let player_is_playing = snapshot.player.is_playing;
+    let player_pos_secs = snapshot.player.position_secs;
 
     list(list_state.clone(), move |ix, _window, _cx| -> AnyElement {
         report_count(ix);
@@ -226,9 +234,15 @@ fn build_virtualized_feed(
             reveal_filtered,
             selection: ActiveFlag::from(selected_ids.contains(&msg.id)),
             spoiler_revealed: ActiveFlag::from(revealed_spoilers.contains(&msg.id)),
-            show_sender_avatar: ActiveFlag::from(!is_outgoing && !next_same_sender),
+            show_avatar_column: ActiveFlag::from(show_avatar_column),
+            show_sender_avatar: ActiveFlag::from(
+                show_avatar_column && !is_outgoing && !next_same_sender,
+            ),
             is_saved_messages,
             bubble_max_w,
+            is_active_player_track: ActiveFlag::from(player_track_id == Some(msg.id)),
+            player_is_playing: ActiveFlag::from(player_is_playing),
+            player_pos_secs,
         };
         render_message_item(ix, msg, &settings, row_ctx, &theme_clone, &row_actions)
             .into_any_element()

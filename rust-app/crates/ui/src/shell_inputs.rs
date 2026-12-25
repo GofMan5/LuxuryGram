@@ -1,5 +1,7 @@
 //! Input entity constructor bundle for [`LuxuryGramShell`](crate::LuxuryGramShell).
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{AppContext as _, Context, Entity, SharedString};
@@ -93,9 +95,21 @@ pub(crate) fn create_shell_inputs(
     );
     composer.update(cx, |input, _| {
         input.set_chrome_mode(InputChromeMode::Borderless);
-        let weak = shell_weak.clone();
+        let weak_submit = shell_weak.clone();
+        let weak_change = shell_weak;
+        let prev_has_text = Rc::new(Cell::new(false));
+        let prev_has_at = Rc::new(Cell::new(false));
+        input.set_on_change(move |text, _, cx| {
+            let has_text = !text.trim().is_empty();
+            let has_at = text.contains('@');
+            if has_text != prev_has_text.get() || has_at || prev_has_at.get() {
+                prev_has_text.set(has_text);
+                prev_has_at.set(has_at);
+                let _ = weak_change.update(cx, |_, cx| cx.notify());
+            }
+        });
         input.set_on_submit(move |text, window, cx| {
-            let _ = weak.update(cx, |shell, cx| {
+            let _ = weak_submit.update(cx, |shell, cx| {
                 shell.submit_composer_text(text.to_owned(), window, cx);
             });
         });

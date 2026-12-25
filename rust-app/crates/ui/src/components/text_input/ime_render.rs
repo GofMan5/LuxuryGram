@@ -14,7 +14,9 @@ use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use super::paint::{
     PaintInputSpec, map_byte_index_for_mask, map_byte_range_for_mask, paint_input_text,
 };
-use super::{InputChromeMode, InputLineMode, LuxuryTextInput};
+use super::{
+    InputChromeMode, InputLineMode, LuxuryTextInput, normalize_byte_range, snap_char_boundary,
+};
 use crate::callbacks::ActiveFlag;
 use crate::fonts::luxury_ui_font;
 use crate::icons::{UiIconRef, common_icons, render_ui_icon};
@@ -28,15 +30,16 @@ impl EntityInputHandler for LuxuryTextInput {
         _window: &mut Window,
         _cx: &mut Context<'_, Self>,
     ) -> Option<String> {
-        let start = utf16_to_utf8_offset(&self.text, range_utf16.start);
-        let end = utf16_to_utf8_offset(&self.text, range_utf16.end);
-        let clamped_start = start.min(end);
-        let clamped_end = start.max(end).min(self.text.len());
-        *adjusted_range = Some(
-            utf8_to_utf16_offset(&self.text, clamped_start)
-                ..utf8_to_utf16_offset(&self.text, clamped_end),
+        let safe = normalize_byte_range(
+            &self.text,
+            utf16_to_utf8_offset(&self.text, range_utf16.start)
+                ..utf16_to_utf8_offset(&self.text, range_utf16.end),
         );
-        Some(self.text[clamped_start..clamped_end].to_owned())
+        *adjusted_range = Some(
+            utf8_to_utf16_offset(&self.text, safe.start)
+                ..utf8_to_utf16_offset(&self.text, safe.end),
+        );
+        self.text.get(safe).map(str::to_owned)
     }
 
     fn selected_text_range(
@@ -45,11 +48,12 @@ impl EntityInputHandler for LuxuryTextInput {
         _window: &mut Window,
         _cx: &mut Context<'_, Self>,
     ) -> Option<UTF16Selection> {
-        let start = utf8_to_utf16_offset(&self.text, self.selected_range.start);
-        let end = utf8_to_utf16_offset(&self.text, self.selected_range.end);
+        let safe = self.selected_byte_range();
+        let start = utf8_to_utf16_offset(&self.text, safe.start);
+        let end = utf8_to_utf16_offset(&self.text, safe.end);
         Some(UTF16Selection {
             range: start..end,
-            reversed: false,
+            reversed: self.selection_reversed,
         })
     }
 
@@ -58,7 +62,7 @@ impl EntityInputHandler for LuxuryTextInput {
         _window: &mut Window,
         _cx: &mut Context<'_, Self>,
     ) -> Option<Range<usize>> {
-        self.marked_range.as_ref().map(|range| {
+        self.marked_byte_range().map(|range| {
             utf8_to_utf16_offset(&self.text, range.start)
                 ..utf8_to_utf16_offset(&self.text, range.end)
         })
@@ -77,15 +81,13 @@ impl EntityInputHandler for LuxuryTextInput {
         cx: &mut Context<'_, Self>,
     ) {
         let replace_utf8 = match range_utf16 {
-            Some(r) => {
-                let s = utf16_to_utf8_offset(&self.text, r.start);
-                let e = utf16_to_utf8_offset(&self.text, r.end);
-                s.min(e)..s.max(e).min(self.text.len())
-            }
+            Some(r) => normalize_byte_range(
+                &self.text,
+                utf16_to_utf8_offset(&self.text, r.start)..utf16_to_utf8_offset(&self.text, r.end),
+            ),
             None => self
-                .marked_range
-                .clone()
-                .unwrap_or_else(|| self.selected_range.clone()),
+                .marked_byte_range()
+                .unwrap_or_else(|| self.selected_byte_range()),
         };
 
         let normalized = match self.line_mode {
@@ -94,8 +96,9 @@ impl EntityInputHandler for LuxuryTextInput {
         };
         let insert_start = replace_utf8.start;
         self.text.replace_range(replace_utf8, &normalized);
-        let cursor = insert_start.saturating_add(normalized.len());
+        let cursor = snap_char_boundary(&self.text, insert_start.saturating_add(normalized.len()));
         self.selected_range = cursor..cursor;
+        self.selection_reversed = false;
         self.marked_range = None;
         self.notify_changed(window, cx);
         cx.notify();
@@ -110,33 +113,43 @@ impl EntityInputHandler for LuxuryTextInput {
         cx: &mut Context<'_, Self>,
     ) {
         let replace_utf8 = match range_utf16 {
-            Some(r) => {
-                let s = utf16_to_utf8_offset(&self.text, r.start);
-                let e = utf16_to_utf8_offset(&self.text, r.end);
-                s.min(e)..s.max(e).min(self.text.len())
-            }
+            Some(r) => normalize_byte_range(
+                &self.text,
+                utf16_to_utf8_offset(&self.text, r.start)..utf16_to_utf8_offset(&self.text, r.end),
+            ),
             None => self
-                .marked_range
-                .clone()
-                .unwrap_or_else(|| self.selected_range.clone()),
+                .marked_byte_range()
+                .unwrap_or_else(|| self.selected_byte_range()),
         };
 
+        let normalized = match self.line_mode {
+            InputLineMode::SingleLine => new_text.replace(['\r', '\n'], ""),
+            InputLineMode::MultiLine => new_text.replace('\r', ""),
+        };
         let insert_start = replace_utf8.start;
-        self.text.replace_range(replace_utf8, new_text);
-        let marked_end = insert_start.saturating_add(new_text.len());
-        self.marked_range = if new_text.is_empty() {
+        self.text.replace_range(replace_utf8, &normalized);
+        let marked_end =
+            snap_char_boundary(&self.text, insert_start.saturating_add(normalized.len()));
+        self.marked_range = if normalized.is_empty() {
             None
         } else {
             Some(insert_start..marked_end)
         };
         self.selected_range = match new_selected_range_utf16 {
             Some(sel) => {
-                let s = insert_start.saturating_add(utf16_to_utf8_offset(new_text, sel.start));
-                let e = insert_start.saturating_add(utf16_to_utf8_offset(new_text, sel.end));
+                let s = snap_char_boundary(
+                    &self.text,
+                    insert_start.saturating_add(utf16_to_utf8_offset(&normalized, sel.start)),
+                );
+                let e = snap_char_boundary(
+                    &self.text,
+                    insert_start.saturating_add(utf16_to_utf8_offset(&normalized, sel.end)),
+                );
                 s.min(e)..s.max(e)
             }
             None => marked_end..marked_end,
         };
+        self.selection_reversed = false;
         self.notify_changed(window, cx);
         cx.notify();
     }
@@ -150,8 +163,17 @@ impl EntityInputHandler for LuxuryTextInput {
     ) -> Option<Bounds<Pixels>> {
         let display = self.display_text();
         let line_height = px(20.0);
-        let start_utf8 = utf16_to_utf8_offset(&self.text, range_utf16.start);
-        let end_utf8 = utf16_to_utf8_offset(&self.text, range_utf16.end);
+        if display.is_empty() {
+            return Some(Bounds::new(bounds.origin, size(px(2.0), line_height)));
+        }
+        let start_utf8 = snap_char_boundary(
+            &self.text,
+            utf16_to_utf8_offset(&self.text, range_utf16.start),
+        );
+        let end_utf8 = snap_char_boundary(
+            &self.text,
+            utf16_to_utf8_offset(&self.text, range_utf16.end),
+        );
 
         let mapped_start =
             map_byte_index_for_mask(&self.text, &display, self.mask_mode, start_utf8);
@@ -189,6 +211,9 @@ impl EntityInputHandler for LuxuryTextInput {
         _cx: &mut Context<'_, Self>,
     ) -> Option<usize> {
         let display = self.display_text();
+        if display.is_empty() {
+            return Some(0);
+        }
         let local = point(
             (point_pos.x - self.last_bounds.origin.x).max(px(0.0)),
             px(4.0),
@@ -209,7 +234,7 @@ impl EntityInputHandler for LuxuryTextInput {
             .unwrap_or_else(|edge| edge);
         Some(utf8_to_utf16_offset(
             &self.text,
-            byte_ix.min(self.text.len()),
+            snap_char_boundary(&self.text, byte_ix),
         ))
     }
 }
@@ -314,23 +339,19 @@ impl Render for LuxuryTextInput {
         };
         let metrics = input_chrome_metrics(self.chrome_mode, self.line_mode, focused, &theme);
 
+        let safe_sel = self.selected_byte_range();
         let spec = PaintInputSpec {
             shown_text,
             font_size_px: input_font_size_px(self.chrome_mode),
             text_color,
             caret_color: theme.accent,
             selection_bg: with_alpha(theme.accent, 0.25),
-            sel_range: map_byte_range_for_mask(
-                &self.text,
-                &display,
-                self.mask_mode,
-                self.selected_range.clone(),
-            ),
+            sel_range: map_byte_range_for_mask(&self.text, &display, self.mask_mode, safe_sel),
             cursor_byte: map_byte_index_for_mask(
                 &self.text,
                 &display,
                 self.mask_mode,
-                self.selected_range.end,
+                self.active_cursor_byte(),
             ),
             empty_state: empty,
             focused_state: focused,

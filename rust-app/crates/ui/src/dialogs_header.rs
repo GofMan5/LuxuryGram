@@ -156,7 +156,14 @@ fn render_compact_account_avatars(
             AvatarWatchRing::Inactive,
             theme,
         );
-        stack = stack.child(div().when(ix > 0, |el| el.ml(px(-8.0))).child(avatar));
+        stack = stack.child(
+            div()
+                .when(ix > 0, |el| el.ml(px(-8.0)))
+                .rounded_full()
+                .border_2()
+                .border_color(theme.sidebar_bg)
+                .child(avatar),
+        );
     }
     Some(stack)
 }

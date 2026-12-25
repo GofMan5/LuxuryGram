@@ -1,16 +1,19 @@
 //! Reusable luxury visual primitives: squircle avatars, glass cards, pill badges,
 //! switches, QR matrices, and floating toasts.
 
+use std::time::Duration;
+
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, ImageSource, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledImage as _, Window, div, img, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, App, ClickEvent, Div, ElementId, FontWeight, ImageSource,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Rgba, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, StyledImage as _, Window, div, img,
+    prelude::FluentBuilder as _, px,
 };
 use luxurygram_design_tokens::SQUIRCLE_CORNER_SMOOTHING;
 use luxurygram_domain::ToggleState;
 
 use crate::icons::decode_inline_image;
-use crate::theme::{LuxuryTheme, peer_identity_color, with_alpha};
+use crate::theme::{LuxuryTheme, MotionSetting, peer_identity_color, with_alpha};
 
 pub use super::tdesktop::{
     checkbox_control, flat_text_btn, render_qr_center_badge, render_qr_matrix, render_toast_host,
@@ -357,4 +360,59 @@ pub fn switch_control(
         .on_click(on_click)
         .child(label_col)
         .child(knob)
+}
+
+/// Pure GPU frame-animated circular 8-dot Telegram Desktop loading spinner.
+///
+/// Honors `theme.motion`: animates smoothly at display refresh rate when animations are enabled
+/// and renders a static low-power indicator under [`MotionSetting::Reduced`].
+#[must_use]
+pub fn loading_spinner_ring(
+    id: impl Into<ElementId>,
+    size_px: f32,
+    color: Rgba,
+    theme: &LuxuryTheme,
+) -> gpui::AnyElement {
+    let clamped_size = size_px.clamp(14.0, 64.0);
+    let dot_size = (clamped_size * 0.19).clamp(2.5, 8.0);
+    let radius = (clamped_size - dot_size) * 0.5;
+    let center = (clamped_size - dot_size) * 0.5;
+    let build_dot = move |idx: u8, phase_shift: f32| {
+        let frac = f32::from(idx) / 8.0;
+        let angle = frac * std::f32::consts::TAU;
+        let (sin_a, cos_a) = angle.sin_cos();
+        let left = center + cos_a * radius;
+        let top = center + sin_a * radius;
+        let dist = (phase_shift - frac).rem_euclid(1.0);
+        let alpha = (1.0 - dist * 0.85).powf(2.0).clamp(0.18, 1.0);
+        div()
+            .absolute()
+            .left(px(left))
+            .top(px(top))
+            .w(px(dot_size))
+            .h(px(dot_size))
+            .rounded_full()
+            .bg(with_alpha(color, alpha))
+    };
+
+    if theme.motion == MotionSetting::Reduced {
+        return div()
+            .relative()
+            .w(px(clamped_size))
+            .h(px(clamped_size))
+            .children((0_u8..8).map(|idx| build_dot(idx, 0.0)))
+            .into_any_element();
+    }
+
+    div()
+        .id(id)
+        .relative()
+        .w(px(clamped_size))
+        .h(px(clamped_size))
+        .with_animation(
+            "luxury-gpu-spinner",
+            Animation::new(Duration::from_millis(900)).repeat(),
+            move |el, delta| el.children((0_u8..8).map(|idx| build_dot(idx, delta))),
+        )
+        .into_any_element()
 }

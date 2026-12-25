@@ -119,6 +119,7 @@ pub struct LuxuryGramShell {
     pub(crate) message_list: ListState,
     pub(crate) live_rendered_rows: Rc<Cell<state::FrameRenderedRows>>,
     last_snapshot_gen: u64,
+    last_synced_snapshot: Option<Arc<UiSnapshot>>,
     last_message_count: usize,
     last_active_chat: Option<(PeerId, TopicId)>,
     last_streamer_mode: ToggleState,
@@ -203,6 +204,7 @@ impl LuxuryGramShell {
             message_list: ListState::new(msg_count, ListAlignment::Bottom, px(360.0)),
             live_rendered_rows: Rc::new(Cell::new(state::FrameRenderedRows::default())),
             last_snapshot_gen: initial.generation,
+            last_synced_snapshot: None,
             last_message_count: msg_count,
             last_active_chat: active_pair,
             last_streamer_mode: ToggleState::Disabled,
@@ -239,7 +241,7 @@ impl LuxuryGramShell {
         match event {
             CoreEvent::SnapshotReady { generation } => {
                 self.last_snapshot_gen = generation;
-                let snap = self.bridge.snapshot();
+                let snap = Arc::clone(&self.bridge.snapshot());
                 self.sync_snapshot_derived(&snap, cx);
             }
             CoreEvent::Toast { message } => {
@@ -333,7 +335,15 @@ impl LuxuryGramShell {
         }
     }
 
-    fn sync_snapshot_derived(&mut self, snap: &UiSnapshot, cx: &mut Context<'_, Self>) {
+    fn sync_snapshot_derived(&mut self, snap: &Arc<UiSnapshot>, cx: &mut Context<'_, Self>) {
+        if self
+            .last_synced_snapshot
+            .as_ref()
+            .is_some_and(|prev| Arc::ptr_eq(prev, snap))
+        {
+            return;
+        }
+        self.last_synced_snapshot = Some(Arc::clone(snap));
         self.state.sync_from_snapshot(snap);
         self.sync_localized_placeholders(self.state.locale, cx);
         let accent_override = self.state.accent_override_rgb;
@@ -397,7 +407,7 @@ impl Render for LuxuryGramShell {
             .live_rendered_rows
             .replace(state::FrameRenderedRows::default());
         self.state.render_telemetry.visible_message_count = prev_rows.rendered_count();
-        let snap = self.bridge.snapshot().clone();
+        let snap = Arc::clone(&self.bridge.snapshot());
         self.sync_snapshot_derived(&snap, cx);
         self.sync_capture_protection(window, &snap);
         let theme = LuxuryTheme::of(cx);

@@ -12,7 +12,9 @@ use luxurygram_l10n::{LangKey, Locale, format_cache_size, lookup};
 
 use crate::callbacks::{CommandCallback, UiValueCallback, UiVoidCallback};
 use crate::components::tooltips::icon_tool_button;
-use crate::components::widgets::{ButtonVariant, action_pill, glass_card, pill_badge};
+use crate::components::widgets::{
+    ButtonVariant, action_pill, glass_card, loading_spinner_ring, pill_badge,
+};
 use crate::icons::{UiIconRef, common_icons, decode_inline_image};
 use crate::modal_state::MediaViewerState;
 use crate::theme::LuxuryTheme;
@@ -215,9 +217,15 @@ fn render_viewer_stage(
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(8.0))
+            .gap(px(12.0))
             .text_color(theme.text_secondary)
             .text_size(px(13.5))
+            .child(loading_spinner_ring(
+                "mv-loading-spinner",
+                32.0,
+                theme.accent_hover,
+                theme,
+            ))
             .child(label)
             .into_any_element()
     };

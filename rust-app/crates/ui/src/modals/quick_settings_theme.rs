@@ -356,3 +356,173 @@ pub(super) fn render_quick_toggle_rows(
     }
     col
 }
+
+pub(super) fn render_appearance_performance_controls(
+    settings: &LuxurySettings,
+    locale: Locale,
+    theme: &LuxuryTheme,
+    on_command: &CommandCallback,
+) -> Div {
+    let (anim_title, mica_title, cover_title, radius_title, wide_title) = match locale {
+        Locale::Ru => (
+            "Анимации интерфейса (GPU)",
+            "Эффект Mica Alt (GPU)",
+            "Адаптивный цвет обложки",
+            "Скругление сообщений",
+            "Ширина пузырей",
+        ),
+        _ => (
+            "Interface Animations (GPU)",
+            "Mica Alt Backdrop (GPU)",
+            "Adaptive Player Accent",
+            "Message Bubble Radius",
+            "Chat Bubble Width",
+        ),
+    };
+
+    let mut col = div().flex().flex_col().gap(px(8.0));
+    for (id, label, bit) in [
+        (
+            "qs-perf-anim",
+            anim_title,
+            GeneralToggles::INTERFACE_ANIMATIONS,
+        ),
+        ("qs-perf-mica", mica_title, GeneralToggles::MICA_BACKDROP),
+        (
+            "qs-perf-cover",
+            cover_title,
+            GeneralToggles::ADAPTIVE_COVER_COLOR,
+        ),
+    ] {
+        let state = if settings.general.contains(bit) {
+            ToggleState::Enabled
+        } else {
+            ToggleState::Disabled
+        };
+        let mut next = settings.clone();
+        next.general.toggle(bit);
+        let emit = Rc::clone(on_command);
+        col = col.child(modern_switch_row(
+            id,
+            label,
+            None,
+            state,
+            theme,
+            move |_, _, _| emit(CoreCommand::UpdateSettings(next.clone())),
+        ));
+    }
+
+    let radius_row = render_preset_chips_row(
+        "qs-radius",
+        radius_title,
+        &[6_u8, 12_u8, 16_u8, 20_u8],
+        settings.message_bubble_radius,
+        |r| SharedString::from(format!("{r}px")),
+        theme,
+        {
+            let base = settings.clone();
+            let emit = Rc::clone(on_command);
+            move |val| {
+                let mut next = base.clone();
+                next.message_bubble_radius = val;
+                emit(CoreCommand::UpdateSettings(next));
+            }
+        },
+    );
+
+    let wide_row = render_preset_chips_row(
+        "qs-wide",
+        wide_title,
+        &[100_u16, 125_u16, 150_u16],
+        quantize_wide_percent(settings.wide_multiplier),
+        |pct| SharedString::from(format!("{pct}%")),
+        theme,
+        {
+            let base = settings.clone();
+            let emit = Rc::clone(on_command);
+            move |pct| {
+                let mut next = base.clone();
+                next.wide_multiplier = f32::from(pct) / 100.0;
+                emit(CoreCommand::UpdateSettings(next));
+            }
+        },
+    );
+
+    col.child(radius_row).child(wide_row)
+}
+
+fn quantize_wide_percent(mult: f32) -> u16 {
+    if mult >= 1.38 {
+        150
+    } else if mult >= 1.12 {
+        125
+    } else {
+        100
+    }
+}
+
+fn render_preset_chips_row<T: Copy + PartialEq + 'static>(
+    prefix: &'static str,
+    title: &'static str,
+    options: &[T],
+    active: T,
+    format_label: impl Fn(T) -> SharedString,
+    theme: &LuxuryTheme,
+    on_pick: impl Fn(T) + 'static,
+) -> Div {
+    let pick = Rc::new(on_pick);
+    let hover_bg = with_alpha(theme.text_primary, 0.08);
+    let mut pills = div().flex().items_center().gap(px(6.0));
+    for (ix, &opt) in options.iter().enumerate() {
+        let is_on = opt == active;
+        let cb = Rc::clone(&pick);
+        pills = pills.child(
+            div()
+                .id((prefix, ix))
+                .cursor_pointer()
+                .px(px(10.0))
+                .py(px(4.0))
+                .rounded(px(8.0))
+                .border_1()
+                .border_color(if is_on {
+                    theme.accent
+                } else {
+                    with_alpha(theme.text_primary, 0.08)
+                })
+                .bg(if is_on {
+                    with_alpha(theme.accent, 0.16)
+                } else {
+                    theme.surface_elevated
+                })
+                .hover(move |s| if is_on { s } else { s.bg(hover_bg) })
+                .text_color(if is_on {
+                    theme.active_text
+                } else {
+                    theme.text_primary
+                })
+                .text_size(px(theme.scaled(12.0)))
+                .font_weight(if is_on {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .on_click(move |_, _, _| cb(opt))
+                .child(format_label(opt)),
+        );
+    }
+
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(10.0))
+        .px(px(10.0))
+        .py(px(4.0))
+        .child(
+            div()
+                .text_color(theme.text_primary)
+                .text_size(px(theme.scaled(13.0)))
+                .child(title),
+        )
+        .child(pills)
+}

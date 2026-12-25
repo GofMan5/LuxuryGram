@@ -1,5 +1,8 @@
-//! Clean 1:1 Telegram Desktop message bubble layout: circular `33px` sender avatar at group
-//! bottom-left, inline decoded media, Anti-Recall/edit badges, time/read ticks, and hover-side triggers.
+//! Clean 1:1 Telegram Desktop message bubble layout:
+//! - Incoming sender circular `33px` avatars strictly in group/supergroup chats (no gutter in 1:1 DMs)
+//! - Inline timestamp + read ticks for compact messages, top full-bleed media with caption padding
+//! - Transparent frameless Stickers & Circular Video Notes (`kruzhok`)
+//! - Two-line tinted Reply quotes matching Telegram Desktop
 
 use std::rc::Rc;
 
@@ -14,9 +17,13 @@ use luxurygram_domain::settings::{GeneralToggles, LuxurySettings, SpyToggles};
 use luxurygram_domain::{MessageRowSnapshot, MsgFlags, ToggleState};
 
 use super::TimelineActions;
-use super::bubble_entities::render_rich_entities_and_body;
+use super::bubble_entities::{
+    render_rich_entities_and_body, render_spoiler_reveal_chip, supports_inline_compact_footer,
+};
 use super::bubble_hover::build_hover_side_trigger;
-use super::bubble_media::{has_standalone_media_overlay, render_media_attachment};
+use super::bubble_media::{
+    has_full_bleed_top_media, has_standalone_media_overlay, render_media_attachment,
+};
 use crate::callbacks::ActiveFlag;
 use crate::components::widgets::{AvatarWatchRing, PeerStatusDot, peer_avatar, pill_badge};
 use crate::icons::{UiIconRef, common_icons, luxury_icons, render_ui_icon};
@@ -24,14 +31,55 @@ use crate::modal_state::{ContextMenuState, ContextMenuTarget};
 use crate::state::InspectorTab;
 use crate::theme::{LuxuryTheme, with_alpha};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum MsgDirection {
+    Incoming,
+    Outgoing,
+}
+
+impl MsgDirection {
+    pub(super) const fn from_flags(flags: MsgFlags) -> Self {
+        if flags.contains(MsgFlags::OUTGOING) {
+            Self::Outgoing
+        } else {
+            Self::Incoming
+        }
+    }
+
+    pub(super) const fn is_outgoing(self) -> bool {
+        matches!(self, Self::Outgoing)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BubbleSurfaceMode {
+    Framed,
+    FullBleedTopMedia,
+    StandaloneFrameless,
+}
+
+impl BubbleSurfaceMode {
+    const fn is_full_bleed(self) -> bool {
+        matches!(self, Self::FullBleedTopMedia)
+    }
+
+    const fn is_standalone(self) -> bool {
+        matches!(self, Self::StandaloneFrameless)
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) struct BubbleRenderCtx {
     pub reveal_filtered: ToggleState,
     pub selection: ActiveFlag,
     pub spoiler_revealed: ActiveFlag,
+    pub show_avatar_column: ActiveFlag,
     pub show_sender_avatar: ActiveFlag,
     pub is_saved_messages: ToggleState,
     pub bubble_max_w: f32,
+    pub is_active_player_track: ActiveFlag,
+    pub player_is_playing: ActiveFlag,
+    pub player_pos_secs: u32,
 }
 
 pub(super) fn render_message_item(
@@ -42,14 +90,27 @@ pub(super) fn render_message_item(
     theme: &LuxuryTheme,
     actions: &TimelineActions,
 ) -> Div {
-    let mut wrapper = div().flex().flex_col().w_full().px(px(14.0)).py(px(2.0));
+    let top_pad = if msg.first_in_group { 5.0 } else { 1.5 };
+    let mut wrapper = div()
+        .flex()
+        .flex_col()
+        .w_full()
+        .px(theme.scaled_px(14.0))
+        .pt(theme.scaled_px(top_pad))
+        .pb(theme.scaled_px(1.5));
 
     if msg.show_date_header && !msg.date_label.is_empty() {
-        wrapper = wrapper.child(div().flex().justify_center().py(px(8.0)).child(pill_badge(
-            msg.date_label.to_string(),
-            with_alpha(theme.sidebar_bg, 0.85),
-            theme.text_primary,
-        )));
+        wrapper = wrapper.child(
+            div()
+                .flex()
+                .justify_center()
+                .py(theme.scaled_px(7.0))
+                .child(pill_badge(
+                    msg.date_label.to_string(),
+                    with_alpha(theme.sidebar_bg, 0.85),
+                    theme.text_primary,
+                )),
+        );
     }
 
     if msg.flags.contains(MsgFlags::FILTERED) && !ctx.reveal_filtered.is_enabled() {
@@ -71,9 +132,9 @@ pub(super) fn render_message_item(
         .group(group_id)
         .flex()
         .items_end()
-        .gap(px(8.0))
+        .gap(theme.scaled_px(8.0))
         .w_full()
-        .when(!is_outgoing, |el| {
+        .when(!is_outgoing && ctx.show_avatar_column.is_active(), |el| {
             el.child(if ctx.show_sender_avatar.is_active() {
                 peer_avatar(
                     msg.sender.get(),
@@ -122,8 +183,16 @@ fn build_bubble_card(
     theme: &LuxuryTheme,
     actions: &TimelineActions,
 ) -> gpui::Stateful<Div> {
-    let is_outgoing = msg.flags.contains(MsgFlags::OUTGOING);
+    let dir = MsgDirection::from_flags(msg.flags);
     let standalone_media = has_standalone_media_overlay(msg);
+    let full_bleed_top = has_full_bleed_top_media(msg);
+    let surface_mode = if standalone_media {
+        BubbleSurfaceMode::StandaloneFrameless
+    } else if full_bleed_top {
+        BubbleSurfaceMode::FullBleedTopMedia
+    } else {
+        BubbleSurfaceMode::Framed
+    };
     let transparent_sticker_or_circle = standalone_media
         && msg.media.as_ref().is_some_and(|m| {
             matches!(
@@ -136,24 +205,26 @@ fn build_bubble_card(
         bubble_bg = with_alpha(bubble_bg, 0.0);
     }
 
-    let (horiz_pad, vert_pad) = if standalone_media {
-        (3.0, 3.0)
-    } else {
-        (11.0, 7.0)
-    };
+    let (horiz_pad, vert_pad) =
+        if transparent_sticker_or_circle || standalone_media || full_bleed_top {
+            (0.0, 0.0)
+        } else {
+            (theme.scaled(12.0), theme.scaled(7.0))
+        };
     let radius = theme.bubble_radius.min(16.0);
 
-    attach_bubble_context_menu(
+    let card = attach_bubble_context_menu(
         div()
             .id(("msg-bubble-card", ix))
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .gap(theme.scaled_px(3.0))
             .max_w(px(ctx.bubble_max_w))
             .px(px(horiz_pad))
             .py(px(vert_pad))
             .rounded(px(radius))
             .rounded_smoothing(SQUIRCLE_CORNER_SMOOTHING)
+            .overflow_hidden()
             .bg(bubble_bg)
             .when(
                 msg.flags.contains(MsgFlags::DELETED) || ctx.selection.is_active(),
@@ -165,65 +236,188 @@ fn build_bubble_card(
         actions,
     )
     .when(
-        msg.first_in_group && !is_outgoing && !standalone_media,
+        ctx.show_avatar_column.is_active()
+            && msg.first_in_group
+            && !dir.is_outgoing()
+            && !standalone_media,
         |el| {
-            el.child(
+            el.child(apply_bleed_pad(
                 div()
+                    .when(surface_mode.is_full_bleed(), |d| d.pt(theme.scaled_px(6.0)))
                     .text_color(theme.accent_hover)
-                    .text_size(theme.scaled_px(12.5))
+                    .text_size(theme.scaled_px(13.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(msg.sender_name.to_string()),
-            )
+                surface_mode,
+                theme,
+            ))
         },
     )
     .when_some(msg.reply_preview.as_ref(), |el, reply_snip| {
-        el.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme.scaled_px(6.0))
-                .pl(theme.scaled_px(8.0))
-                .py(theme.scaled_px(2.0))
-                .border_l_2()
-                .border_color(theme.accent_hover)
-                .text_color(theme.text_secondary)
-                .text_size(theme.scaled_px(12.0))
-                .truncate()
-                .child(reply_snip.to_string()),
-        )
+        el.child(render_reply_quote(reply_snip.as_str(), dir, theme))
     })
     .when_some(
-        render_media_attachment(ix, msg, theme, actions),
-        gpui::ParentElement::child,
+        render_media_attachment(ix, msg, ctx, theme, actions),
+        ParentElement::child,
+    );
+
+    append_bubble_body_and_footer(
+        card,
+        ix,
+        msg,
+        settings,
+        ctx,
+        dir,
+        surface_mode,
+        theme,
+        actions,
     )
-    .when(!standalone_media, |el| {
-        el.child(render_rich_entities_and_body(
-            ix,
-            msg,
-            ctx.spoiler_revealed,
-            settings,
-            theme,
-            actions,
-        ))
-    })
-    .when_some(msg.translated_text.as_ref(), |el, translated| {
-        el.child(
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "composes compact inline vs full captioned message body, reactions, and footer"
+)]
+fn append_bubble_body_and_footer(
+    mut card: gpui::Stateful<Div>,
+    ix: usize,
+    msg: &MessageRowSnapshot,
+    settings: &LuxurySettings,
+    ctx: BubbleRenderCtx,
+    dir: MsgDirection,
+    surface_mode: BubbleSurfaceMode,
+    theme: &LuxuryTheme,
+    actions: &TimelineActions,
+) -> gpui::Stateful<Div> {
+    if supports_inline_compact_footer(msg) {
+        return card.child(
+            div()
+                .flex()
+                .items_end()
+                .justify_between()
+                .gap(theme.scaled_px(10.0))
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .text_size(theme.scaled_px(13.5))
+                        .child(msg.text.to_string()),
+                )
+                .child(render_bubble_footer(ix, msg, settings, theme, actions)),
+        );
+    }
+
+    if surface_mode.is_standalone() {
+        return card;
+    }
+
+    let spoiler_chip = render_spoiler_reveal_chip(ix, msg, ctx.spoiler_revealed, theme, actions);
+    let has_body = !msg.text.is_empty() || !msg.entities.is_empty();
+    if has_body || spoiler_chip.is_some() {
+        let mut body_wrap = div()
+            .flex()
+            .flex_col()
+            .gap(theme.scaled_px(4.0))
+            .when(surface_mode.is_full_bleed(), |d| d.pt(theme.scaled_px(6.0)));
+        if has_body {
+            body_wrap = body_wrap.child(render_rich_entities_and_body(
+                ix,
+                msg,
+                ctx.spoiler_revealed,
+                settings,
+                theme,
+                actions,
+            ));
+        }
+        if let Some(chip) = spoiler_chip {
+            body_wrap = body_wrap.child(chip);
+        }
+        card = card.child(apply_bleed_pad(body_wrap, surface_mode, theme));
+    }
+
+    if let Some(translated) = msg.translated_text.as_ref() {
+        card = card.child(apply_bleed_pad(
             div()
                 .pt(px(4.0))
                 .border_t_1()
                 .border_color(theme.border_subtle)
                 .text_color(theme.text_secondary)
-                .text_size(px(12.0))
+                .text_size(theme.scaled_px(12.0))
                 .child(format!("🌐 {translated}")),
+            surface_mode,
+            theme,
+        ));
+    }
+    if !msg.reactions.is_empty() {
+        card = card.child(apply_bleed_pad(
+            render_reactions(&msg.reactions, dir, theme),
+            surface_mode,
+            theme,
+        ));
+    }
+    card.child(apply_bleed_pad(
+        div()
+            .when(surface_mode.is_full_bleed(), |d| d.pb(theme.scaled_px(6.0)))
+            .child(render_bubble_footer(ix, msg, settings, theme, actions)),
+        surface_mode,
+        theme,
+    ))
+}
+
+fn apply_bleed_pad(el: Div, surface_mode: BubbleSurfaceMode, theme: &LuxuryTheme) -> Div {
+    if surface_mode.is_full_bleed() {
+        el.px(theme.scaled_px(12.0))
+    } else {
+        el
+    }
+}
+
+fn render_reply_quote(reply_snip: &str, dir: MsgDirection, theme: &LuxuryTheme) -> Div {
+    let accent = if dir.is_outgoing() {
+        gpui::rgba(0x9FD2_FFFF)
+    } else {
+        theme.accent_hover
+    };
+    let bg = if dir.is_outgoing() {
+        with_alpha(gpui::rgba(0xFFFF_FFFF), 0.12)
+    } else {
+        with_alpha(theme.accent, 0.12)
+    };
+    let (header_line, snippet_line) = if let Some((author, rest)) = reply_snip.split_once(':')
+        && !author.trim().is_empty()
+        && author.chars().count() <= 28
+        && !rest.trim().is_empty()
+    {
+        (author.trim(), rest.trim())
+    } else {
+        ("Reply", reply_snip.trim())
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .w_full()
+        .px(theme.scaled_px(8.0))
+        .py(theme.scaled_px(4.0))
+        .rounded(px(5.0))
+        .border_l_2()
+        .border_color(accent)
+        .bg(bg)
+        .child(
+            div()
+                .text_color(accent)
+                .text_size(theme.scaled_px(11.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .truncate()
+                .child(header_line.to_owned()),
         )
-    })
-    .when(!msg.reactions.is_empty(), |el| {
-        el.child(render_reactions(&msg.reactions, theme))
-    })
-    .when(!standalone_media, |el| {
-        el.child(render_bubble_footer(ix, msg, settings, theme, actions))
-    })
+        .child(
+            div()
+                .text_color(with_alpha(theme.text_primary, 0.88))
+                .text_size(theme.scaled_px(12.0))
+                .truncate()
+                .child(snippet_line.to_owned()),
+        )
 }
 
 fn bubble_colors(
@@ -304,13 +498,18 @@ fn attach_bubble_context_menu(
     })
 }
 
-fn render_reactions(reactions: &[ReactionCount], theme: &LuxuryTheme) -> Div {
+fn render_reactions(reactions: &[ReactionCount], dir: MsgDirection, theme: &LuxuryTheme) -> Div {
     let mut row = div().flex().items_center().gap(px(4.0)).flex_wrap();
     for reaction in reactions {
         let (bg, fg) = if reaction.chosen_by_me {
-            (with_alpha(theme.accent, 0.35), gpui::rgba(0xFFFF_FFFF))
+            (with_alpha(theme.accent, 0.38), gpui::rgba(0xFFFF_FFFF))
+        } else if dir.is_outgoing() {
+            (
+                with_alpha(gpui::rgba(0xFFFF_FFFF), 0.14),
+                gpui::rgba(0xFFFF_FFFF),
+            )
         } else {
-            (with_alpha(theme.window_bg, 0.45), theme.text_primary)
+            (with_alpha(theme.window_bg, 0.50), theme.text_primary)
         };
         row = row.child(pill_badge(
             SharedString::from(format!("{} {}", reaction.emoji, reaction.count)),
@@ -335,17 +534,17 @@ fn render_bubble_footer(
     let on_edits_drawer = Rc::clone(&actions.on_open_inspector);
     let outgoing = msg.flags.contains(MsgFlags::OUTGOING);
     let time_fg = if outgoing {
-        with_alpha(gpui::rgba(0xFFFF_FFFF), 0.65)
+        gpui::rgba(theme.tokens.msg_out_date_fg)
     } else {
-        theme.text_muted
+        gpui::rgba(theme.tokens.msg_in_date_fg)
     };
 
     let mut meta = div()
         .flex()
+        .flex_none()
         .items_center()
         .justify_end()
-        .gap(px(5.0))
-        .pt(px(1.0));
+        .gap(px(4.0));
     if msg.flags.contains(MsgFlags::DELETED) {
         meta = meta.child(
             div()
@@ -355,11 +554,11 @@ fn render_bubble_footer(
                 .px(px(5.0))
                 .py(px(1.0))
                 .rounded_full()
-                .bg(with_alpha(theme.danger, 0.2))
+                .bg(with_alpha(theme.danger, 0.18))
                 .text_color(theme.danger)
-                .text_size(px(10.0))
+                .text_size(theme.scaled_px(10.0))
                 .child(render_ui_icon(
-                    UiIconRef::new(luxury_icons::TRASH_BIN, "🗑", 10.0),
+                    UiIconRef::new(luxury_icons::TRASH_BIN, "🗑", theme.scaled(10.0)),
                     theme.danger,
                 ))
                 .when(!icons_only, |el| {
@@ -378,9 +577,9 @@ fn render_bubble_footer(
                 .rounded_full()
                 .bg(with_alpha(theme.accent, 0.2))
                 .text_color(theme.accent_hover)
-                .text_size(px(10.0))
+                .text_size(theme.scaled_px(10.0))
                 .child(render_ui_icon(
-                    UiIconRef::new(luxury_icons::BURNT, "🔥", 10.0),
+                    UiIconRef::new(luxury_icons::BURNT, "🔥", theme.scaled(10.0)),
                     theme.accent_hover,
                 ))
                 .child("saved"),
@@ -388,7 +587,7 @@ fn render_bubble_footer(
     }
     if msg.flags.contains(MsgFlags::SILENT) {
         meta = meta.child(render_ui_icon(
-            UiIconRef::new(common_icons::MUTE_SVG, "🔇", 10.0),
+            UiIconRef::new(common_icons::MUTE_SVG, "🔇", theme.scaled(10.0)),
             time_fg,
         ));
     }
@@ -403,7 +602,7 @@ fn render_bubble_footer(
                 .id(("msg-edits-badge", ix))
                 .cursor_pointer()
                 .text_color(time_fg)
-                .text_size(px(10.5))
+                .text_size(theme.scaled_px(10.5))
                 .on_click(move |_, window, cx| {
                     on_edits_drawer(InspectorTab::EditsHistory, Some(msg_id), window, cx);
                 })
@@ -413,14 +612,16 @@ fn render_bubble_footer(
     meta = meta.child(
         div()
             .text_color(time_fg)
-            .text_size(px(10.5))
+            .text_size(theme.scaled_px(10.5))
             .child(msg.time_label.to_string()),
     );
     if outgoing {
-        meta = meta.child(render_ui_icon(
-            UiIconRef::new(common_icons::CHECKS, "✓✓", 11.0),
-            theme.read_tick,
-        ));
+        let check_icon = if msg.flags.contains(MsgFlags::READ) {
+            UiIconRef::new(common_icons::CHECKS, "✓✓", theme.scaled(12.0))
+        } else {
+            UiIconRef::new(common_icons::CHECK_SENT, "✓", theme.scaled(12.0))
+        };
+        meta = meta.child(render_ui_icon(check_icon, time_fg));
     }
     meta
 }

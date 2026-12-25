@@ -22,7 +22,7 @@ use crate::modal_state::{ContextMenuState, ContextMenuTarget};
 use crate::state::{ActiveOverlay, ControlCenterTab, InspectorTab};
 use crate::theme::LuxuryTheme;
 
-const TD_CHAT_HEADER_HEIGHT: f32 = 52.0;
+const TD_CHAT_HEADER_HEIGHT: f32 = 54.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StreamerPrivacy {
@@ -59,7 +59,15 @@ pub(super) fn render_chat_header(
         .filter(|m| m.flags.contains(MsgFlags::FILTERED))
         .count();
 
-    let identity = render_header_identity(snapshot, dialog, title, privacy, locale, theme);
+    let identity = render_header_identity(
+        snapshot,
+        dialog,
+        title,
+        privacy,
+        locale,
+        theme,
+        &actions.on_open_inspector,
+    );
     let controls = render_header_controls(
         snapshot,
         dialog,
@@ -105,7 +113,8 @@ fn render_header_identity(
     privacy: StreamerPrivacy,
     locale: Locale,
     theme: &LuxuryTheme,
-) -> Div {
+    on_open_inspector: &super::OpenInspectorCallback,
+) -> gpui::Stateful<Div> {
     let settings = &snapshot.control_center.settings;
     let show_id = privacy == StreamerPrivacy::Visible
         && settings.show_peer_id != ShowPeerIdMode::Hidden
@@ -118,24 +127,28 @@ fn render_header_identity(
     } else {
         theme.text_muted
     };
+    let open_profile = Rc::clone(on_open_inspector);
 
     div()
+        .id("chat-header-identity")
+        .cursor_pointer()
         .flex()
         .flex_col()
         .flex_1()
         .min_w_0()
         .justify_center()
-        .gap(px(1.0))
+        .gap(theme.scaled_px(1.0))
+        .on_click(move |_, window, cx| open_profile(InspectorTab::Profile, None, window, cx))
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.0))
+                .gap(theme.scaled_px(6.0))
                 .min_w_0()
                 .child(
                     div()
                         .text_color(theme.text_primary)
-                        .text_size(px(14.0))
+                        .text_size(theme.scaled_px(14.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
                         .child(title),
@@ -156,7 +169,7 @@ fn render_header_identity(
         .child(
             div()
                 .text_color(status_color)
-                .text_size(px(12.0))
+                .text_size(theme.scaled_px(12.5))
                 .truncate()
                 .child(status_text),
         )
@@ -321,13 +334,16 @@ fn header_icon_btn(
         .flex_none()
         .items_center()
         .justify_center()
-        .w(px(34.0))
-        .h(px(34.0))
+        .w(theme.scaled_px(36.0))
+        .h(theme.scaled_px(36.0))
         .rounded_full()
         .hover(move |s| s.bg(hover_bg))
         .tooltip(move |_, cx| build_hover_tooltip(tip.clone(), &tip_theme, cx))
         .on_click(on_click)
-        .child(render_ui_icon(icon, fg))
+        .child(render_ui_icon(
+            UiIconRef::new(icon.path, icon.fallback_glyph, theme.scaled(icon.size_px)),
+            fg,
+        ))
 }
 
 #[expect(
