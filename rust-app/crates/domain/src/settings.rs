@@ -234,7 +234,7 @@ impl Default for ComposerVisibility {
 }
 
 bitflags! {
-    /// Core message status and classification bits packed into SoA `TimelineColumns`.
+    /// Core message status and classification bits packed into `SoA` `TimelineColumns`.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
     pub struct MsgFlags: u32 {
         /// Sent by the active account.
@@ -302,7 +302,7 @@ impl Default for SpyToggles {
 }
 
 bitflags! {
-    /// General LuxuryGram QoL, security, and `feat/*` switches.
+    /// General `LuxuryGram` `QoL`, security, and `feat/*` switches.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
     pub struct GeneralToggles: u32 {
         /// Strip tracking parameters (`utm_*`, `fbclid`, `si`, etc.) on copy/paste (`feat/links-cache-playback`).
@@ -341,7 +341,7 @@ bitflags! {
         const DISABLE_CHAT_SELECTION_LIMIT = 1 << 16;
         /// Use compact icon-only multi-selection bar (`compactSelectionToolbar`).
         const COMPACT_SELECTION_TOOLBAR = 1 << 17;
-        /// Enable WebApp local loopback DPI-bypass proxy (`webAppProxyBypass`).
+        /// Enable `WebApp` local loopback DPI-bypass proxy (`webAppProxyBypass`).
         const WEBAPP_PROXY_BYPASS = 1 << 18;
         /// Enable Zalgo / abusive combining-mark filter (`filterZalgo`).
         const FILTER_ZALGO = 1 << 19;

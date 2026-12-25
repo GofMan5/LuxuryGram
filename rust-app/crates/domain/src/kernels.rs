@@ -351,10 +351,10 @@ fn is_tracking_param(host: &str, path: &str, name: &str, value: &str) -> bool {
         youtube && value.eq_ignore_ascii_case("share")
     } else if name.eq_ignore_ascii_case("ref_src") || name.eq_ignore_ascii_case("ref_url") {
         twitter
-    } else if name.eq_ignore_ascii_case("s") || name.eq_ignore_ascii_case("t") {
-        twitter && path.contains("/status/")
     } else {
-        false
+        (name.eq_ignore_ascii_case("s") || name.eq_ignore_ascii_case("t"))
+            && twitter
+            && path.contains("/status/")
     }
 }
 
